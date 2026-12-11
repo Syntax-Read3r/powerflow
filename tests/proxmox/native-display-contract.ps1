@@ -57,6 +57,9 @@ $shown  = Confirm-PmxAmberPlan -Title 'T' -Fields $fields -NativeCommand 'qm sta
 $hidden = Confirm-PmxAmberPlan -Title 'T' -Fields $fields -NativeCommand '' -DryRun
 Assert-PmxTest ($shown -eq $hidden) `
     'A dry run must reach the same decision whether or not the native command is displayed.'
+$warningPreview = (Confirm-PmxAmberPlan -Title 'T' -Fields $fields -Warnings @('', 'Keep this warning') -DryRun 6>&1) -join "`n"
+Assert-PmxTest ($warningPreview -notmatch '(?m)^\s*⚠[ \t]*\r?$' -and $warningPreview -match '⚠ Keep this warning') `
+    'The preview should show populated warnings and skip blank warning lines.'
 
 # ---- 6. the default must stay FALSE -------------------------------------------------
 # The fix belongs in the parameter contract, not in the default. Turning native display

@@ -82,11 +82,13 @@ function Test-PmxClonePlanIdentity {
     if ($Expected.Source.VmId -ne $Actual.Source.VmId -or $Expected.Source.Node -cne $Actual.Source.Node -or
         $Expected.Target.VmId -ne $Actual.Target.VmId -or $Expected.Target.Name -cne $Actual.Target.Name -or
         $Expected.PlacementPolicy -cne $Actual.PlacementPolicy -or $Expected.Disks.Count -ne $Actual.Disks.Count) { return $false }
+    # New-PmxClonePlan checks fresh capacity per storage. Free space is a measurement,
+    # while the provisioned disk sizes and placement are part of the confirmed plan.
     for ($i = 0; $i -lt $Expected.Disks.Count; $i++) {
         $left = $Expected.Disks[$i]; $right = $Actual.Disks[$i]
         if ($left.Slot -cne $right.Slot -or $left.Backing -cne $right.Backing -or
             $left.SourceStorage -cne $right.SourceStorage -or $left.TargetStorage -cne $right.TargetStorage -or
-            $left.SizeBytes -ne $right.SizeBytes -or $left.AvailableBytes -ne $right.AvailableBytes) { return $false }
+            $left.SizeBytes -ne $right.SizeBytes) { return $false }
     }
     return $true
 }

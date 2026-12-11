@@ -639,7 +639,8 @@ Proxmox node. VM management can run there too, or over SSH from Windows/Linux th
 | `pmx vm network addresses <vm>` / `pmx vm ip <vm>` | Show addresses reported from inside a running VM; use `-4` or `-6` to filter |
 | `pmx vm network stats <vm>` / `pmx vm net stats <vm>` | Show exact receive/transmit counters reported by the VM agent |
 | `pmx vm network list` / `pmx vm net list` | Summarize adapters, addresses, and agent state across QEMU VMs |
-| `pmx vm clone --source <vm> --new-vmid auto --name <name> --dry-run` | Preview a full clone with per-disk storage placement and capacity |
+| `pmx vm clone linux-template app-vm` or `pmx vm clone 850 app-vm` | Preview and confirm a full clone with the next available VMID and the source disks’ storage placement |
+| `pmx vm clone 850 app-vm --dry-run --explain --show-native` | Show the placement, capacity, and native command without cloning |
 | `pmx vm cpu set <vm> --cores <number>` | Guarded CPU allocation change |
 | `pmx vm memory set <vm> --size <size>` | Guarded memory allocation change |
 | `pmx disk list --vm <vm>` | List IEC size, boot/data role, storage, and backing identity |

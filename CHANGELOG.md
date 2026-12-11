@@ -2,6 +2,20 @@
 
 All notable changes to PowerFlow will be documented in this file.
 
+## [5.2.1] - 2026-12-11
+
+### Fixed
+
+- `pmx vm clone <template> <name>` accepts a template name or VMID and previews a full clone
+  on the source disks’ storage. The shorthand honors an explicit `--vmid` when supplied.
+  After confirmation, changing free space is safe as long as each pool can still fit the clone.
+  PowerFlow rechecks the target availability, template configuration, and disk placement and size.
+- `pmx vm start` and `pmx vm shutdown` verify power state directly on the VM’s node. If the
+  state takes time to change, PowerFlow retries the read and reports when the result is still
+  unconfirmed.
+- `pmx storage list` displays available capacity on large pools without integer overflow.
+- Confirmation previews skip empty warning lines.
+
 ## [5.2.0] - 2026-10-14
 
 ### Added

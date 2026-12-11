@@ -37,8 +37,8 @@ Assert-PmxTest ($clone.Plan.Disks[1].TargetStorage -ceq 'bulk-zfs' -and $clone.P
 $changedPlan = $clone.Plan.PSObject.Copy()
 $changedPlan.Disks = @($clone.Plan.Disks | ForEach-Object { $_.PSObject.Copy() })
 $changedPlan.Disks[0].AvailableBytes--
-Assert-PmxTest (-not (Test-PmxClonePlanIdentity -Expected $clone.Plan -Actual $changedPlan)) `
-    'Clone plan identity ignored changed storage capacity.'
+Assert-PmxTest (Test-PmxClonePlanIdentity -Expected $clone.Plan -Actual $changedPlan) `
+    'Free-space measurements are not part of clone plan identity.'
 
 $dryMutation = [pscustomobject]@{ Success = $true; Executed = $false; DryRun = $true }
 $contract = ConvertTo-PmxCloneContract -Plan $clone.Plan -Mutation $dryMutation

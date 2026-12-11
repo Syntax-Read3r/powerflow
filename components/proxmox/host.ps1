@@ -178,7 +178,7 @@ function Show-PmxManagedStorage {
     foreach ($item in $storage) {
         $total = [long](Get-PmxObjectProperty $item 'total' (Get-PmxObjectProperty $item 'maxdisk' 0))
         $used = [long](Get-PmxObjectProperty $item 'used' (Get-PmxObjectProperty $item 'disk' 0))
-        $available = [long](Get-PmxObjectProperty $item 'avail' ([math]::Max(0, $total - $used)))
+        $available = [long](Get-PmxObjectProperty $item 'avail' ([math]::Max(0L, $total - $used)))
         $active = (Get-PmxObjectProperty $item 'active' 1) -eq 1 -or (Get-PmxObjectProperty $item 'status' '') -eq 'available'
         $enabled = (Get-PmxObjectProperty $item 'enabled' 1) -eq 1
         $state = if (-not $enabled) { 'disabled' } elseif ($active) { 'active' } else { 'inactive' }

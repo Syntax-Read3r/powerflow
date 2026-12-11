@@ -312,7 +312,10 @@ function Confirm-PmxAmberPlan {
         Write-PmxField (ConvertTo-PmxDisplayText $key) (ConvertTo-PmxDisplayText $Fields[$key])
     }
     if ($NativeCommand) { Write-PmxField 'Native' (ConvertTo-PmxDisplayText $NativeCommand) DarkGray }
-    foreach ($warning in @($Warnings)) { Write-Host "  ⚠ $((ConvertTo-PmxDisplayText $warning))" -ForegroundColor Yellow }
+    foreach ($warning in $Warnings) {
+        $displayWarning = ConvertTo-PmxDisplayText $warning
+        if ($displayWarning) { Write-Host "  ⚠ $displayWarning" -ForegroundColor Yellow }
+    }
 
     if ($DryRun) {
         Write-Host '  ✅ Dry run complete — no Proxmox state was changed.' -ForegroundColor Green

@@ -155,14 +155,14 @@ function Get-PmxHelpTopics {
     $topics['vm clone'] = [pscustomobject]@{
         Purpose = 'Create an independent VM from an existing template.'
         Syntax = @(
-            'pmx vm clone <template> <dns-name> [--dry-run]',
-            'pmx vm clone <template> <new-vmid> <dns-name> [--dry-run]',
-            'pmx vm clone --source <template> --name <dns-name> [--dry-run]'
+            'pmx vm clone <template-name|vmid> <dns-name> [--dry-run] [--explain] [--show-native]',
+            'pmx vm clone <template-name|vmid> <new-vmid> <dns-name>',
+            'pmx vm clone --source <template-name|vmid> --name <dns-name> [--new-vmid <auto|id>]'
             'Compatibility: --source-vmid is accepted as an alias of --source.'
         )
-        Example = @('pmx vm clone debian-base docker-host', 'pmx vm clone debian-base docker-host --dry-run')
+        Example = @('pmx vm clone linux-template app-vm', 'pmx vm clone 850 app-vm --dry-run --explain --show-native')
         Native = @('qm clone <source-vmid> <new-vmid> --name <name> --full 1')
-        Safety = 'Amber. Shows every source-to-target storage mapping and provisioned capacity, then validates, confirms, revalidates, executes, and verifies.'
+        Safety = 'Amber. Defaults to the next available VMID and a full clone on the same storage as each source disk. After confirmation, checks the chosen VMID, template, disk placement, and current capacity. Free space can change as long as every storage still has enough capacity.'
         Story = 'Copy one hotel room into a new, independently owned room number while showing which storage pool receives each disk.'
     }
     $topics['vm cpu set'] = [pscustomobject]@{
@@ -218,7 +218,7 @@ function Get-PmxHelpTopics {
         Syntax = @('pmx vm start <vmid|name> [--dry-run]')
         Example = @('pmx vm start debian13-lab', 'pmx vm start 101 --dry-run')
         Native = @('qm start <vmid>')
-        Safety = 'Amber. Running is a no-op; state is revalidated and verified.'
+        Safety = 'Amber. Running is a no-op. After Proxmox accepts the start, checks current power state on the VM node and retries briefly before reporting an unconfirmed result.'
         Story = 'Wake the room only after confirming the authoritative VMID.'
     }
     $topics['vm shutdown'] = [pscustomobject]@{
@@ -226,7 +226,7 @@ function Get-PmxHelpTopics {
         Syntax = @('pmx vm shutdown <vmid|name> [--dry-run]')
         Example = @('pmx vm shutdown debian13-lab', 'pmx vm shutdown 101 --dry-run')
         Native = @('qm shutdown <vmid>')
-        Safety = 'Amber. Never adds forceStop; stopped is a no-op.'
+        Safety = 'Amber. Stopped is a no-op. Requests a graceful shutdown and checks current power state on the VM node. An unconfirmed shutdown may still be in progress.'
         Story = 'Ask the guest to close cleanly instead of pulling its power cable.'
     }
     $topics['snapshot list'] = [pscustomobject]@{

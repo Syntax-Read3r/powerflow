@@ -351,7 +351,6 @@ function Invoke-PmxVmClone {
             $parsed.Options.Name    = $parsed.Positionals[2]
         }
         else {
-            $parsed.Options.NewVmid = 'auto'
             $parsed.Options.Name    = $parsed.Positionals[1]
         }
     }
@@ -408,6 +407,7 @@ function Invoke-PmxVmClone {
 
     $parameters = @{ SourceVmid = $source.Vm.VmId; NewVmid = $newVmid; Name = "$($parsed.Options.Name)"; Full = $true }
     $sourceSnapshot = $source.Vm
+    $sourceDigest = Get-PmxConfigDigest $sourceDetails.Config
     $revalidate = {
         $freshSource = Resolve-PmxManagedVm -Selector "$($sourceSnapshot.VmId)" -Session $session
         if (-not $freshSource.Success -or -not (Test-PmxVmSnapshotIdentity $sourceSnapshot $freshSource.Vm) -or
@@ -423,10 +423,13 @@ function Invoke-PmxVmClone {
         if (-not $stillFree.Success) { return [pscustomobject]@{ Success = $false; Error = 'the target VMID became unavailable after confirmation' } }
         $freshDetails = Get-PmxManagedVmDetails -Session $session -Vm $freshSource.Vm
         if (-not $freshDetails.Success) { return [pscustomobject]@{ Success = $false; Error = $freshDetails.Error } }
+        if ((Get-PmxConfigDigest $freshDetails.Config) -cne $sourceDigest) {
+            return [pscustomobject]@{ Success = $false; Error = 'source template configuration changed after confirmation' }
+        }
         $freshPlanResult = New-PmxClonePlan -Session $session -SourceDetails $freshDetails -TargetVmId $newVmid -TargetName "$($parsed.Options.Name)"
         if (-not $freshPlanResult.Success) { return $freshPlanResult }
         if (-not (Test-PmxClonePlanIdentity -Expected $clonePlan -Actual $freshPlanResult.Plan)) {
-            return [pscustomobject]@{ Success = $false; Error = 'clone disk placement, size, or storage capacity changed after confirmation' }
+            return [pscustomobject]@{ Success = $false; Error = 'clone disk placement or size changed after confirmation' }
         }
         return [pscustomobject]@{ Success = $true; Error = ''; Parameters = $parameters }
     }.GetNewClosure()
@@ -668,9 +671,21 @@ function Invoke-PmxVmLifecycleChange {
         return [pscustomobject]@{ Success = $true; Error = ''; Parameters = $parameters }
     }.GetNewClosure()
     $verify = {
-        $fresh = Resolve-PmxManagedVm -Selector "$($snapshot.VmId)" -Session $session
-        if (-not $fresh.Success -or $fresh.Vm.Status -ne $wanted) { return [pscustomobject]@{ Success = $false; Error = "VM did not reach '$wanted'" } }
-        return [pscustomobject]@{ Success = $true; Error = ''; Message = "VM $($snapshot.VmId) is $wanted." }
+        # Cluster inventory can lag behind the node's current VM power state.
+        $queryParameters = @{ Vmid = [int]$snapshot.VmId; Node = "$($snapshot.Node)" }
+        $lastStatus = ''
+        for ($attempt = 0; $attempt -lt 3; $attempt++) {
+            if ($attempt -gt 0) { Start-Sleep -Seconds 1 }
+            $current = Invoke-ProxmoxManagementQuery -Operation 'vm-status' -Connection $session.Connection -Parameters $queryParameters
+            if (-not $current.Success) { continue }
+            $status = ConvertTo-PmxDisplayText (Get-PmxObjectProperty $current.Data 'status' '')
+            if ($status -eq $wanted) {
+                return [pscustomobject]@{ Success = $true; Error = ''; Message = "VM $($snapshot.VmId) is $wanted." }
+            }
+            if ($status) { $lastStatus = $status }
+        }
+        $detail = if ($lastStatus) { "last reported state was '$lastStatus'" } else { 'current state could not be read' }
+        return [pscustomobject]@{ Success = $false; Error = "Could not confirm '$wanted' ($detail). Check with pmx vm status $($snapshot.VmId)." }
     }.GetNewClosure()
     $fields = [ordered]@{ VM = "$($snapshot.VmId) $($snapshot.Name)"; Current = $snapshot.Status; Requested = $wanted }
     $warnings = if ($Action -eq 'shutdown') { @('This requests a graceful guest shutdown; it does not force-stop the VM.') } else { @() }
