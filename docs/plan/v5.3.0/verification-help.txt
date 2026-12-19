@@ -1,0 +1,310 @@
+ACTUAL OFFLINE PMX HELP
+
+
+⚡ pmx — PowerFlow for Proxmox VE
+
+  CONFIGURATION & DISCOVERY
+  pmx config show [--json|--table]
+      show target and policy settings
+  pmx config set <setting> <value>
+      change host, transport, node, output, confirmation, or audit
+  pmx config reset <setting|all>
+      restore one or all defaults
+  pmx config validate
+      verify transport and selected node
+  pmx discover [--json|--table]
+      nodes, storage, bridges, VMIDs, templates; alias: pmx config discover
+  pmx node status [--json|--table]
+      selected node status; pmx node is equivalent
+  pmx storage list [--json|--table]
+      active VM-image storage and capacity
+
+  VM READS
+  pmx vm [list] [--json|--table]
+      VM/template inventory; bare pmx vm lists
+  pmx vm show <name|vmid> [--json|--table]
+      configuration, disks, and current status
+  pmx vm status <name|vmid> [--json|--table]
+      power and runtime status
+  pmx vm next-id [--json|--table]
+      next authoritative available VMID
+  pmx vm network <name|vmid> [--json|--table]
+      combined adapters, VM addresses, agent state, and primary candidate; alias: pmx vm net
+  pmx vm network adapters <name|vmid> [--json|--table]
+      configured virtual adapters; alias: pmx vm nic
+  pmx vm network addresses <name|vmid> [--json|--table]
+      VM-reported addresses; alias: pmx vm ip
+  pmx vm network stats <name|vmid> [--json|--table]
+      VM-reported traffic counters; alias: pmx vm net stats
+  pmx vm network list [--json|--table]
+      network summary across QEMU VMs; alias: pmx vm net list
+  pmx disk list --vm <name|vmid> [--json|--table]
+      virtual disks attached to one VM
+
+  GUARDED VM CHANGES
+  pmx vm clone <template> <name> [--dry-run]
+      full clone; the VMID is chosen automatically
+  pmx vm cpu set <name|vmid> --cores <number> [--dry-run]
+      cores per socket; alias: pmx vm set-cpu
+  pmx vm memory set <name|vmid> --size <size> [--dry-run]
+      memory in MiB/GiB/TiB; alias: pmx vm set-memory
+  pmx disk grow <name|vmid> <size> [--dry-run]
+      grow the only eligible virtual disk to a final IEC size
+  pmx disk grow <name|vmid> <slot> <size> [--dry-run]
+      grow an explicitly selected virtual disk
+  pmx disk grow --vm <name|vmid> --disk <slot> --to <size> [--dry-run]
+      script-friendly explicit virtual-disk growth
+  pmx vm start <name|vmid> [--dry-run]
+      start a stopped VM
+  pmx vm shutdown <name|vmid> [--dry-run]
+      request graceful ACPI shutdown
+  pmx snapshot list --vm <name|vmid> [--json|--table]
+      list real snapshots
+  pmx snapshot create --vm <name|vmid> --name <snapshot> [--dry-run]
+      create a guarded named snapshot
+
+  GUEST OPERATING SYSTEM
+  pmx guest <vm> access
+      Inspect the verified guest association and available access.
+  pmx guest <vm> link <srv-alias>
+      Verify and save an existing srv association.
+  pmx guest <vm> unlink
+      Remove the local guest association.
+  pmx guest <vm> whoami
+      Show the guest execution identity.
+  pmx guest <vm> os
+      Show guest distribution, kernel and architecture.
+  pmx guest <vm> uptime
+      Show guest uptime.
+  pmx guest <vm> health
+      Inspect guest load, memory, storage and failed units.
+  pmx guest <vm> storage
+      Inspect guest filesystems and mount points.
+  pmx guest <vm> network
+      Show guest interfaces, addresses, routes and DNS when available.
+  pmx guest <vm> ports
+      Inspect guest listening TCP and bound UDP sockets.
+  pmx guest <vm> failed
+      Show failed systemd units.
+  pmx guest <vm> hostname
+      Show guest static and running names.
+  pmx guest <vm> hostname check
+      Compare the Proxmox display name with the Debian hostname.
+  pmx guest <vm> hostname set <name>
+      Set an explicit Debian hostname.
+  pmx guest <vm> hostname sync
+      Apply the Proxmox name to Debian.
+  pmx guest <vm> service list
+      List system service runtime and boot states.
+  pmx guest <vm> service status <unit>
+      Inspect one service and its boot state.
+  pmx guest <vm> service logs <unit> [--lines N]
+      Read bounded journal lines for one service.
+  pmx guest <vm> service start <unit>
+      Start one service now.
+  pmx guest <vm> service stop <unit>
+      Stop one service now.
+  pmx guest <vm> service restart <unit>
+      Restart one service.
+  pmx guest <vm> service reload <unit>
+      Reload a service that supports reload.
+  pmx guest <vm> service enable <unit>
+      Enable service startup at boot.
+  pmx guest <vm> service disable <unit>
+      Disable service startup at boot.
+  pmx guest <vm> user list
+      Show local regular accounts.
+  pmx guest <vm> user show <user>
+      Inspect one local account and password status.
+  pmx guest <vm> user add <user>
+      Create a regular account with a locked password.
+  pmx guest <vm> user password [user]
+      Interactively change the signed-in account password.
+  pmx guest <vm> user reset-password <user>
+      Interactively reset another eligible local password.
+  pmx guest <vm> user lock <user>
+      Lock password authentication for an eligible account.
+  pmx guest <vm> user unlock <user>
+      Unlock a previously locked usable password.
+  pmx guest <vm> docker list
+      Show running and stopped guest containers.
+  pmx guest <vm> docker status <container>
+      Inspect a container state and network mode.
+  pmx guest <vm> docker ports <container>
+      Compare configured and active port publication.
+  pmx guest <vm> docker diagnose <container>
+      Explain observed container and port inconsistencies.
+  pmx guest <vm> docker logs <container> [--lines N]
+      Read bounded container logs.
+  pmx guest <vm> docker start <container>
+      Start an existing container.
+  pmx guest <vm> docker stop <container>
+      Gracefully stop one container.
+  pmx guest <vm> docker restart <container>
+      Restart one container and verify state.
+  pmx guest <vm> updates
+      List cached package upgrade information.
+  pmx guest <vm> upgrade
+      Apply a verified conservative package plan.
+  pmx guest --all hostname check
+      compare accessible running guests without prompts
+  pmx vm rename <vm> <name> [--dry-run]
+      change the Proxmox display name
+
+  LOCAL HOST & PHYSICAL DISKS
+  pmx
+      local node dashboard
+  pmx disks
+      physical disk inventory
+  pmx disk
+      physical-disk picker
+  pmx disk <device|serial> [smart] [-Full]
+      SMART summary or full report
+  pmx disk <device|serial> test short|long
+      launch a SMART self-test
+  pmx disk <device|serial> report [-Write]
+      show or write an evidence bundle; alias: evidence
+  pmx disk <device|serial> capacity-test [-Destroy]
+      explain or enter the destructive F3 gate
+  pmx pools
+      local storage/ZFS pools; pmx storage is a local alias
+  pmx guests
+      local guest inventory
+  pmx guest [vmid|name]
+      open one local guest or list all
+  pmx updates
+      available Proxmox updates
+
+
+  Detailed help: pmx help vm · pmx help vm network · pmx help disk grow · pmx help snapshot
+  Educational options: --explain · --dry-run · --show-native · --json/-j · --table/-t
+
+
+ACTUAL GUEST HELP
+
+
+⚡ PMX HELP — GUEST
+
+PURPOSE
+  Manage Debian inside a selected VM while preserving legacy local inventory.
+
+STORY
+  Proxmox, the guest operating system and a saved SSH alias identify separate things.
+
+SYNTAX
+  pmx guest [vmid|name]
+  pmx guest <vm> access
+  pmx guest <vm> link <srv-alias>
+  pmx guest <vm> unlink
+  pmx guest <vm> whoami
+  pmx guest <vm> os
+  pmx guest <vm> uptime
+  pmx guest <vm> health
+  pmx guest <vm> storage
+  pmx guest <vm> network
+  pmx guest <vm> ports
+  pmx guest <vm> failed
+  pmx guest <vm> hostname
+  pmx guest <vm> hostname check
+  pmx guest <vm> hostname set <name>
+  pmx guest <vm> hostname sync
+  pmx guest <vm> service list
+  pmx guest <vm> service status <unit>
+  pmx guest <vm> service logs <unit> [--lines N]
+  pmx guest <vm> service start <unit>
+  pmx guest <vm> service stop <unit>
+  pmx guest <vm> service restart <unit>
+  pmx guest <vm> service reload <unit>
+  pmx guest <vm> service enable <unit>
+  pmx guest <vm> service disable <unit>
+  pmx guest <vm> user list
+  pmx guest <vm> user show <user>
+  pmx guest <vm> user add <user>
+  pmx guest <vm> user password [user]
+  pmx guest <vm> user reset-password <user>
+  pmx guest <vm> user lock <user>
+  pmx guest <vm> user unlock <user>
+  pmx guest <vm> docker list
+  pmx guest <vm> docker status <container>
+  pmx guest <vm> docker ports <container>
+  pmx guest <vm> docker diagnose <container>
+  pmx guest <vm> docker logs <container> [--lines N]
+  pmx guest <vm> docker start <container>
+  pmx guest <vm> docker stop <container>
+  pmx guest <vm> docker restart <container>
+  pmx guest <vm> updates
+  pmx guest <vm> upgrade
+  pmx guest --all hostname check
+
+EXAMPLE
+  pmx guest 102 access
+  pmx guest 102 hostname check
+  pmx guest 102 hostname sync --dry-run
+  guest 102 hostname check
+
+NATIVE
+  Proxmox management queries and verified guest SSH operations
+
+SAFETY
+  Only previously verified SSH links permit guest changes. Agent reads are explicit. Use --dry-run to preview changes. Never include credentials in arguments.
+
+
+ACTUAL MOCKED HOSTNAME MISMATCH
+
+{
+  "schema": 1,
+  "action": "hostname check",
+  "vmid": 102,
+  "via": "ssh",
+  "state": "read",
+  "message": "Guest read completed.",
+  "data": {
+    "ProxmoxName": "media-server",
+    "Static": "docker-host",
+    "Runtime": "docker-host",
+    "Assessment": "mismatch",
+    "Ownership": "no"
+  }
+}
+
+ACTUAL MOCKED HOSTNAME PREVIEW
+
+
+⚠️  GUEST CHANGE
+──────────────────────────────────────────────────────────────
+  Target        fixture-node / VM 102 / media-server
+  Guest login   operator via SSH (fixture-guest)
+  Guest hostname docker-host
+  Action        hostname sync
+  Before        docker-host
+  After         media-server
+  Native        hostnamectl set-hostname media-server; guarded /etc/hosts replacement after backup
+  ⚠ This operation requires guest administrator privileges. A non-root login uses the native sudo prompt.
+  ⚠ The Proxmox label and saved SSH shortcut remain independent. Recovery files are created on the guest before changes.
+  ✅ Dry run complete — no Proxmox state was changed.
+  VM 102 media-server / fixture-node
+  Result        preview: No guest changes made.
+
+
+DOCKER DIAGNOSIS FROM THE OBSERVED FIXTURE
+
+{
+  "State": "configured-without-active-binding",
+  "Summary": "Container reports healthy. 8096/tcp configured but no active Docker publication. The cause remains unconfirmed.",
+  "Health": "healthy",
+  "NetworkMode": "jellyfin_default",
+  "NetworkAttachments": null,
+  "Configured": {
+    "8096/tcp": [
+      {
+        "HostIp": "192.0.2.106",
+        "HostPort": "8096"
+      }
+    ]
+  },
+  "Active": {},
+  "DifferentBindings": [],
+  "MissingAddress": [],
+  "Loopback": [],
+  "RootCause": null
+}

@@ -1,0 +1,44 @@
+Syntax,Effect,Topic,InlineHelp
+pmx guest <vm> access,Read,pmx help guest access,pmx guest 102 access --help
+pmx guest <vm> link <srv-alias>,Link,pmx help guest link,pmx guest 102 link media-server --help
+pmx guest <vm> unlink,Link,pmx help guest unlink,pmx guest 102 unlink --help
+pmx guest <vm> whoami,Read,pmx help guest whoami,pmx guest 102 whoami --help
+pmx guest <vm> os,Read,pmx help guest os,pmx guest 102 os --help
+pmx guest <vm> uptime,Read,pmx help guest uptime,pmx guest 102 uptime --help
+pmx guest <vm> health,Read,pmx help guest health,pmx guest 102 health --help
+pmx guest <vm> storage,Read,pmx help guest storage,pmx guest 102 storage --help
+pmx guest <vm> network,Read,pmx help guest network,pmx guest 102 network --help
+pmx guest <vm> ports,Read,pmx help guest ports,pmx guest 102 ports --help
+pmx guest <vm> failed,Read,pmx help guest failed,pmx guest 102 failed --help
+pmx guest <vm> hostname,Read,pmx help guest hostname,pmx guest 102 hostname --help
+pmx guest <vm> hostname check,Read,pmx help guest hostname check,pmx guest 102 hostname check --help
+pmx guest <vm> hostname set <name>,Change,pmx help guest hostname set,pmx guest 102 hostname set new-lab --help
+pmx guest <vm> hostname sync,Change,pmx help guest hostname sync,pmx guest 102 hostname sync --help
+pmx guest <vm> service list,Read,pmx help guest service list,pmx guest 102 service list --help
+pmx guest <vm> service status <unit>,Read,pmx help guest service status,pmx guest 102 service status docker --help
+pmx guest <vm> service logs <unit> [--lines N],Read,pmx help guest service logs,pmx guest 102 service logs docker --lines 25 --help
+pmx guest <vm> service start <unit>,Change,pmx help guest service start,pmx guest 102 service start docker --help
+pmx guest <vm> service stop <unit>,Change,pmx help guest service stop,pmx guest 102 service stop docker --help
+pmx guest <vm> service restart <unit>,Change,pmx help guest service restart,pmx guest 102 service restart docker --help
+pmx guest <vm> service reload <unit>,Change,pmx help guest service reload,pmx guest 102 service reload docker --help
+pmx guest <vm> service enable <unit>,Change,pmx help guest service enable,pmx guest 102 service enable docker --help
+pmx guest <vm> service disable <unit>,Change,pmx help guest service disable,pmx guest 102 service disable docker --help
+pmx guest <vm> user list,Read,pmx help guest user list,pmx guest 102 user list --help
+pmx guest <vm> user show <user>,Read,pmx help guest user show,pmx guest 102 user show testuser --help
+pmx guest <vm> user add <user>,Change,pmx help guest user add,pmx guest 102 user add testuser --help
+pmx guest <vm> user password [user],Change,pmx help guest user password,pmx guest 102 user password operator --help
+pmx guest <vm> user reset-password <user>,Change,pmx help guest user reset-password,pmx guest 102 user reset-password testuser --help
+pmx guest <vm> user lock <user>,Change,pmx help guest user lock,pmx guest 102 user lock testuser --help
+pmx guest <vm> user unlock <user>,Change,pmx help guest user unlock,pmx guest 102 user unlock testuser --help
+pmx guest <vm> docker list,Read,pmx help guest docker list,pmx guest 102 docker list --help
+pmx guest <vm> docker status <container>,Read,pmx help guest docker status,pmx guest 102 docker status jellyfin --help
+pmx guest <vm> docker ports <container>,Read,pmx help guest docker ports,pmx guest 102 docker ports jellyfin --help
+pmx guest <vm> docker diagnose <container>,Read,pmx help guest docker diagnose,pmx guest 102 docker diagnose jellyfin --help
+pmx guest <vm> docker logs <container> [--lines N],Read,pmx help guest docker logs,pmx guest 102 docker logs jellyfin --lines 25 --help
+pmx guest <vm> docker start <container>,Change,pmx help guest docker start,pmx guest 102 docker start jellyfin --help
+pmx guest <vm> docker stop <container>,Change,pmx help guest docker stop,pmx guest 102 docker stop jellyfin --help
+pmx guest <vm> docker restart <container>,Change,pmx help guest docker restart,pmx guest 102 docker restart jellyfin --help
+pmx guest <vm> updates,Read,pmx help guest updates,pmx guest 102 updates --help
+pmx guest <vm> upgrade,Change,pmx help guest upgrade,pmx guest 102 upgrade --help
+pmx guest --all hostname check,Read,pmx help guest hostname check,pmx guest --all hostname check --help
+pmx vm rename <vm> <name>,Change,pmx help vm rename,pmx vm rename 102 new-lab --help

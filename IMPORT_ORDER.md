@@ -94,6 +94,10 @@ Shared domain logic, loaded in dependency order:
 9. **system** — standalone; nothing depends on them.
 10. **network** — `server-privacy.ps1` before `servers.ps1`; the router delegates native SSH
     argument construction and authenticated endpoint display to that privacy boundary.
+11. **proxmox guest management** — after existing PMX shared, VM and mutation modules, load
+    `guest-catalog`, `guest-operations`, `guest-connection`, `guest-change` and `guest` before
+    `help` and `command`. The Windows and Linux `guest-ssh` adapters load the common transport
+    from `platform/common/guest-ssh.ps1`. Saved `srv` helpers resolve at call time.
 
 ## Stage 5 — Windows-only (`windows-only/*.ps1`)
 

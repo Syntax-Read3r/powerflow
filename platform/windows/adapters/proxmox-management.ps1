@@ -180,6 +180,7 @@ function New-PmxManagementQueryTokens {
         'vm-config'     { @('Vmid', 'Node', 'Current') }
         'vm-status'     { @('Vmid', 'Node') }
         'vm-guest-network' { @('Vmid', 'Node') }
+        { $_ -in @('vm-guest-whoami','vm-guest-os','vm-guest-uptime','vm-guest-hostname','vm-guest-static-hostname','vm-guest-kernel','vm-guest-routes','vm-guest-routes6','vm-guest-dns') } { @('Vmid', 'Node') }
         'next-id'       { @('Vmid') }
         'snapshot-list' { @('Vmid', 'Node') }
         default { return New-PmxManagementTokenResult $false @() "Unsupported Proxmox query operation '$Operation'." }
@@ -232,6 +233,23 @@ function New-PmxManagementQueryTokens {
             $node = Get-PmxManagementNode $Parameters
             if (-not $node.Success) { return New-PmxManagementTokenResult $false @() $node.Error }
             return New-PmxManagementTokenResult $true @('qm', 'guest', 'cmd', $vmid, 'network-get-interfaces') ''
+        }
+        { $_ -in @('vm-guest-whoami','vm-guest-os','vm-guest-uptime','vm-guest-hostname','vm-guest-static-hostname','vm-guest-kernel','vm-guest-routes','vm-guest-routes6','vm-guest-dns') } {
+            $vmid = ConvertTo-PmxManagementVmid $Parameters['Vmid']
+            $node = Get-PmxManagementNode $Parameters
+            if ($null -eq $vmid -or -not $node.Success) { return New-PmxManagementTokenResult $false @() 'Invalid guest target.' }
+            $readTokens = switch ($name) {
+                'vm-guest-whoami' { @('/usr/bin/id') }
+                'vm-guest-os' { @('/bin/cat', '/etc/os-release') }
+                'vm-guest-uptime' { @('/bin/cat', '/proc/uptime') }
+                'vm-guest-hostname' { @('/bin/hostname') }
+                'vm-guest-static-hostname' { @('/usr/bin/hostnamectl', '--static', 'hostname') }
+                'vm-guest-kernel' { @('/usr/bin/uname', '-srmo') }
+                'vm-guest-routes' { @('/usr/sbin/ip', 'route') }
+                'vm-guest-routes6' { @('/usr/sbin/ip', '-6', 'route') }
+                'vm-guest-dns' { @('/bin/cat', '/etc/resolv.conf') }
+            }
+            return New-PmxManagementTokenResult $true (@('qm','guest','exec',$vmid,'--timeout','15','--') + $readTokens) ''
         }
         { $_ -in @('vm-config', 'vm-status', 'snapshot-list') } {
             $required = Get-PmxManagementRequiredParameter $Parameters 'Vmid'
@@ -286,6 +304,7 @@ function New-PmxManagementChangeTokens {
     $allowed = switch ($name) {
         'vm-clone'      { @('SourceVmid', 'NewVmid', 'Name', 'Full') }
         'vm-set-cpu'    { @('Vmid', 'Cores', 'Digest') }
+        'vm-rename'     { @('Vmid', 'Node', 'Name', 'Digest') }
         'vm-set-memory' { @('Vmid', 'MemoryMiB', 'Digest') }
         'vm-disk-grow'  { @('Vmid', 'Disk', 'Size', 'Digest') }
         'vm-start'      { @('Vmid') }
@@ -326,6 +345,15 @@ function New-PmxManagementChangeTokens {
     if ($null -eq $vmid) { return New-PmxManagementTokenResult $false @() "Parameter 'Vmid' must be from 100 through 999999999." }
 
     switch ($name) {
+        'vm-rename' {
+            $node = Get-PmxManagementNode $Parameters
+            $vmName = "$($Parameters['Name'])"
+            $digest = Get-PmxManagementDigestTokens $Parameters
+            if (-not $node.Success -or $vmName -cnotmatch '^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$' -or -not $digest.Success -or -not $digest.Tokens.Count) {
+                return New-PmxManagementTokenResult $false @() 'Invalid VM rename plan.'
+            }
+            return New-PmxManagementTokenResult $true (@('pvesh','set',"/nodes/$($node.Value)/qemu/$vmid/config",'--name',$vmName) + @($digest.Tokens)) ''
+        }
         'vm-set-cpu' {
             $value = Get-PmxManagementRequiredParameter $Parameters 'Cores'
             if (-not $value.Success) { return New-PmxManagementTokenResult $false @() $value.Error }
@@ -475,6 +503,22 @@ function Invoke-PmxManagementNative {
         ) + @($Tokens)
     }
 
+    if ($Tokens.Count -ge 3 -and ($Tokens[0..2] -join ' ') -eq 'qm guest exec') {
+        # The guest operation is a fixed read, but the SSH process itself must also
+        # finish within a bound. Use the shared platform process capture for this path.
+        if (-not (Get-Command Invoke-PmxGuestProcess -ErrorAction SilentlyContinue)) {
+            return [pscustomobject]@{ Success = $false; Output = @(); StdOut = @(); StdErr = @(); Error = 'Bounded guest transport unavailable.'; ExitCode = $null; NativeCommand = $nativeCommand }
+        }
+        $bounded = Invoke-PmxGuestProcess -Executable $executable -Arguments $arguments -TimeoutSeconds 40
+        $failureText = switch ($bounded.Kind) {
+            'authentication-denied' { 'Permission denied.' }
+            'host-key-failed' { 'Host key verification failed.' }
+            'agent-unavailable' { 'QEMU guest agent is not running.' }
+            'timeout' { 'Guest agent request timed out.' }
+            default { $bounded.Kind }
+        }
+        return [pscustomobject]@{ Success = $bounded.Success; Output = @($bounded.Output); StdOut = @($bounded.Output); StdErr = @(); Error = $failureText; ExitCode = $bounded.ExitCode; NativeCommand = $nativeCommand }
+    }
     $oldPreference = $ErrorActionPreference
     $nativePreference = Get-Variable -Name PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue
     if ($nativePreference) { $oldNativePreference = $nativePreference.Value }
@@ -544,7 +588,7 @@ function Invoke-ProxmoxManagementQuery {
                 return New-PmxManagementResult $false $null $failure.Message $run.ExitCode $run.NativeCommand $failure.Kind
             }
         }
-        if ($Operation.ToLowerInvariant() -eq 'vm-guest-network') {
+        if ($Operation.ToLowerInvariant().StartsWith('vm-guest-')) {
             $agentFailure = Get-PmxManagementVmAgentFailure $run
             if ($agentFailure) {
                 return New-PmxManagementResult $false $null $agentFailure.Message $run.ExitCode $run.NativeCommand $agentFailure.Kind

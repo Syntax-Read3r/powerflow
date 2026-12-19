@@ -2,6 +2,33 @@
 
 All notable changes to PowerFlow will be documented in this file.
 
+## [5.3.0] - 2026-12-19
+
+### Manage Debian 13 guests from PowerFlow
+
+Use `pmx guest <vm> <action>` on Windows or Linux to manage a Debian guest by VM name or ID.
+Start with `pmx help guest` and `pmx guest <vm> access`.
+
+- **Check names after cloning.** Compare the Proxmox display name with the Debian hostname
+  using `pmx guest --all hostname check`. Preview a fix for one guest with
+  `pmx guest <vm> hostname sync --dry-run`. Use `pmx vm rename` to change the Proxmox label separately.
+- **Diagnose Docker port problems.** `pmx guest <vm> docker diagnose <container>` compares
+  configured ports with active bindings, even when the container reports healthy.
+- **Manage everyday tasks.** Inspect health, networking, storage and logs. Control systemd
+  services and Docker containers, manage local accounts, and preview Debian package upgrades.
+
+### Access and safeguards
+
+Guest SSH uses a separately verified `srv` alias. Changes require confirmation and revalidation.
+PowerFlow reports when it cannot verify the result. Six read operations also support explicit
+`--via agent`. Existing guest inventory commands remain available, and the `guest` shortcut
+is enabled only when the name is free.
+
+**Validation scope.** Windows and Linux tests used simulated guest operations. Live Debian 13
+authentication, privileged changes and recovery remain unverified. Review the
+[guest setup guide](https://github.com/Syntax-Read3r/powerflow/blob/v5.3.0/docs/proxmox-guest.md)
+and try changes on a disposable VM first.
+
 ## [5.2.1] - 2026-12-11
 
 ### Fixed

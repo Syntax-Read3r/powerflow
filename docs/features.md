@@ -152,6 +152,9 @@
 - **Executable help** - `pmx help` lists every routed operation with required arguments;
   `pmx help vm`, `pmx help disk`, `pmx help snapshot`, and action topics provide purpose,
   syntax, examples, native equivalents, and safety boundaries
+- **Guest operating-system management** - `pmx guest <vm> <action>` uses a separately verified
+  SSH association for Debian hostname, service, user, Docker and package operations, with guarded
+  changes and explicit agent reads. See the [guest administration guide](proxmox-guest.md).
 - **Educational output** - `--explain`, `--show-native`, `--dry-run`, `--json`, and
   human-readable tables reveal what PowerFlow is doing without exposing the saved SSH endpoint
 - **Automation-safe clone JSON** - Clone output separates the requested plan from the verified

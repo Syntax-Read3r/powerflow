@@ -256,6 +256,7 @@ function Get-PmxHelpTopics {
             'pmx vm network list [--json|--table]',
             'Short aliases: pmx vm net <vm> · pmx vm nic <vm> · pmx vm ip <vm>',
             'pmx vm clone <template> <dns-name> [--dry-run]',
+            'pmx vm rename <vm> <name> [--dry-run]',
             'pmx vm cpu set <vm> --cores <number> [--dry-run]',
             'pmx vm memory set <vm> --size <size> [--dry-run]',
             'pmx vm start|shutdown <vm> [--dry-run]'
@@ -361,6 +362,7 @@ function Get-PmxHelpTopics {
         Safety = 'Green. Read only.'
         Story = 'Use storage list for VM-image capacity; use pools for the concise local host view.'
     }
+    Add-PmxGuestHelpTopics -Topics $topics
     return $topics
 }
 
@@ -385,13 +387,14 @@ function Get-PmxKnownRoutes {
     # suggesting it would send someone to type something that does not run, which is the
     # one failure mode a suggestion engine must not have. tests/proxmox/route-suggestions.ps1
     # cross-checks this list against the router, so it cannot quietly go stale.
-    $notCommands = @('local')
+    $notCommands = @('local','guest service','guest user','guest docker')
 
     $topics = Get-PmxHelpTopics
     $routes = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     foreach ($key in $topics.Keys) {
         if ("$key" -in $notCommands) { continue }
-        [void]$routes.Add("$key")
+        if ("$key" -like 'guest *') { [void]$routes.Add(("$key" -replace '^guest ', 'guest <vm> ')) }
+        else { [void]$routes.Add("$key") }
         # 'vm list' also makes 'vm' a real thing to suggest.
         [void]$routes.Add(("$key" -split '\s+', 2)[0])
     }
@@ -526,6 +529,11 @@ function Get-PmxHelpOverview {
             [pscustomobject]@{ Syntax = 'pmx snapshot list --vm <name|vmid> [--json|--table]'; Description = 'list real snapshots' },
             [pscustomobject]@{ Syntax = 'pmx snapshot create --vm <name|vmid> --name <snapshot> [--dry-run]'; Description = 'create a guarded named snapshot' }
         ) },
+        [pscustomobject]@{ Title = 'GUEST OPERATING SYSTEM'; Commands = @(
+            foreach ($route in Get-PmxGuestCatalog) { [pscustomobject]@{ Syntax = $route.Syntax; Description = $route.Purpose } }
+            [pscustomobject]@{ Syntax = 'pmx guest --all hostname check'; Description = 'compare accessible running guests without prompts' }
+            [pscustomobject]@{ Syntax = 'pmx vm rename <vm> <name> [--dry-run]'; Description = 'change the Proxmox display name' }
+        ) },
         [pscustomobject]@{ Title = 'LOCAL HOST & PHYSICAL DISKS'; Commands = @(
             [pscustomobject]@{ Syntax = 'pmx'; Description = 'local node dashboard' },
             [pscustomobject]@{ Syntax = 'pmx disks'; Description = 'physical disk inventory' },
@@ -554,6 +562,7 @@ function Show-PmxHelp {
     $topics = Get-PmxHelpTopics
     if ($topic) {
         if (-not $topics.Contains($topic)) {
+            if ($topic -like 'guest *') { Write-Host '❌ Unknown guest help topic. Use pmx help guest for the action list.' -ForegroundColor Red; return }
             Write-Host "❌ Unknown pmx help topic '$topic'." -ForegroundColor Red
             Write-Host '   Run: pmx help' -ForegroundColor DarkGray
             return

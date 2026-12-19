@@ -10,6 +10,10 @@ function Get-PmxAdapterTokenFixture {
     $fixture['node-status'] = @(New-PmxManagementQueryTokens node-status @{ Node = 'pve1' }).Tokens
     $fixture['vm-config'] = @(New-PmxManagementQueryTokens vm-config @{ Vmid = 101; Node = 'pve1'; Current = $false }).Tokens
     $fixture['vm-guest-network'] = @(New-PmxManagementQueryTokens vm-guest-network @{ Vmid = 101; Node = 'pve1' }).Tokens
+    foreach ($guestOperation in @('vm-guest-whoami','vm-guest-os','vm-guest-uptime','vm-guest-hostname','vm-guest-static-hostname','vm-guest-kernel','vm-guest-routes','vm-guest-routes6','vm-guest-dns')) {
+        $fixture[$guestOperation] = @(New-PmxManagementQueryTokens $guestOperation @{ Vmid = 101; Node = 'pve1' }).Tokens
+    }
+    $fixture['rename'] = @(New-PmxManagementChangeTokens vm-rename @{ Vmid = 101; Node = 'pve1'; Name = 'app-01'; Digest = 'a'*40 }).Tokens
     $fixture['snapshot-list'] = @(New-PmxManagementQueryTokens snapshot-list @{ Vmid = 101; Node = 'pve1' }).Tokens
     $fixture['clone'] = @(New-PmxManagementChangeTokens vm-clone @{ SourceVmid = 9000; NewVmid = 101; Name = 'app-01'; Full = $true }).Tokens
     $fixture['cpu'] = @(New-PmxManagementChangeTokens vm-set-cpu @{ Vmid = 101; Cores = 4; Digest = $digest }).Tokens
@@ -35,12 +39,16 @@ Assert-PmxEqual @('pvesh', 'get', '/nodes/pve1/qemu/101/config', '--output-forma
     'Desired VM config query should not include --current.'
 Assert-PmxEqual @('qm', 'guest', 'cmd', '101', 'network-get-interfaces') $linux['vm-guest-network'] `
     'VM-agent network query token sequence is incorrect.'
+Assert-PmxEqual @('qm','guest','exec','101','--timeout','15','--','/usr/bin/id') $linux['vm-guest-whoami'] 'Agent read tokens must be fixed.'
+Assert-PmxEqual @('pvesh','set','/nodes/pve1/qemu/101/config','--name','app-01','--digest',('a'*40)) $linux['rename'] 'VM rename must target the node and include the digest.'
 
 . $linuxPath
 foreach ($bad in @(
     (New-PmxManagementQueryTokens node-status @{ Node = 'pve1;id' }),
     (New-PmxManagementQueryTokens vm-list @{ Command = 'id' }),
     (New-PmxManagementQueryTokens vm-guest-network @{ Vmid = '101;id'; Node = 'pve1' }),
+    (New-PmxManagementQueryTokens vm-guest-whoami @{ Vmid = 101; Node = 'pve1'; Command = '/bin/sh' }),
+    (New-PmxManagementChangeTokens vm-rename @{ Vmid = 101; Node = 'pve1'; Name = 'app' }),
     (New-PmxManagementChangeTokens vm-clone @{ SourceVmid = 9000; NewVmid = 101; Name = 'app;id'; Full = $true }),
     (New-PmxManagementChangeTokens vm-disk-grow @{ Vmid = 101; Disk = 'scsi0;id'; Size = '+1G' }),
     (New-PmxManagementChangeTokens snapshot-create @{ Vmid = 101; Name = "snap`nname" }),

@@ -27,6 +27,7 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '..' '..')).Path
 $command = Get-Content -LiteralPath (Join-Path $root 'components/proxmox/command.ps1') -Raw
 
 function Register-PFCommand { }
+. (Join-Path $root 'components/proxmox/guest-catalog.ps1')
 . (Join-Path $root 'components/proxmox/help.ps1')
 
 Write-Host 'PF-UX-001 (b2) routes and suggestions'

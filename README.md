@@ -98,7 +98,7 @@ _🎥 **Full video demo**: Upload `assets/demo-video.mp4` to a GitHub issue to g
   **live** — then `team-room stop <name>` ends it. Previously you could only ask the agent
   to stop itself
 
-### ⚡ Proxmox Without the Incantations (Linux)
+### ⚡ Proxmox Without the Incantations
 
 - **`pmx`**: node, disks, ZFS pools, guests and pending updates on the host — one command
   instead of `pvesh` + `lsblk` + `smartctl` + `zpool` + `journalctl`
@@ -110,6 +110,9 @@ _🎥 **Full video demo**: Upload `assets/demo-video.mp4` to a GitHub issue to g
 - **VM networking in human terms**: `pmx vm network`, `pmx vm nic`, and `pmx vm ip` separate
   configured adapters from addresses reported inside the VM; native Proxmox vocabulary stays
   hidden unless you ask for `--show-native`
+- **Guest OS management**: `pmx guest <vm> access`, `hostname check`, `service status`,
+  `docker diagnose` and guarded changes over a separate verified SSH association. Use
+  `pmx help guest` for the action inventory and [guest management guide](docs/proxmox-guest.md).
 - **`pmx net status`**: which VMs are running, what addresses their agents report, and which
   have SSH answering — one table instead of `qm list` plus one `qm guest cmd` per VM plus an
   ssh attempt each. It probes **only** addresses the guest agent reported: no ARP, no DNS
@@ -634,6 +637,12 @@ Proxmox node. VM management can run there too, or over SSH from Windows/Linux th
 | `pmx net <vm> status`    | The same for one VM, with every interface listed |
 | `pmx vm next-id`         | The authoritative next free VMID |
 | `pmx vm show <vm>` / `pmx vm status <vm>` | Inspect one VM by name or VMID |
+| `pmx vm rename <vm> <name> --dry-run` | Preview a guarded Proxmox display-name change |
+| `pmx guest <vm> access` / `pmx guest <vm> link <srv-alias> --dry-run` | Inspect the guest connection or preview a verified SSH association |
+| `pmx guest <vm> hostname check` / `pmx guest <vm> hostname sync --dry-run` | Compare the VM and Debian names or preview synchronization |
+| `pmx guest <vm> service status docker` / `pmx guest <vm> docker diagnose <container>` | Inspect a service or the container's configured and active port bindings |
+| `pmx guest <vm> upgrade --dry-run` | Review a conservative cached Debian upgrade plan |
+| `pmx guest --all hostname check` | Compare names across the selected node without interactive guest prompts |
 | `pmx vm network <vm>` / `pmx vm net <vm>` | Combine configured adapters, VM-reported addresses, agent state, and an inferred primary candidate |
 | `pmx vm network adapters <vm>` / `pmx vm nic <vm>` | Show virtual adapter model, bridge, MAC, firewall, VLAN, and link configuration |
 | `pmx vm network addresses <vm>` / `pmx vm ip <vm>` | Show addresses reported from inside a running VM; use `-4` or `-6` to filter |

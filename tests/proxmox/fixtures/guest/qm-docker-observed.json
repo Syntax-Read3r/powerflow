@@ -1,0 +1,6 @@
+{
+  "exitcode": 0,
+  "exited": 1,
+  "out-data": "jellyfin | Up 11 minutes (healthy) | \nsonarr | Up 11 minutes | \nradarr | Up 11 minutes | \nqbittorrent | Up 11 minutes | \nseerr | Up 11 minutes | \nprowlarr | Up 11 minutes | \n",
+  "out-truncated": 0
+}

@@ -29,7 +29,7 @@ function Invoke-PmxLegacyDiskCommand {
             $lower = $token.ToLowerInvariant()
 
             # `--full`, `--write`, `--destroy` are the canonical spellings: these are words, and
-            # a word takes two dashes (docs/plan/ethos/ETHOS.md). The allow-list is kept in the
+            # a word takes two dashes (docs/plan/unassigned/ethos/ETHOS.md). The allow-list is kept in the
             # single-dash form because that is the key the switches below test, so a canonical
             # token is normalised down to it. The single-dash word still binds and says once
             # where it moved.
@@ -151,6 +151,7 @@ function Invoke-PmxVmCommand {
         'nic'        { Show-PmxVmNetwork -Arguments $rest -View adapters }
         'ip'         { Show-PmxVmNetwork -Arguments $rest -View addresses }
         'clone'      { Invoke-PmxVmClone -Arguments $rest }
+        'rename'     { Invoke-PmxVmRename -Arguments $rest }
         'start'      { Invoke-PmxVmStart -Arguments $rest }
         'shutdown'   { Invoke-PmxVmShutdown -Arguments $rest }
         'set-cpu'    { Invoke-PmxVmCpuSet -Arguments $rest }
@@ -211,6 +212,8 @@ function pmx {
     # including ones with no per-function scan at all (`pmx disks --help`, `pmx vm --help`).
     # Only literal help tokens trigger this; -Full/-Write/-Destroy are untouched.
     if (@($argv | Where-Object { "$_".ToLowerInvariant() -in @('--help', '-h', '/?') }).Count) {
+        if ($group -eq 'guest') { Show-PmxHelp -TopicParts (Get-PmxGuestInlineTopic -Arguments $tail); return }
+        if ($group -eq 'vm' -and $tail.Count -gt 0 -and $tail[0] -eq 'rename') { Show-PmxHelp -TopicParts @('vm','rename'); return }
         $topic = @($argv | Where-Object { -not "$_".StartsWith('-', [StringComparison]::Ordinal) -and "$_" -ne '/?' })
         Show-PmxHelp -TopicParts $topic
         return
@@ -282,7 +285,7 @@ function pmx {
             if (Test-PmxReady) { Show-PmxGuests }
         }
         'guest' {
-            if ($tail.Count -gt 1) { Write-Host '❌ Use: pmx guest [id|name]' -ForegroundColor Red; return }
+            if ($tail.Count -gt 1 -or ($tail.Count -eq 1 -and "$($tail[0])" -like '-*')) { Invoke-PmxGuestCommand -Arguments $tail; return }
             if (Test-PmxReady) {
                 if ($tail.Count) { Show-PmxGuests -Selector $tail[0] } else { Show-PmxGuests }
             }
@@ -301,4 +304,11 @@ function pmx {
 # `pmx help` already owns the full 31-topic catalogue and works everywhere (it is reachable
 # before the Proxmox gate), so pwsh-h names the family once and hands off. pwsh-h is a command
 # reference, not a mirror of every route.
-Register-PFCommand -Name 'pmx' -Section '⚡ PROXMOX VE' -Platform 'Both' -Synopsis 'Proxmox host, disk, VM and snapshot workflows — pmx help lists them all' -Example 'pmx help · pmx vm list · pmx vm ip <name>'
+function Invoke-PmxGuestShortcut { pmx guest @args }
+$existingGuestCommand = Get-Command guest -ErrorAction SilentlyContinue
+$guestAliases = @()
+if (-not $existingGuestCommand -or ($existingGuestCommand.CommandType -eq 'Alias' -and $existingGuestCommand.Definition -eq 'Invoke-PmxGuestShortcut')) {
+    Set-Alias -Name guest -Value Invoke-PmxGuestShortcut
+    $guestAliases = @('guest')
+}
+Register-PFCommand -Name 'pmx' -Aliases $guestAliases -Section '⚡ PROXMOX VE' -Platform 'Both' -Synopsis 'Proxmox host, VM, disk and guest OS management — pmx help lists actions' -Example 'pmx help · pmx vm list · pmx guest <vm> access'

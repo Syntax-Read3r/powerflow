@@ -1,0 +1,198 @@
+{
+  "provenance": "The observed Docker CLI output was normalised into fields. The host address, account, unrelated aliases and follow-up cases are synthetic. No live network queries.",
+  "observed": {
+    "vmid": 102,
+    "vmName": "media-server",
+    "guestName": "docker-host",
+    "sshAlias": "media-server",
+    "login": "operator",
+    "interfaceName": "ens18",
+    "address": "192.0.2.106",
+    "service": "jellyfin",
+    "running": true,
+    "health": "healthy",
+    "networkMode": "jellyfin_default",
+    "networkAttachments": null,
+    "configured": {
+      "8096/tcp": [
+        {
+          "HostIp": "192.0.2.106",
+          "HostPort": "8096"
+        }
+      ]
+    },
+    "active": {},
+    "reportedTcpListeners": [
+      22
+    ],
+    "guestLanCurlExit": 7,
+    "hostLanCurlExit": 7,
+    "guestLoopbackCurlExit": 7,
+    "expected": "configured-without-active-binding",
+    "rootCause": null
+  },
+  "qmCases": [
+    {
+      "id": "pending",
+      "input": {
+        "pid": 101
+      },
+      "expected": "pending"
+    },
+    {
+      "id": "running",
+      "input": {
+        "exited": 0
+      },
+      "expected": "pending"
+    },
+    {
+      "id": "missing-exit",
+      "input": {
+        "exited": 1
+      },
+      "expected": "incomplete"
+    },
+    {
+      "id": "invalid-exit",
+      "input": {
+        "exited": 1,
+        "exitcode": "0"
+      },
+      "expected": "invalid"
+    },
+    {
+      "id": "failure",
+      "input": {
+        "exited": 1,
+        "exitcode": 3
+      },
+      "expected": "failed"
+    },
+    {
+      "id": "signal",
+      "input": {
+        "exited": true,
+        "signal": 9
+      },
+      "expected": "signalled"
+    },
+    {
+      "id": "truncated",
+      "input": {
+        "exited": 1,
+        "exitcode": 0,
+        "out-truncated": 1
+      },
+      "expected": "truncated"
+    },
+    {
+      "id": "stderr-truncated",
+      "input": {
+        "exited": 1,
+        "exitcode": 0,
+        "err-truncated": true
+      },
+      "expected": "truncated"
+    },
+    {
+      "id": "boolean",
+      "input": {
+        "exited": true,
+        "exitcode": 0,
+        "out-truncated": false
+      },
+      "expected": "completed"
+    },
+    {
+      "id": "empty",
+      "input": {},
+      "expected": "incomplete"
+    },
+    {
+      "id": "invalid-exited",
+      "input": {
+        "exited": "false",
+        "exitcode": 0
+      },
+      "expected": "invalid"
+    },
+    {
+      "id": "string-looks-encoded",
+      "input": {
+        "exited": 1,
+        "exitcode": 0,
+        "out-data": "YWJj"
+      },
+      "expected": "completed"
+    }
+  ],
+  "hostsCases": [
+    {
+      "id": "simple",
+      "old": "docker-host",
+      "next": "media-server",
+      "before": "127.0.0.1 localhost\n127.0.1.1\tdocker-host   alias  # docker-host\n::1 localhost\n",
+      "expected": "plan",
+      "after": "127.0.0.1 localhost\n127.0.1.1\tmedia-server   alias  # docker-host\n::1 localhost\n"
+    },
+    {
+      "id": "already-correct",
+      "old": "media-server",
+      "next": "media-server",
+      "before": "127.0.1.1 media-server\n",
+      "expected": "unchanged"
+    },
+    {
+      "id": "ambiguous",
+      "old": "docker-host",
+      "next": "media-server",
+      "before": "127.0.1.1 docker-host\n127.0.1.1 docker-host other\n",
+      "expected": "review"
+    },
+    {
+      "id": "related-fqdn",
+      "old": "dns-lab",
+      "next": "dns-next",
+      "before": "127.0.0.1 localhost\n127.0.1.1 dns-lab.example.test dns-lab\n",
+      "expected": "review"
+    },
+    {
+      "id": "partial-match",
+      "old": "docker-host",
+      "next": "media-server",
+      "before": "127.0.1.1 docker-host-backup # docker-host\n",
+      "expected": "review"
+    },
+    {
+      "id": "wrong-address",
+      "old": "docker-host",
+      "next": "media-server",
+      "before": "127.0.0.1 localhost docker-host\n",
+      "expected": "review"
+    }
+  ],
+  "serviceCases": [
+    {
+      "ActiveState": "inactive",
+      "SubState": "dead",
+      "UnitFileState": "enabled",
+      "Result": "success",
+      "expected": "stopped-enabled"
+    },
+    {
+      "ActiveState": "active",
+      "SubState": "running",
+      "UnitFileState": "disabled",
+      "Result": "success",
+      "expected": "running-disabled"
+    },
+    {
+      "ActiveState": "failed",
+      "SubState": "failed",
+      "UnitFileState": "enabled",
+      "Result": "exit-code",
+      "expected": "failed-enabled"
+    }
+  ]
+}
