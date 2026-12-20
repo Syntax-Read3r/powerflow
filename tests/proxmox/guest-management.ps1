@@ -2,6 +2,7 @@ param([string]$EvidencePath)
 . (Join-Path $PSScriptRoot 'test-helpers.ps1')
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 function Register-PFCommand { }
+. (Join-Path $root 'components/proxmox/resource-pool-catalog.ps1')
 foreach ($file in @('shared','vm-read','guest-catalog','guest-operations','guest-connection','guest-change','guest','help','command','vm-change')) {
     . (Join-Path $root "components/proxmox/$file.ps1")
 }
@@ -245,6 +246,23 @@ foreach ($route in $readRoutes) {
     $readOutcome = pmx guest @tokens --json | ConvertFrom-Json
     Assert-PmxTest ($readOutcome.schema -eq 1 -and $readOutcome.state -eq 'read' -and $readOutcome.action -eq $route.Id -and $script:writes -eq 0) "Read route failed: $($route.Id)"
     if ($route.Id -eq 'network') { Assert-PmxTest ($readOutcome.data.Interfaces.BridgeOrContainerCandidates.Count -eq 1) 'Bridge evidence was not separated from other guest interfaces.' }
+}
+& {
+    function Resolve-PmxManagedVm {
+        param($Session,$Selector)
+        Assert-PmxTest ($Selector -eq '202') 'Guest selector was lost'
+        [pscustomobject]@{ Success=$true; Vm=[pscustomobject]@{ VmId=202; Node='fixture-node'; Name='demo-stage'; Template=$false; Status='running' } }
+    }
+    $savedStore=$script:store
+    try {
+        $script:store=''
+        $script:activeCase=@{Route='docker diagnose';Operand='demo'}
+        $script:currentState=$dockerBefore
+        pmx guest 202 link fixture-guest 6>$null
+        $diagnostic=pmx guest 202 docker diagnose demo --json | ConvertFrom-Json
+        Assert-PmxTest ($diagnostic.action -eq 'docker diagnose' -and $diagnostic.state -eq 'read' -and !$script:writes) 'PF54-008 guest diagnosis'
+        Write-PmxTestPass 'PF54-008 pmx guest 202 docker diagnose demo'
+    } finally { $script:store=$savedStore }
 }
 function Invoke-ProxmoxManagementQuery {
     param($Operation,$Connection,$Parameters)

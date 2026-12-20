@@ -15,3 +15,9 @@
 
 # Stray docker-pull output from interactive sessions
 pull_*.log
+
+# Local v5.4.0 handoff material. Only reviewed implementation and evidence belong in Git.
+/docs/plan/v5.4.0/PowerFlow-*.zip
+/docs/plan/v5.4.0/PowerFlow-*-START-HERE.md
+/docs/plan/v5.4.0/PowerFlow-VM-Autostart.patch
+/docs/plan/v5.4.0/PRIVATE/

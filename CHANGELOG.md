@@ -2,6 +2,35 @@
 
 All notable changes to PowerFlow will be documented in this file.
 
+## [5.4.0] - 2026-12-20
+
+### Proxmox resource pools and VM startup
+
+Run `pmx tree` to see the pools and guests already in your cluster. Empty groups stay visible,
+and each guest appears once with its VMID, owner node, kind and current power state.
+Use `pmx pool list` for full paths or `pmx pool status Web` to compare direct members with the entire branch.
+
+### Preview a change
+
+- `pmx pool create Web/Reports --dry-run` previews one empty pool under an existing parent.
+- `pmx pool move 205 Web/Demo --dry-run` previews the assignment or transfer of one QEMU VM
+  or template. Review inherited permissions and pool-based backup selection before confirming.
+
+Replace the sample names and IDs with your own. Remove `--dry-run` to request confirmation.
+PowerFlow rechecks the plan, submits at most one change and reads the result back. Uncertain
+membership blocks changes. LXC containers remain read-only. The existing `pmx pools` command
+continues to show storage and ZFS.
+
+### Check the next boot
+
+`pmx vm autostart 102 --explain` shows the VM's start-at-boot setting, start order, delay,
+shutdown timeout, high availability and owning host's startup service. Omit the VM to use the picker.
+This check is read-only.
+
+Windows and Linux tests used simulated Proxmox responses. Live cluster and boot behaviour remain
+unverified. See the [operator guide](https://github.com/Syntax-Read3r/powerflow/blob/v5.4.0/docs/proxmox-resource-pools.md)
+and [sample output](https://github.com/Syntax-Read3r/powerflow/blob/v5.4.0/docs/plan/v5.4.0/verification-help.txt).
+
 ## [5.3.0] - 2026-12-19
 
 ### Manage Debian 13 guests from PowerFlow

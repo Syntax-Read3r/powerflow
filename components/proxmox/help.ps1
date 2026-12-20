@@ -93,6 +93,18 @@ function Get-PmxHelpTopics {
         Safety = 'Green. Read only.'
         Story = 'Check whether the room is occupied and running.'
     }
+    $topics['vm autostart'] = [pscustomobject]@{
+        Purpose = 'Check whether Proxmox is set to start a VM when its host boots.'
+        Syntax = @('pmx vm autostart [vmid|name] [--json|-j|--table|-t] [--explain] [--show-native]')
+        Example = @('pmx vm autostart 102', 'pmx vm autostart video-demo --explain', 'pmx vm autostart 102 -j')
+        Native = @('pvesh get /nodes/<node>/qemu/<vmid>/config (equivalent to qm config <vmid>)',
+            'pvesh get /nodes/<node>/qemu/<vmid>/status/current', 'pvesh get /cluster/status',
+            'systemctl is-enabled pve-guests.service (on the VM owner only)')
+        Safety = 'Green. Read only. No guest login, settings change, start or reboot.'
+        Story = @('Running now and starting at boot are separate checks. Omit the VM to use the picker.',
+            'Missing onboot defaults to off. Missing startup uses the normal order and timings.',
+            'The delay follows this VM and affects the next guest. High availability can manage startup separately.')
+    }
     $topics['vm next-id'] = [pscustomobject]@{
         Purpose = 'Ask Proxmox for the next available VMID.'
         Syntax = @('pmx vm next-id [--json|--table]')
@@ -250,6 +262,7 @@ function Get-PmxHelpTopics {
         Syntax = @(
             'pmx vm [list] [--json|--table]',
             'pmx vm show|status <vmid|name> [--json|--table]',
+            'pmx vm autostart [vmid|name] [--json|--table]',
             'pmx vm next-id [--json|--table]',
             'pmx vm network <vm> [--json|--table]                       combined adapter/address view',
             'pmx vm network adapters|addresses|stats <vm> [--json|--table]',
@@ -262,7 +275,7 @@ function Get-PmxHelpTopics {
             'pmx vm start|shutdown <vm> [--dry-run]'
         )
         Example = @('pmx vm list', 'pmx vm start debian13-lab', 'pmx help vm clone')
-        Native = @('Read operations use allow-listed pvesh queries; changes use fixed qm operations.')
+        Native = @('Reads use fixed pvesh queries and a pve-guests.service check for autostart. Changes use fixed qm operations.')
         Safety = 'Reads are green. Clone, sizing, and lifecycle changes are amber and revalidated.'
         Story = 'Use a name or authoritative VMID; PowerFlow resolves identity before acting.'
     }
@@ -363,6 +376,7 @@ function Get-PmxHelpTopics {
         Story = 'Use storage list for VM-image capacity; use pools for the concise local host view.'
     }
     Add-PmxGuestHelpTopics -Topics $topics
+    Add-PmxPoolHelpTopics -Topics $topics
     return $topics
 }
 
@@ -505,10 +519,17 @@ function Get-PmxHelpOverview {
             [pscustomobject]@{ Syntax = 'pmx node status [--json|--table]'; Description = 'selected node status; pmx node is equivalent' },
             [pscustomobject]@{ Syntax = 'pmx storage list [--json|--table]'; Description = 'active VM-image storage and capacity' }
         ) },
+        [pscustomobject]@{ Title = 'CLUSTER RESOURCE POOLS'; Commands = @(
+            [pscustomobject]@{ Syntax = 'pmx pool'; Description = 'resource pool help and examples' }
+            foreach ($entry in Get-PmxPoolCatalog) {
+                [pscustomobject]@{ Syntax = $entry.Syntax; Description = $entry.Purpose }
+            }
+        ) },
         [pscustomobject]@{ Title = 'VM READS'; Commands = @(
             [pscustomobject]@{ Syntax = 'pmx vm [list] [--json|--table]'; Description = 'VM/template inventory; bare pmx vm lists' },
             [pscustomobject]@{ Syntax = 'pmx vm show <name|vmid> [--json|--table]'; Description = 'configuration, disks, and current status' },
             [pscustomobject]@{ Syntax = 'pmx vm status <name|vmid> [--json|--table]'; Description = 'power and runtime status' },
+            [pscustomobject]@{ Syntax = 'pmx vm autostart [vmid|name] [--json|--table]'; Description = 'start at boot, startup order, delays and the Proxmox guest startup service' },
             [pscustomobject]@{ Syntax = 'pmx vm next-id [--json|--table]'; Description = 'next authoritative available VMID' },
             [pscustomobject]@{ Syntax = 'pmx vm network <name|vmid> [--json|--table]'; Description = 'combined adapters, VM addresses, agent state, and primary candidate; alias: pmx vm net' },
             [pscustomobject]@{ Syntax = 'pmx vm network adapters <name|vmid> [--json|--table]'; Description = 'configured virtual adapters; alias: pmx vm nic' },

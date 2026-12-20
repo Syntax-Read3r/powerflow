@@ -98,6 +98,10 @@ Shared domain logic, loaded in dependency order:
     `guest-catalog`, `guest-operations`, `guest-connection`, `guest-change` and `guest` before
     `help` and `command`. The Windows and Linux `guest-ssh` adapters load the common transport
     from `platform/common/guest-ssh.ps1`. Saved `srv` helpers resolve at call time.
+12. **Proxmox resource pools** — both management adapters load
+    `platform/common/proxmox-resource-pools.ps1`. After `guest`, load `resource-pool-catalog`,
+    `resource-pool-model`, `resource-pool-read` and `resource-pool-change` in that order.
+    Load `help` and `command` last so offline topics and dispatch share the catalog.
 
 ## Stage 5 — Windows-only (`windows-only/*.ps1`)
 

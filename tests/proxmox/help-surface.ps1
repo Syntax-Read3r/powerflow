@@ -2,6 +2,7 @@
 function Register-PFCommand {}
 . (Join-Path $PSScriptRoot '..' '..' 'components' 'proxmox' 'shared.ps1')
 . (Join-Path $PSScriptRoot '..' '..' 'components' 'proxmox' 'guest-catalog.ps1')
+. (Join-Path $PSScriptRoot '..' '..' 'components' 'proxmox' 'resource-pool-catalog.ps1')
 . (Join-Path $PSScriptRoot '..' '..' 'components' 'proxmox' 'help.ps1')
 . (Join-Path $PSScriptRoot '..' '..' 'components' 'proxmox' 'vm-read.ps1')
 . (Join-Path $PSScriptRoot '..' '..' 'components' 'proxmox' 'vm-change.ps1')

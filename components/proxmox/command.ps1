@@ -145,6 +145,7 @@ function Invoke-PmxVmCommand {
         'disks'      { Show-PmxManagedVmDisks -Arguments $rest }
         'disk'       { Show-PmxManagedVmDisks -Arguments $rest }
         'status'     { Show-PmxManagedVm -Arguments $rest -StatusOnly }
+        'autostart'  { Show-PmxVmAutostart -Arguments $rest }
         'next-id'    { Show-PmxNextVmId -Arguments $rest }
         'network'    { Invoke-PmxVmNetworkCommand -Arguments $rest }
         'net'        { Invoke-PmxVmNetworkCommand -Arguments $rest }
@@ -198,10 +199,7 @@ function pmx {
 
     $group = $argv[0].ToLowerInvariant()
     $tail = Get-PmxCommandTail -Arguments $argv -Start 1
-    if ($group -in @('help', '-h', '--help', '/?')) {
-        Show-PmxHelp -TopicParts $tail
-        return
-    }
+    if ($group -eq 'pool' -and !$tail.Count) { Show-PmxTopicHelp 'pool'; return }
 
     # `--help` ANYWHERE means "explain this command", never "run it". Previously it was
     # honoured only at token zero, so `pmx vm show --help` fell through to the command, whose
@@ -211,15 +209,26 @@ function pmx {
     # error. Hoisting it here makes `pmx vm show --help` ≡ `pmx help vm show` for every path,
     # including ones with no per-function scan at all (`pmx disks --help`, `pmx vm --help`).
     # Only literal help tokens trigger this; -Full/-Write/-Destroy are untouched.
-    if (@($argv | Where-Object { "$_".ToLowerInvariant() -in @('--help', '-h', '/?') }).Count) {
+    if ($group -eq 'help' -or @($argv | Where-Object { "$_".ToLowerInvariant() -in @('--help', '-h', '/?') }).Count) {
+        $words = @($argv | Where-Object { $_ -notin @('--help','-h','/?') })
+        if ($group -eq 'help') { $words = Get-PmxCommandTail $words 1 }
+        if ($words[0] -eq 'tree') { Show-PmxTopicHelp 'tree'; return }
+        if ($words[0] -eq 'pool') {
+            if ($words[1] -in @('list','status','create','move')) { Show-PmxHelp -TopicParts @('pool',$words[1]) }
+            else { Show-PmxTopicHelp 'pool' }
+            return
+        }
+        if ($words[0] -eq 'vm' -and $words[1] -in @('rename','autostart')) { Show-PmxHelp -TopicParts @('vm',$words[1]); return }
+        if ($group -in @('help', '-h', '--help', '/?')) { Show-PmxHelp -TopicParts $tail; return }
         if ($group -eq 'guest') { Show-PmxHelp -TopicParts (Get-PmxGuestInlineTopic -Arguments $tail); return }
-        if ($group -eq 'vm' -and $tail.Count -gt 0 -and $tail[0] -eq 'rename') { Show-PmxHelp -TopicParts @('vm','rename'); return }
         $topic = @($argv | Where-Object { -not "$_".StartsWith('-', [StringComparison]::Ordinal) -and "$_" -ne '/?' })
         Show-PmxHelp -TopicParts $topic
         return
     }
 
     switch ($group) {
+        'tree'     { Invoke-PmxPoolCommand -Group tree -Arguments $tail }
+        'pool'     { Invoke-PmxPoolCommand -Group pool -Arguments $tail }
         'config'   { Invoke-PmxConfigCommand -Arguments $tail }
         'discover' { Show-PmxDiscovery -Arguments $tail }
         'node' {
@@ -311,4 +320,4 @@ if (-not $existingGuestCommand -or ($existingGuestCommand.CommandType -eq 'Alias
     Set-Alias -Name guest -Value Invoke-PmxGuestShortcut
     $guestAliases = @('guest')
 }
-Register-PFCommand -Name 'pmx' -Aliases $guestAliases -Section '⚡ PROXMOX VE' -Platform 'Both' -Synopsis 'Proxmox host, VM, disk and guest OS management — pmx help lists actions' -Example 'pmx help · pmx vm list · pmx guest <vm> access'
+Register-PFCommand -Name 'pmx' -Aliases $guestAliases -Section '⚡ PROXMOX VE' -Platform 'Both' -Synopsis 'Manage Proxmox hosts, resource pools, VMs, disks and guest operating systems' -Example 'pmx help · pmx tree · pmx vm autostart 102 · pmx guest <vm> access'

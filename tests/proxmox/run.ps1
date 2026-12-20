@@ -9,7 +9,6 @@ foreach ($test in @('clone-revalidation.ps1', 'lifecycle-storage.ps1', 'guest-ma
     & (Join-Path $PSHOME 'pwsh') -NoProfile -File (Join-Path $PSScriptRoot $test)
     if ($LASTEXITCODE -ne 0) { throw "PMX regression failed: $test" }
 }
-Write-Host 'PMX regression suite passed.'
 
 & (Join-Path $PSScriptRoot 'native-display-contract.ps1')
 & (Join-Path $PSScriptRoot 'dispatch-boundary.ps1')
@@ -24,3 +23,11 @@ Write-Host 'PMX regression suite passed.'
 & (Join-Path $PSScriptRoot 'picker-cancellation.ps1')
 & (Join-Path $PSScriptRoot 'route-suggestions.ps1')
 & (Join-Path $PSScriptRoot 'fleet-network-status.ps1')
+
+& (Join-Path $PSScriptRoot 'autostart-adapter.ps1')
+& (Join-Path $PSScriptRoot 'vm-autostart.ps1')
+foreach ($test in 'resource-pool-routing','resource-pool-adapter','resource-pool-model','resource-pool-existing','resource-pool-changes') {
+    & (Join-Path $PSHOME 'pwsh') -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot "$test.ps1")
+    if ($LASTEXITCODE -ne 0) { throw "PMX regression failed: $test" }
+}
+Write-Host 'PMX regression suite passed.'

@@ -1,0 +1,556 @@
+{
+  "description": "Synthetic API replies for PowerFlow, offline only. Visibility is a harness input and is not a Proxmox response field.",
+  "base": {
+    "coverage": "complete",
+    "poolList": [
+      {
+        "poolid": "Development"
+      },
+      {
+        "poolid": "Media"
+      },
+      {
+        "poolid": "Templates"
+      },
+      {
+        "poolid": "Web"
+      },
+      {
+        "poolid": "Web/Demo"
+      },
+      {
+        "poolid": "Web/Demo/QA"
+      },
+      {
+        "poolid": "Web/Empty"
+      }
+    ],
+    "vmList": [
+      {
+        "id": "qemu/200",
+        "vmid": 200,
+        "type": "qemu",
+        "name": "base-old",
+        "status": "stopped",
+        "node": "lab-a",
+        "template": 1,
+        "pool": "Templates"
+      },
+      {
+        "id": "qemu/201",
+        "vmid": 201,
+        "type": "qemu",
+        "name": "demo-lab",
+        "status": "stopped",
+        "node": "lab-b",
+        "template": 0,
+        "pool": "Development"
+      },
+      {
+        "id": "qemu/202",
+        "vmid": 202,
+        "type": "qemu",
+        "name": "demo-video",
+        "status": "running",
+        "node": "lab-a",
+        "template": 0,
+        "pool": "Media"
+      },
+      {
+        "id": "qemu/203",
+        "vmid": 203,
+        "type": "qemu",
+        "name": "demo-site",
+        "status": "running",
+        "node": "lab-a",
+        "template": 0,
+        "pool": "Web"
+      },
+      {
+        "id": "qemu/204",
+        "vmid": 204,
+        "type": "qemu",
+        "name": "demo-stage",
+        "status": "stopped",
+        "node": "lab-a",
+        "template": 0,
+        "pool": "Web/Demo"
+      },
+      {
+        "id": "qemu/205",
+        "vmid": 205,
+        "type": "qemu",
+        "name": "lab-resolver",
+        "status": "stopped",
+        "node": "lab-b",
+        "template": 0
+      },
+      {
+        "id": "lxc/207",
+        "vmid": 207,
+        "type": "lxc",
+        "name": "qa-worker",
+        "status": "running",
+        "node": "lab-b",
+        "template": 0,
+        "pool": "Web/Demo/QA"
+      },
+      {
+        "id": "qemu/290",
+        "vmid": 290,
+        "type": "qemu",
+        "name": "base",
+        "status": "stopped",
+        "node": "lab-a",
+        "template": 1,
+        "pool": "Templates"
+      }
+    ],
+    "poolDetailReplies": [
+      [
+        {
+          "poolid": "Development",
+          "members": [
+            {
+              "id": "qemu/201",
+              "vmid": 201,
+              "type": "qemu",
+              "name": "demo-lab",
+              "status": "stopped",
+              "node": "lab-b",
+              "template": 0
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "poolid": "Media",
+          "members": [
+            {
+              "id": "qemu/202",
+              "vmid": 202,
+              "type": "qemu",
+              "name": "demo-video",
+              "status": "running",
+              "node": "lab-a",
+              "template": 0
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "poolid": "Templates",
+          "members": [
+            {
+              "id": "qemu/200",
+              "vmid": 200,
+              "type": "qemu",
+              "name": "base-old",
+              "status": "stopped",
+              "node": "lab-a",
+              "template": 1
+            },
+            {
+              "id": "qemu/290",
+              "vmid": 290,
+              "type": "qemu",
+              "name": "base",
+              "status": "stopped",
+              "node": "lab-a",
+              "template": 1
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "poolid": "Web",
+          "members": [
+            {
+              "id": "qemu/203",
+              "vmid": 203,
+              "type": "qemu",
+              "name": "demo-site",
+              "status": "running",
+              "node": "lab-a",
+              "template": 0
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "poolid": "Web/Demo",
+          "members": [
+            {
+              "id": "qemu/204",
+              "vmid": 204,
+              "type": "qemu",
+              "name": "demo-stage",
+              "status": "stopped",
+              "node": "lab-a",
+              "template": 0
+            },
+            {
+              "type": "storage",
+              "storage": "demo-backup",
+              "id": "storage/lab-a/demo-backup",
+              "node": "lab-a"
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "poolid": "Web/Demo/QA",
+          "members": [
+            {
+              "id": "lxc/207",
+              "vmid": 207,
+              "type": "lxc",
+              "name": "qa-worker",
+              "status": "running",
+              "node": "lab-b",
+              "template": 0
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "poolid": "Web/Empty",
+          "members": []
+        }
+      ]
+    ],
+    "expected": {
+      "direct": {
+        "Development": 1,
+        "Media": 1,
+        "Templates": 2,
+        "Web": 1,
+        "Web/Demo": 1,
+        "Web/Demo/QA": 1,
+        "Web/Empty": 0
+      },
+      "subtree": {
+        "Development": 1,
+        "Media": 1,
+        "Templates": 2,
+        "Web": 3,
+        "Web/Demo": 2,
+        "Web/Demo/QA": 1,
+        "Web/Empty": 0
+      },
+      "unassigned": [
+        205
+      ],
+      "totals": {
+        "guests": 8,
+        "templates": 2,
+        "running": 3,
+        "stopped": 3,
+        "other": 0,
+        "unknown": 0
+      }
+    }
+  },
+  "additional": [
+    {
+      "id": "empty",
+      "coverage": "complete",
+      "poolList": [],
+      "vmList": [
+        {
+          "id": "qemu/205",
+          "vmid": 205,
+          "type": "qemu",
+          "name": "lab-resolver",
+          "status": "stopped",
+          "node": "lab-b",
+          "template": 0
+        }
+      ],
+      "expect": "One unassigned VM, no configured pools."
+    },
+    {
+      "id": "hidden-membership",
+      "coverage": "partial",
+      "poolList": [],
+      "vmList": [
+        {
+          "id": "qemu/205",
+          "vmid": 205,
+          "type": "qemu",
+          "name": "lab-resolver",
+          "status": "stopped",
+          "node": "lab-b",
+          "template": 0
+        }
+      ],
+      "expect": "One unknown membership. No assignment or transfer."
+    },
+    {
+      "id": "missing-parent",
+      "coverage": "partial",
+      "poolList": [
+        {
+          "poolid": "Web/Demo"
+        }
+      ],
+      "vmList": [
+        {
+          "id": "qemu/204",
+          "vmid": 204,
+          "type": "qemu",
+          "name": "demo-stage",
+          "status": "stopped",
+          "node": "lab-a",
+          "template": 0,
+          "pool": "Web/Demo"
+        }
+      ],
+      "expect": "Missing ancestor is presentation only. Do not request hidden Web."
+    },
+    {
+      "id": "case-boundary",
+      "coverage": "complete",
+      "poolList": [
+        {
+          "poolid": "Web"
+        },
+        {
+          "poolid": "web"
+        },
+        {
+          "poolid": "Website"
+        },
+        {
+          "poolid": "Web/Demo"
+        },
+        {
+          "poolid": "Website/Demo"
+        }
+      ],
+      "vmList": [
+        {
+          "id": "qemu/204",
+          "vmid": 204,
+          "type": "qemu",
+          "name": "demo-stage",
+          "status": "stopped",
+          "node": "lab-a",
+          "template": 0,
+          "pool": "Web/Demo"
+        },
+        {
+          "id": "qemu/203",
+          "vmid": 203,
+          "type": "qemu",
+          "name": "demo-site",
+          "status": "running",
+          "node": "lab-a",
+          "template": 0,
+          "pool": "Website/Demo"
+        }
+      ],
+      "expect": "Web includes only Web/Demo. Do not merge distinct case variants or same leaf names."
+    },
+    {
+      "id": "duplicate-name",
+      "coverage": "complete",
+      "poolList": [
+        {
+          "poolid": "Development"
+        },
+        {
+          "poolid": "Media"
+        },
+        {
+          "poolid": "Templates"
+        },
+        {
+          "poolid": "Web"
+        },
+        {
+          "poolid": "Web/Demo"
+        },
+        {
+          "poolid": "Web/Demo/QA"
+        },
+        {
+          "poolid": "Web/Empty"
+        }
+      ],
+      "vmList": [
+        {
+          "id": "qemu/204",
+          "vmid": 204,
+          "type": "qemu",
+          "name": "demo-stage",
+          "status": "stopped",
+          "node": "lab-a",
+          "template": 0,
+          "pool": "Web/Demo"
+        },
+        {
+          "id": "qemu/205",
+          "vmid": 205,
+          "type": "qemu",
+          "name": "demo-stage",
+          "status": "stopped",
+          "node": "lab-b",
+          "template": 0
+        }
+      ],
+      "expect": "Name is ambiguous. Use the numeric ID."
+    },
+    {
+      "id": "duplicate-id",
+      "coverage": "partial",
+      "poolList": [
+        {
+          "poolid": "Development"
+        },
+        {
+          "poolid": "Media"
+        },
+        {
+          "poolid": "Templates"
+        },
+        {
+          "poolid": "Web"
+        },
+        {
+          "poolid": "Web/Demo"
+        },
+        {
+          "poolid": "Web/Demo/QA"
+        },
+        {
+          "poolid": "Web/Empty"
+        }
+      ],
+      "vmList": [
+        {
+          "id": "qemu/204",
+          "vmid": 204,
+          "type": "qemu",
+          "name": "demo-stage",
+          "status": "stopped",
+          "node": "lab-a",
+          "template": 0,
+          "pool": "Web/Demo"
+        },
+        {
+          "id": "qemu/204",
+          "vmid": 204,
+          "type": "qemu",
+          "name": "demo-stage",
+          "status": "stopped",
+          "node": "lab-b",
+          "template": 0,
+          "pool": "Media"
+        }
+      ],
+      "expect": "Conflicting identity. No writes or double counting."
+    },
+    {
+      "id": "missing-status",
+      "coverage": "complete",
+      "poolList": [],
+      "vmList": [
+        {
+          "type": "qemu",
+          "vmid": 212,
+          "node": "lab-a",
+          "id": "qemu/212"
+        }
+      ],
+      "expect": "Unknown power, display name and template state. Re-resolve before a proposed write."
+    }
+  ],
+  "operations": [
+    {
+      "input": "pmx pool create Web/Reports",
+      "expectTokens": [
+        "pvesh",
+        "create",
+        "/pools",
+        "--poolid",
+        "Web/Reports"
+      ],
+      "verify": "Exact new pool appears in index and detail."
+    },
+    {
+      "input": "pmx pool move 205 Web/Demo",
+      "expectTokens": [
+        "pvesh",
+        "set",
+        "/pools",
+        "--poolid",
+        "Web/Demo",
+        "--vms",
+        "205"
+      ],
+      "verify": "205 now belongs directly to Web/Demo. No transfer flag."
+    },
+    {
+      "input": "pmx pool move 204 Development",
+      "expectTokens": [
+        "pvesh",
+        "set",
+        "/pools",
+        "--poolid",
+        "Development",
+        "--vms",
+        "204",
+        "--allow-move",
+        "1"
+      ],
+      "verify": "204 in Development, absent from Web/Demo, same VM and node."
+    },
+    {
+      "input": "pmx pool move 204 Web/Demo",
+      "expectTokens": [],
+      "verify": "No change. The guest is already a member."
+    }
+  ],
+  "faults": [
+    {
+      "stage": "before-confirmation",
+      "condition": "Input redirected or user declines",
+      "expectedWrites": 0
+    },
+    {
+      "stage": "after-confirmation",
+      "condition": "Source changed from Web/Demo to Media",
+      "expectedWrites": 0
+    },
+    {
+      "stage": "after-confirmation",
+      "condition": "Configuration digest changed or VMID reused",
+      "expectedWrites": 0
+    },
+    {
+      "stage": "submit",
+      "condition": "Reply lost, desired membership observed",
+      "expectedWrites": 1,
+      "outcome": "state observed, attribution uncertain"
+    },
+    {
+      "stage": "submit",
+      "condition": "Reply lost, verification unavailable",
+      "expectedWrites": 1,
+      "outcome": "unverified"
+    },
+    {
+      "stage": "verification",
+      "condition": "Success exit, destination does not contain VM",
+      "expectedWrites": 1,
+      "outcome": "unverified"
+    }
+  ]
+}

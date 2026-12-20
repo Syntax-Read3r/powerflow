@@ -105,6 +105,9 @@ _🎥 **Full video demo**: Upload `assets/demo-video.mp4` to a GitHub issue to g
 - **VM management from either side**: use local transport on Proxmox or a saved `srv` SSH
   alias from Windows/Linux for VM discovery, full clones, CPU/memory changes, disk growth,
   lifecycle actions, and snapshots
+- **Resource pools and startup** — `pmx tree` shows the existing hierarchy, including empty
+  groups. Preview new groups and membership changes with `pmx pool`. Check the next boot
+  independently with `pmx vm autostart`. See the [operator guide](docs/proxmox-resource-pools.md).
 - **Private connection state**: unavailable password-only remote management shows the saved alias
   and directs you to `srv proxmox`; raw `user@host` SSH errors never reach the PMX dashboard
 - **VM networking in human terms**: `pmx vm network`, `pmx vm nic`, and `pmx vm ip` separate
@@ -631,12 +634,18 @@ Proxmox node. VM management can run there too, or over SSH from Windows/Linux th
 | `pmx`                    | Node dashboard: uptime, load, memory, storage, guests, updates |
 | `pmx config set host <srv-alias>` | Select a saved SSH target; use `pmx config validate` to test it |
 | `pmx discover` / `pmx node status` / `pmx storage list` | Discover nodes, bridges, VM storage, templates and capacity |
+| `pmx tree` | Show resource pools, QEMU guests, templates and containers with their owner nodes and power states |
+| `pmx pool list` | List complete pool IDs and direct and subtree counts. Use `pmx pools` for storage and ZFS. |
+| `pmx pool status Web` | Inspect one branch including child groups and direct storage members |
+| `pmx pool create Web/Reports --dry-run` | Preview one empty pool under an existing parent |
+| `pmx pool move 204 Development --dry-run` | Preview first assignment or transfer of one QEMU VM or template |
 | `pmx list` / `pmx vm list` | Read VM inventory (`pmx list` is the `qm list` spelling) |
 | `pmx status`             | The node dashboard, same view as `pmx node status` |
 | `pmx net status`         | **Which VMs can I actually get into:** state, agent, address and SSH per VM. Probes only agent-reported addresses — never scans — and `ready` means the TCP port answered, not that a login would succeed |
 | `pmx net <vm> status`    | The same for one VM, with every interface listed |
 | `pmx vm next-id`         | The authoritative next free VMID |
 | `pmx vm show <vm>` / `pmx vm status <vm>` | Inspect one VM by name or VMID |
+| `pmx vm autostart 102` / `pmx vm autostart video-demo --explain` | Check start at boot, startup order, timing and the host service. See `pmx help vm autostart`. |
 | `pmx vm rename <vm> <name> --dry-run` | Preview a guarded Proxmox display-name change |
 | `pmx guest <vm> access` / `pmx guest <vm> link <srv-alias> --dry-run` | Inspect the guest connection or preview a verified SSH association |
 | `pmx guest <vm> hostname check` / `pmx guest <vm> hostname sync --dry-run` | Compare the VM and Debian names or preview synchronization |

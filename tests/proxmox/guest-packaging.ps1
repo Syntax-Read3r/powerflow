@@ -11,6 +11,13 @@ try {
     # no-dependency path avoids invoking the Windows Scoop prerequisite check.
     & (Join-Path $repo 'install.ps1') -Prefix $repo -Platform linux -Yes -NoDeps 6>$null
     $manifest = Get-Content -LiteralPath (Join-Path $fixtureRoot '.powerflow-manifest.json') -Raw | ConvertFrom-Json
+    $paths = @('platform/common/proxmox-resource-pools.ps1','components/network/servers.ps1',
+        'platform/windows/adapters/proxmox-management.ps1','platform/linux/adapters/proxmox-management.ps1')
+    $paths += @('catalog','model','read','change' | ForEach-Object { "components/proxmox/resource-pool-$_.ps1" })
+    foreach ($file in $paths) {
+        Assert-PmxTest (Test-Path -LiteralPath (Join-Path $fixtureRoot $file)) "Missing installed file $file"
+        Assert-PmxTest (@($manifest.files | Where-Object { "$_" -replace '\\','/' -like "*/$file" }).Count -eq 1) "Missing manifest record $file"
+    }
     foreach ($path in @('components/proxmox/guest-catalog.ps1','components/proxmox/guest-operations.ps1','components/proxmox/guest-connection.ps1','components/proxmox/guest-change.ps1','components/proxmox/guest.ps1','platform/common/guest-ssh.ps1','platform/windows/adapters/guest-ssh.ps1','platform/linux/adapters/guest-ssh.ps1')) {
         Assert-PmxTest (Test-Path -LiteralPath (Join-Path $fixtureRoot $path)) "Packaged guest file missing: $path"
         Assert-PmxTest (@($manifest.files | Where-Object { "$_" -replace '\\','/' -like "*/$path" -or "$_" -replace '\\','/' -eq $path }).Count -gt 0) "Guest file absent from installer manifest: $path"
@@ -21,6 +28,8 @@ try {
     Push-Location -LiteralPath $fixtureRoot
     try {
         function guest { 'occupied' }
+        function tree { 'prior tree' }
+        function pool { 'prior pool' }
         . $profilePath 6>$null
         Assert-PmxTest ((guest) -eq 'occupied') 'Profile overwrote an existing guest command.'
         $help = (pmx help guest hostname sync 6>&1) -join "`n"
@@ -32,6 +41,16 @@ try {
         Assert-PmxTest (@(Get-PFCommandRegistry | Where-Object Name -eq 'pmx').Count -eq 1) 'Reload duplicated PMX registration.'
         $shortHelp = (guest 102 hostname check --help 6>&1) -join "`n"
         Assert-PmxTest ($shortHelp -match 'PMX HELP.*GUEST HOSTNAME CHECK') 'Shortcut help is disconnected from the main router.'
+        Assert-PmxTest ((tree) -ceq 'prior tree' -and (pool) -ceq 'prior pool') 'Native command collision on reload'
+        foreach ($form in Import-Csv (Join-Path $PSScriptRoot 'fixtures/resource-pools/expected-help.csv')) {
+            $tokens = @($form.Topic.Split(' ') | Select-Object -Skip 1)
+            $rendered = (pmx @tokens 6>&1) -join ' '
+            Assert-PmxTest ($rendered.Contains($form.Syntax) -and $rendered -match 'SAFETY') "Missing installed topic $tokens"
+        }
+        foreach ($cmd in 'Get-PFServers','Show-PmxPools','Show-PmxManagedStorage','Get-PmxPoolView','Invoke-PmxPoolChange','Get-PmxVmAutostart','New-PmxPoolManagementTokens') {
+            Assert-PmxTest ([bool](Get-Command $cmd -ErrorAction SilentlyContinue)) "Missing installed handler $cmd"
+        }
+        Write-PmxTestPass 'PF54-077..078 installed resource-pool modules, topics and retained tree/pool commands'
     } finally { Pop-Location }
 } finally {
     $PROFILE = $originalProfile

@@ -1,0 +1,648 @@
+POWERFLOW v5.4.0 DEVELOPMENT CHECKOUT
+Offline help and simulated Proxmox replies. No live server or guest.
+
+pmx help
+
+⚡ pmx — PowerFlow for Proxmox VE
+
+  CONFIGURATION & DISCOVERY
+  pmx config show [--json|--table]
+      show target and policy settings
+  pmx config set <setting> <value>
+      change host, transport, node, output, confirmation, or audit
+  pmx config reset <setting|all>
+      restore one or all defaults
+  pmx config validate
+      verify transport and selected node
+  pmx discover [--json|--table]
+      nodes, storage, bridges, VMIDs, templates; alias: pmx config discover
+  pmx node status [--json|--table]
+      selected node status; pmx node is equivalent
+  pmx storage list [--json|--table]
+      active VM-image storage and capacity
+
+  CLUSTER RESOURCE POOLS
+  pmx pool
+      resource pool help and examples
+  pmx tree
+      Show the cluster hierarchy, guest owners, kinds and power states.
+  pmx pool list
+      List the full paths of visible resource pools, including empty pools.
+  pmx pool status <pool>
+      Inspect one exact pool path, its direct members and its child groups.
+  pmx pool create <pool>
+      Create one empty resource pool under an existing parent or at the root.
+  pmx pool move <vm> <pool>
+      Assign or transfer one QEMU VM or template to an existing resource pool.
+
+  VM READS
+  pmx vm [list] [--json|--table]
+      VM/template inventory; bare pmx vm lists
+  pmx vm show <name|vmid> [--json|--table]
+      configuration, disks, and current status
+  pmx vm status <name|vmid> [--json|--table]
+      power and runtime status
+  pmx vm autostart [vmid|name] [--json|--table]
+      start at boot, startup order, delays and the Proxmox guest startup service
+  pmx vm next-id [--json|--table]
+      next authoritative available VMID
+  pmx vm network <name|vmid> [--json|--table]
+      combined adapters, VM addresses, agent state, and primary candidate; alias: pmx vm net
+  pmx vm network adapters <name|vmid> [--json|--table]
+      configured virtual adapters; alias: pmx vm nic
+  pmx vm network addresses <name|vmid> [--json|--table]
+      VM-reported addresses; alias: pmx vm ip
+  pmx vm network stats <name|vmid> [--json|--table]
+      VM-reported traffic counters; alias: pmx vm net stats
+  pmx vm network list [--json|--table]
+      network summary across QEMU VMs; alias: pmx vm net list
+  pmx disk list --vm <name|vmid> [--json|--table]
+      virtual disks attached to one VM
+
+  GUARDED VM CHANGES
+  pmx vm clone <template> <name> [--dry-run]
+      full clone; the VMID is chosen automatically
+  pmx vm cpu set <name|vmid> --cores <number> [--dry-run]
+      cores per socket; alias: pmx vm set-cpu
+  pmx vm memory set <name|vmid> --size <size> [--dry-run]
+      memory in MiB/GiB/TiB; alias: pmx vm set-memory
+  pmx disk grow <name|vmid> <size> [--dry-run]
+      grow the only eligible virtual disk to a final IEC size
+  pmx disk grow <name|vmid> <slot> <size> [--dry-run]
+      grow an explicitly selected virtual disk
+  pmx disk grow --vm <name|vmid> --disk <slot> --to <size> [--dry-run]
+      script-friendly explicit virtual-disk growth
+  pmx vm start <name|vmid> [--dry-run]
+      start a stopped VM
+  pmx vm shutdown <name|vmid> [--dry-run]
+      request graceful ACPI shutdown
+  pmx snapshot list --vm <name|vmid> [--json|--table]
+      list real snapshots
+  pmx snapshot create --vm <name|vmid> --name <snapshot> [--dry-run]
+      create a guarded named snapshot
+
+  GUEST OPERATING SYSTEM
+  pmx guest <vm> access
+      Inspect the verified guest association and available access.
+  pmx guest <vm> link <srv-alias>
+      Verify and save an existing srv association.
+  pmx guest <vm> unlink
+      Remove the local guest association.
+  pmx guest <vm> whoami
+      Show the guest execution identity.
+  pmx guest <vm> os
+      Show guest distribution, kernel and architecture.
+  pmx guest <vm> uptime
+      Show guest uptime.
+  pmx guest <vm> health
+      Inspect guest load, memory, storage and failed units.
+  pmx guest <vm> storage
+      Inspect guest filesystems and mount points.
+  pmx guest <vm> network
+      Show guest interfaces, addresses, routes and DNS when available.
+  pmx guest <vm> ports
+      Inspect guest listening TCP and bound UDP sockets.
+  pmx guest <vm> failed
+      Show failed systemd units.
+  pmx guest <vm> hostname
+      Show guest static and running names.
+  pmx guest <vm> hostname check
+      Compare the Proxmox display name with the Debian hostname.
+  pmx guest <vm> hostname set <name>
+      Set an explicit Debian hostname.
+  pmx guest <vm> hostname sync
+      Apply the Proxmox name to Debian.
+  pmx guest <vm> service list
+      List system service runtime and boot states.
+  pmx guest <vm> service status <unit>
+      Inspect one service and its boot state.
+  pmx guest <vm> service logs <unit> [--lines N]
+      Read bounded journal lines for one service.
+  pmx guest <vm> service start <unit>
+      Start one service now.
+  pmx guest <vm> service stop <unit>
+      Stop one service now.
+  pmx guest <vm> service restart <unit>
+      Restart one service.
+  pmx guest <vm> service reload <unit>
+      Reload a service that supports reload.
+  pmx guest <vm> service enable <unit>
+      Enable service startup at boot.
+  pmx guest <vm> service disable <unit>
+      Disable service startup at boot.
+  pmx guest <vm> user list
+      Show local regular accounts.
+  pmx guest <vm> user show <user>
+      Inspect one local account and password status.
+  pmx guest <vm> user add <user>
+      Create a regular account with a locked password.
+  pmx guest <vm> user password [user]
+      Interactively change the signed-in account password.
+  pmx guest <vm> user reset-password <user>
+      Interactively reset another eligible local password.
+  pmx guest <vm> user lock <user>
+      Lock password authentication for an eligible account.
+  pmx guest <vm> user unlock <user>
+      Unlock a previously locked usable password.
+  pmx guest <vm> docker list
+      Show running and stopped guest containers.
+  pmx guest <vm> docker status <container>
+      Inspect a container state and network mode.
+  pmx guest <vm> docker ports <container>
+      Compare configured and active port publication.
+  pmx guest <vm> docker diagnose <container>
+      Explain observed container and port inconsistencies.
+  pmx guest <vm> docker logs <container> [--lines N]
+      Read bounded container logs.
+  pmx guest <vm> docker start <container>
+      Start an existing container.
+  pmx guest <vm> docker stop <container>
+      Gracefully stop one container.
+  pmx guest <vm> docker restart <container>
+      Restart one container and verify state.
+  pmx guest <vm> updates
+      List cached package upgrade information.
+  pmx guest <vm> upgrade
+      Apply a verified conservative package plan.
+  pmx guest --all hostname check
+      compare accessible running guests without prompts
+  pmx vm rename <vm> <name> [--dry-run]
+      change the Proxmox display name
+
+  LOCAL HOST & PHYSICAL DISKS
+  pmx
+      local node dashboard
+  pmx disks
+      physical disk inventory
+  pmx disk
+      physical-disk picker
+  pmx disk <device|serial> [smart] [-Full]
+      SMART summary or full report
+  pmx disk <device|serial> test short|long
+      launch a SMART self-test
+  pmx disk <device|serial> report [-Write]
+      show or write an evidence bundle; alias: evidence
+  pmx disk <device|serial> capacity-test [-Destroy]
+      explain or enter the destructive F3 gate
+  pmx pools
+      local storage/ZFS pools; pmx storage is a local alias
+  pmx guests
+      local guest inventory
+  pmx guest [vmid|name]
+      open one local guest or list all
+  pmx updates
+      available Proxmox updates
+
+
+  Detailed help: pmx help vm · pmx help vm network · pmx help disk grow · pmx help snapshot
+  Educational options: --explain · --dry-run · --show-native · --json/-j · --table/-t
+
+pmx help vm
+
+⚡ PMX HELP — VM
+
+PURPOSE
+  Inspect and safely manage QEMU virtual machines and templates.
+
+STORY
+  Use a name or authoritative VMID; PowerFlow resolves identity before acting.
+
+SYNTAX
+  pmx vm [list] [--json|--table]
+  pmx vm show|status <vmid|name> [--json|--table]
+  pmx vm autostart [vmid|name] [--json|--table]
+  pmx vm next-id [--json|--table]
+  pmx vm network <vm> [--json|--table]                       combined adapter/address view
+  pmx vm network adapters|addresses|stats <vm> [--json|--table]
+  pmx vm network list [--json|--table]
+  Short aliases: pmx vm net <vm> · pmx vm nic <vm> · pmx vm ip <vm>
+  pmx vm clone <template> <dns-name> [--dry-run]
+  pmx vm rename <vm> <name> [--dry-run]
+  pmx vm cpu set <vm> --cores <number> [--dry-run]
+  pmx vm memory set <vm> --size <size> [--dry-run]
+  pmx vm start|shutdown <vm> [--dry-run]
+
+EXAMPLE
+  pmx vm list
+  pmx vm start debian13-lab
+  pmx help vm clone
+
+NATIVE
+  Reads use fixed pvesh queries and a pve-guests.service check for autostart. Changes use fixed qm operations.
+
+SAFETY
+  Reads are green. Clone, sizing, and lifecycle changes are amber and revalidated.
+
+pmx help tree
+
+⚡ PMX HELP — TREE
+
+PURPOSE
+  Show the cluster hierarchy, guest owners, kinds and power states.
+
+STORY
+  Guests appear once. Empty groups stay visible. Uncertain membership has its own group.
+
+SYNTAX
+  pmx tree [--json|-j|--table|-t] [--explain] [--show-native]
+
+EXAMPLE
+  pmx tree
+  pmx tree -j
+
+NATIVE
+  pvesh get /pools --output-format json
+  pvesh get /cluster/resources --type vm --output-format json
+
+SAFETY
+  Read only. No guest login or membership changes.
+
+pmx help pool
+
+⚡ PMX HELP — POOL
+
+PURPOSE
+  Inspect resource pools and manage guest membership.
+
+STORY
+  Use pmx tree for the hierarchy. The separate pmx pools command shows storage and ZFS.
+
+SYNTAX
+  pmx tree
+  pmx pool list
+  pmx pool status <pool>
+  pmx pool create <pool>
+  pmx pool move <vm> <pool>
+
+EXAMPLE
+  pmx pool status Web/Demo
+  pmx pool move 204 Development --dry-run
+
+NATIVE
+  pveum pool list
+  pvesh get /pools
+  pvesh create /pools
+  pvesh set /pools
+
+SAFETY
+  List and status are read only. Create and move require interactive confirmation.
+
+pmx help pool list
+
+⚡ PMX HELP — POOL LIST
+
+PURPOSE
+  List the full paths of visible resource pools, including empty pools.
+
+STORY
+  Direct counts exclude child pools. Subtree counts include every descendant.
+
+SYNTAX
+  pmx pool list [--json|-j|--table|-t] [--explain] [--show-native]
+
+EXAMPLE
+  pmx pool list -t
+  pmx pool list --json
+
+NATIVE
+  pvesh get /pools --output-format json
+  pvesh get /cluster/resources --type vm --output-format json
+
+SAFETY
+  Read only. No guest login or membership changes.
+
+pmx help pool status
+
+⚡ PMX HELP — POOL STATUS
+
+PURPOSE
+  Inspect one exact pool path, its direct members and its child groups.
+
+STORY
+  Pool IDs are case-sensitive. Storage and other resources are counted separately.
+
+SYNTAX
+  pmx pool status <pool> [--json|-j|--table|-t] [--explain] [--show-native]
+
+EXAMPLE
+  pmx pool status Web
+  pmx pool status Web/Demo -j
+
+NATIVE
+  pvesh get /pools --output-format json
+  pvesh get /cluster/resources --type vm --output-format json
+  pvesh get /pools --poolid <pool> --output-format json
+
+SAFETY
+  Read only. No guest login or membership changes.
+
+pmx help pool create
+
+⚡ PMX HELP — POOL CREATE
+
+PURPOSE
+  Create one empty resource pool under an existing parent or at the root.
+
+STORY
+  Use one to three levels. Start each segment with a letter. Existing pools are left alone.
+
+SYNTAX
+  pmx pool create <pool> [--dry-run] [--explain] [--show-native]
+
+EXAMPLE
+  pmx pool create Web --dry-run
+  pmx pool create Web/Reports --dry-run
+
+NATIVE
+  pvesh create /pools --poolid <pool>
+
+SAFETY
+  Requires interactive confirmation and a fresh check. Parent permissions may apply.
+
+pmx help pool move
+
+⚡ PMX HELP — POOL MOVE
+
+PURPOSE
+  Assign or transfer one QEMU VM or template to an existing resource pool.
+
+STORY
+  Use a VMID or unique name. The VM keeps its owner, disks, network and power state.
+
+SYNTAX
+  pmx pool move <vm> <pool> [--dry-run] [--explain] [--show-native]
+
+EXAMPLE
+  pmx pool move 204 Development --dry-run
+  pmx pool move demo-stage Development --explain --dry-run
+
+NATIVE
+  pvesh set /pools --poolid <pool> --vms <vmid>
+  Verified transfer only: add --allow-move 1
+
+SAFETY
+  Review inherited permissions and pool-based backup selection. Confirmation and revalidation required.
+
+pmx help vm autostart
+
+⚡ PMX HELP — VM AUTOSTART
+
+PURPOSE
+  Check whether Proxmox is set to start a VM when its host boots.
+
+STORY
+  Running now and starting at boot are separate checks. Omit the VM to use the picker.
+  Missing onboot defaults to off. Missing startup uses the normal order and timings.
+  The delay follows this VM and affects the next guest. High availability can manage startup separately.
+
+SYNTAX
+  pmx vm autostart [vmid|name] [--json|-j|--table|-t] [--explain] [--show-native]
+
+EXAMPLE
+  pmx vm autostart 102
+  pmx vm autostart video-demo --explain
+  pmx vm autostart 102 -j
+
+NATIVE
+  pvesh get /nodes/<node>/qemu/<vmid>/config (equivalent to qm config <vmid>)
+  pvesh get /nodes/<node>/qemu/<vmid>/status/current
+  pvesh get /cluster/status
+  systemctl is-enabled pve-guests.service (on the VM owner only)
+
+SAFETY
+  Green. Read only. No guest login, settings change, start or reboot.
+
+SIMULATED CLUSTER
+pmx tree
+Resource pools  |  cluster  |  complete
+Development  [1 direct / 1 subtree]
+  - 201  QEMU  stopped  demo-lab  @ lab-b
+Media  [1 direct / 1 subtree]
+  - 202  QEMU  running  demo-video  @ lab-a
+Templates  [2 direct / 2 subtree]
+  - 200  QEMU template  stopped  base-old  @ lab-a
+  - 290  QEMU template  stopped  base  @ lab-a
+Web  [1 direct / 3 subtree]
+  - 203  QEMU  running  demo-site  @ lab-a
+  Demo  [1 direct / 2 subtree]
+    - 204  QEMU  stopped  demo-stage  @ lab-a
+    QA  [1 direct / 1 subtree]
+      - 207  LXC  running  qa-worker  @ lab-b
+  Empty  [0 direct / 0 subtree]
+Unassigned
+  - 205  QEMU  stopped  lab-resolver  @ lab-b
+Cluster  8 guests  |  2 templates
+  3 running  3 stopped  0 other  0 unknown
+
+pmx pool list
+Resource pools  |  cluster  |  complete
+  Direct  Subtree  Pool ID
+       1        1  Development
+       1        1  Media
+       2        2  Templates
+       1        3  Web
+       1        2  Web/Demo
+       1        1  Web/Demo/QA
+       0        0  Web/Empty
+Cluster  8 guests  |  2 templates
+  3 running  3 stopped  0 other  0 unknown
+
+pmx pool status Web
+Pool Web  |  cluster  |  complete
+Web  [1 direct / 3 subtree]
+  Direct storage 0  |  other 0
+  - 203  QEMU  running  demo-site  @ lab-a
+  Demo  [1 direct / 2 subtree]
+    - 204  QEMU  stopped  demo-stage  @ lab-a
+    QA  [1 direct / 1 subtree]
+      - 207  LXC  running  qa-worker  @ lab-b
+  Empty  [0 direct / 0 subtree]
+Branch  3 guests  |  0 templates
+  2 running  1 stopped  0 other  0 unknown
+
+pmx pool status Web/Demo -j
+{
+  "schemaVersion": 1,
+  "view": "status",
+  "scope": "cluster",
+  "coverage": "complete",
+  "selectedPoolId": "Web/Demo",
+  "pools": [
+    {
+      "poolId": "Web/Demo",
+      "parentId": "Web",
+      "depth": 2,
+      "directGuestCount": 1,
+      "subtreeGuestCount": 2
+    },
+    {
+      "poolId": "Web/Demo/QA",
+      "parentId": "Web/Demo",
+      "depth": 3,
+      "directGuestCount": 1,
+      "subtreeGuestCount": 1
+    }
+  ],
+  "guests": [
+    {
+      "vmid": 204,
+      "type": "qemu",
+      "name": "demo-stage",
+      "node": "lab-a",
+      "template": false,
+      "status": "stopped",
+      "membership": "assigned",
+      "poolId": "Web/Demo"
+    },
+    {
+      "vmid": 207,
+      "type": "lxc",
+      "name": "qa-worker",
+      "node": "lab-b",
+      "template": false,
+      "status": "running",
+      "membership": "assigned",
+      "poolId": "Web/Demo/QA"
+    }
+  ],
+  "totals": {
+    "guests": 2,
+    "templates": 0,
+    "running": 1,
+    "stopped": 1,
+    "other": 0,
+    "unknown": 0
+  },
+  "directOtherMembers": {
+    "storage": 1,
+    "other": 0
+  },
+  "warnings": []
+}
+
+pmx pool status Unknown
+Pool Unknown  |  cluster  |  unavailable
+  Warning: Pool not found or not visible.
+
+SIMULATED LIMITED VISIBILITY
+pmx tree
+Resource pools  |  cluster  |  partial
+  Observed counts only. Some resources may be hidden.
+  Warning: membership unknown
+  Warning: visibility limited
+  No visible resource pools.
+Membership unknown
+  - 205  QEMU  stopped  lab-resolver  @ lab-b
+Cluster  1 guest  |  0 templates
+  0 running  1 stopped  0 other  0 unknown
+
+SIMULATED EXISTING INSTALLATION
+pmx tree
+Resource pools  |  cluster  |  complete
+Business  [0 direct / 2 subtree]
+  Blue-Team  [1 direct / 1 subtree]
+    - 301  QEMU  stopped  demo-301  @ lab-a
+  Green-Team  [1 direct / 1 subtree]
+    - 302  QEMU  stopped  demo-302  @ lab-a
+Labs  [1 direct / 1 subtree]
+  - 303  QEMU  stopped  demo-303  @ lab-a
+  Empty-A  [0 direct / 0 subtree]
+  Empty-B  [0 direct / 0 subtree]
+Library  [2 direct / 2 subtree]
+  - 306  QEMU template  stopped  demo-306  @ lab-a
+  - 307  QEMU template  stopped  demo-307  @ lab-a
+Tools  [1 direct / 1 subtree]
+  - 304  QEMU  stopped  demo-304  @ lab-a
+Work  [1 direct / 1 subtree]
+  - 305  QEMU  stopped  demo-305  @ lab-a
+Cluster  7 guests  |  2 templates
+  0 running  5 stopped  0 other  0 unknown
+
+pmx pool status Business
+Pool Business  |  cluster  |  complete
+Business  [0 direct / 2 subtree]
+  Direct storage 0  |  other 0
+  Blue-Team  [1 direct / 1 subtree]
+    - 301  QEMU  stopped  demo-301  @ lab-a
+  Green-Team  [1 direct / 1 subtree]
+    - 302  QEMU  stopped  demo-302  @ lab-a
+Branch  2 guests  |  0 templates
+  0 running  2 stopped  0 other  0 unknown
+
+pmx pool move 301 Business/Green-Team --dry-run
+
+⚠️  TRANSFER BETWEEN RESOURCE POOLS
+──────────────────────────────────────────────────────────────
+  Guest         QEMU VM 301  demo-301
+  Owner         lab-a
+  Power         stopped (unchanged)
+  From          Business/Blue-Team
+  To            Business/Green-Team
+  ⚠ Inherited permissions may change. Review access to both pools.
+  ⚠ Pool-based backups may start or stop including this guest.
+  ⚠ Disks, network, startup, owner and power stay unchanged.
+  ⚠ Coordinate pool edits with other administrators.
+  ✅ Dry run complete — no Proxmox state was changed.
+
+SIMULATED CHANGES
+pmx pool create Web/Reports --dry-run --show-native
+
+⚠️  CREATE RESOURCE POOL
+──────────────────────────────────────────────────────────────
+  Pool          Web/Reports
+  Parent        Web
+  Members       None. Only this pool will be created.
+  Native        pvesh create /pools --poolid Web/Reports
+  ⚠ Review inherited permissions. Guests and backup jobs stay unchanged.
+  ✅ Dry run complete — no Proxmox state was changed.
+
+pmx pool move 205 Web/Demo --dry-run
+
+⚠️  ASSIGN TO RESOURCE POOL
+──────────────────────────────────────────────────────────────
+  Guest         QEMU VM 205  lab-resolver
+  Owner         lab-b
+  Power         stopped (unchanged)
+  From          Unassigned
+  To            Web/Demo
+  ⚠ Inherited permissions may change. Review access to both pools.
+  ⚠ Pool-based backups may start or stop including this guest.
+  ⚠ Disks, network, startup, owner and power stay unchanged.
+  ⚠ Coordinate pool edits with other administrators.
+  ✅ Dry run complete — no Proxmox state was changed.
+
+pmx pool move demo-stage Development --dry-run --show-native
+
+⚠️  TRANSFER BETWEEN RESOURCE POOLS
+──────────────────────────────────────────────────────────────
+  Guest         QEMU VM 204  demo-stage
+  Owner         lab-a
+  Power         stopped (unchanged)
+  From          Web/Demo
+  To            Development
+  Native        pvesh set /pools --poolid Development --vms 204 --allow-move 1
+  ⚠ Inherited permissions may change. Review access to both pools.
+  ⚠ Pool-based backups may start or stop including this guest.
+  ⚠ Disks, network, startup, owner and power stay unchanged.
+  ⚠ Coordinate pool edits with other administrators.
+  ✅ Dry run complete — no Proxmox state was changed.
+
+SIMULATED SOURCE CHANGE DURING CONFIRMATION
+pmx pool move 205 Web/Demo
+Refused after revalidation. The target, access, configuration or membership changed. Review a new preview.
+
+SIMULATED OWNER STARTUP
+pmx vm autostart 102 --explain
+
+  VM 102 — video-demo on pve-lab
+  Current state running
+  Start at boot on
+  Host service  enabled (pve-guests.service)
+  HA managed    no
+  Start order   2
+  Next VM delay 15 s
+  Stop timeout  60 s
+  Proxmox is configured to start this VM at boot.
+  The host service starts guests marked for automatic startup.
+  Lower numbers start first. The delay applies before starting the next guest.
+  These settings cannot confirm a successful boot or that an app inside the VM is ready.

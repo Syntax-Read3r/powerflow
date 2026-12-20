@@ -6,8 +6,10 @@
 # Purpose  : Allow-listed SSH Proxmox VM-management operations
 # Functions: Test-ProxmoxManagementTransport, Invoke-ProxmoxManagementQuery,
 #            Invoke-ProxmoxManagementChange
-# Depends  : none
+# Depends  : platform/common/proxmox-resource-pools.ps1
 # ==============================================================================
+
+. (Join-Path $PSScriptRoot '../../common/proxmox-resource-pools.ps1')
 
 function New-PmxManagementResult {
     param(
@@ -169,10 +171,15 @@ function New-PmxManagementTokenResult {
 function New-PmxManagementQueryTokens {
     param([string]$Operation, [hashtable]$Parameters)
 
+    if ($Operation -like 'resource-pool-*') { return New-PmxPoolManagementTokens $Operation $Parameters }
     $name = "$Operation".ToLowerInvariant()
     $allowed = switch ($name) {
         'version'       { @() }
         'node-list'     { @() }
+        { $_ -in @('cluster-status', 'guests-service') } {
+            if ($Parameters.Count) { return New-PmxManagementTokenResult $false @() "Query '$name' takes no parameters." }
+            @()
+        }
         'node-status'   { @('Node') }
         'storage-list'  { @('Node') }
         'bridge-list'   { @('Node') }
@@ -193,6 +200,12 @@ function New-PmxManagementQueryTokens {
     switch ($name) {
         'version' {
             return New-PmxManagementTokenResult $true @('pvesh', 'get', '/version', '--output-format', 'json') ''
+        }
+        'cluster-status' {
+            return New-PmxManagementTokenResult $true @('pvesh', 'get', '/cluster/status', '--output-format', 'json') ''
+        }
+        'guests-service' {
+            return New-PmxManagementTokenResult $true @('systemctl', 'is-enabled', 'pve-guests.service') ''
         }
         'node-list' {
             return New-PmxManagementTokenResult $true @('pvesh', 'get', '/nodes', '--output-format', 'json') ''
@@ -300,6 +313,7 @@ function Get-PmxManagementDigestTokens {
 function New-PmxManagementChangeTokens {
     param([string]$Operation, [hashtable]$Parameters)
 
+    if ($Operation -like 'resource-pool-*') { return New-PmxPoolManagementTokens $Operation $Parameters -Change }
     $name = "$Operation".ToLowerInvariant()
     $allowed = switch ($name) {
         'vm-clone'      { @('SourceVmid', 'NewVmid', 'Name', 'Full') }
@@ -572,7 +586,8 @@ function Invoke-ProxmoxManagementQuery {
     param(
         [Parameter(Mandatory)][string]$Operation,
         [Parameter(Mandatory)]$Connection,
-        [hashtable]$Parameters = @{}
+        [hashtable]$Parameters = @{},
+        [switch]$RequireObject
     )
 
     $tokens = New-PmxManagementQueryTokens $Operation $Parameters
@@ -581,6 +596,21 @@ function Invoke-ProxmoxManagementQuery {
     if (-not $resolved.Success) { return New-PmxManagementResult $false $null $resolved.Error $null '' }
 
     $run = Invoke-PmxManagementNative $resolved.Data $tokens.Tokens
+    if ($Operation -eq 'guests-service') {
+        # is-enabled reports a single word, even for a disabled or masked service.
+        # SSH through a PowerShell login shell can reduce exit 4 (not found) to 1.
+        $state = $run.StdOut -join "`n"
+        if (($run.ExitCode -eq 0 -and $state -cin @('enabled', 'enabled-runtime', 'alias', 'static', 'indirect', 'generated', 'transient')) -or
+            ($run.ExitCode -eq 1 -and $state -cin @('disabled', 'masked', 'masked-runtime', 'linked', 'linked-runtime')) -or
+            ($run.ExitCode -in @(1, 4) -and $state -ceq 'not-found')) {
+            return New-PmxManagementResult $true $state '' $run.ExitCode $run.NativeCommand
+        }
+        if ($run.ExitCode -eq 255 -and $resolved.Data.Transport -eq 'ssh') {
+            $failure = Get-PmxManagementRemoteFailure $run
+            return New-PmxManagementResult $false $null $failure.Message $run.ExitCode $run.NativeCommand $failure.Kind
+        }
+        return New-PmxManagementResult $false $null 'Could not verify pve-guests.service enablement.' $run.ExitCode $run.NativeCommand 'service-unknown'
+    }
     if (-not $run.Success) {
         if ($resolved.Data.Transport -eq 'ssh') {
             $failure = Get-PmxManagementRemoteFailure $run
@@ -601,6 +631,11 @@ function Invoke-ProxmoxManagementQuery {
         $message = if ($run.Error) { $run.Error } else { "Proxmox query exited with code $($run.ExitCode)." }
         return New-PmxManagementResult $false $null $message $run.ExitCode $run.NativeCommand 'command-failed'
     }
+    if ($Operation -eq 'resource-pool-capability') { return Get-PmxPoolCapability $run }
+    if ($Operation -in @('resource-pool-list','resource-pool-get','resource-pool-vms','cluster-status')) {
+        return ConvertFrom-PmxManagementDocument $run
+    }
+    if ($RequireObject) { return ConvertFrom-PmxManagementDocument $run -ObjectOnly }
     $json = $run.StdOut -join [Environment]::NewLine
     $parsed = ConvertFrom-PmxJsonPayload -Json $json
     if (-not $parsed.Success) {
@@ -639,6 +674,12 @@ function Invoke-ProxmoxManagementChange {
 
     $run = Invoke-PmxManagementNative $resolved.Data $tokens.Tokens
     if (-not $run.Success) {
+        if ($Operation -like 'resource-pool-*') {
+            $kind = if ($run.ExitCode -eq 255) { (Get-PmxManagementRemoteFailure $run).Kind }
+                elseif ($run.Error -match 'permission denied|permission check failed|not authorized|access denied') { 'permission-denied' }
+                else { 'uncertain' }
+            return New-PmxManagementResult $false $null 'Pool update was not confirmed.' $run.ExitCode $nativeCommand $kind
+        }
         if ($resolved.Data.Transport -eq 'ssh') {
             $failure = Get-PmxManagementRemoteFailure $run
             return New-PmxManagementResult $false $null $failure.Message $run.ExitCode $run.NativeCommand $failure.Kind

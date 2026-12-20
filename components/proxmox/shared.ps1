@@ -67,7 +67,7 @@ function ConvertTo-PmxDisplayText {
     $text = $text -replace "$([char]27)\[[0-?]*[ -/]*[@-~]", ''
     $text = $text -replace "$([char]27)\][^$([char]7)]*$([char]7)", ''
     $text = $text -replace '[\x00-\x08\x0B\x0C\x0E-\x1F\x7F\u00AD\u200B-\u200D\u2060\uFEFF]', ''
-    return $text.Trim()
+    return ($text -replace '[\r\n\t\p{Cf}\u0080-\u009F\u2028\u2029]', ' ').Trim()
 }
 
 function Get-PmxGlobalSwitchMap {
@@ -394,7 +394,7 @@ function Confirm-PmxAmberPlan {
     who is not there.
 #>
 function Test-PmxCanPick {
-    if ([Console]::IsOutputRedirected) { return $false }
+    if ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected) { return $false }
     return [bool](Get-Command fzf -ErrorAction SilentlyContinue)
 }
 

@@ -488,6 +488,6 @@ function Write-PmxAuditRecord {
         [IO.File]::AppendAllText($path, $line, [Text.UTF8Encoding]::new($false))
     }
     catch {
-        Write-Warning "pmx: could not write the audit log: $($_.Exception.Message)"
+        Write-Warning 'pmx: could not write the audit log. Check the local audit directory and permissions.'
     }
 }

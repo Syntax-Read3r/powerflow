@@ -127,6 +127,10 @@
 
 ### ⚡ Proxmox VE Management
 
+- **[Resource pools and VM startup](proxmox-resource-pools.md)** — `pmx tree` shows existing
+  groups and guests across nodes. `pmx pool list` and `pmx pool status` distinguish direct
+  members from descendants. Preview a single `create` or `move` with `--dry-run`.
+  `pmx vm autostart` checks the next boot, timing, high availability and owner service.
 - **Local or SSH transport** - Inspect/manage a local Proxmox node or select a saved `srv`
   alias from Windows/Linux; PMX stores no credentials
 - **Structured discovery** - Nodes, VM-image storage, bridges, templates, VMs, VMIDs, virtual
