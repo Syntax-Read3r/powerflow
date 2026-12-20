@@ -14,6 +14,8 @@ try {
     $paths = @('platform/common/proxmox-resource-pools.ps1','components/network/servers.ps1',
         'platform/windows/adapters/proxmox-management.ps1','platform/linux/adapters/proxmox-management.ps1')
     $paths += @('catalog','model','read','change' | ForEach-Object { "components/proxmox/resource-pool-$_.ps1" })
+    $paths += @('components/proxmox/zfs-model.ps1','components/proxmox/zfs.ps1','platform/linux/adapters/proxmox-zfs.ps1',
+        'platform/linux/adapters/proxmox-zfs-store.ps1','platform/windows/adapters/proxmox-zfs.ps1')
     foreach ($file in $paths) {
         Assert-PmxTest (Test-Path -LiteralPath (Join-Path $fixtureRoot $file)) "Missing installed file $file"
         Assert-PmxTest (@($manifest.files | Where-Object { "$_" -replace '\\','/' -like "*/$file" }).Count -eq 1) "Missing manifest record $file"
@@ -42,6 +44,15 @@ try {
         $shortHelp = (guest 102 hostname check --help 6>&1) -join "`n"
         Assert-PmxTest ($shortHelp -match 'PMX HELP.*GUEST HOSTNAME CHECK') 'Shortcut help is disconnected from the main router.'
         Assert-PmxTest ((tree) -ceq 'prior tree' -and (pool) -ceq 'prior pool') 'Native command collision on reload'
+        foreach ($verb in 'status','candidates','plan','apply','verify') {
+            $rendered = (pmx help zfs $verb 6>&1) -join ' '
+            Assert-PmxTest ($rendered.Contains("pmx zfs $verb <") -and $rendered -match 'SAFETY') "Missing installed ZFS topic $verb"
+        }
+        Assert-PmxTest (!(Test-ProxmoxZfsApplyEnabled)) 'Packaged ZFS write path enabled'
+        foreach ($cmd in 'Invoke-PmxZfsCommand','Get-PmxZfsPlanState','Read-ProxmoxZfsPlan','Get-ProxmoxZfsSnapshot') {
+            Assert-PmxTest ([bool](Get-Command $cmd -ErrorAction SilentlyContinue)) "Missing installed handler $cmd"
+        }
+        Write-PmxTestPass 'Installed ZFS topics, platform handlers and disabled live apply'
         foreach ($form in Import-Csv (Join-Path $PSScriptRoot 'fixtures/resource-pools/expected-help.csv')) {
             $tokens = @($form.Topic.Split(' ') | Select-Object -Skip 1)
             $rendered = (pmx @tokens 6>&1) -join ' '

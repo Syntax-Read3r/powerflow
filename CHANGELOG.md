@@ -2,6 +2,24 @@
 
 All notable changes to PowerFlow will be documented in this file.
 
+## [5.5.0] - 2026-12-20
+
+### Local ZFS mirror planning
+
+PowerFlow can now preview adding two-disk mirrors to a healthy ZFS mirror pool.
+Start with `pmx help zfs`. Run the storage commands in PowerShell on the Proxmox node.
+
+- `pmx zfs status <pool>` shows the mirror tree, error counters, last recorded scan and pool capacity.
+- `pmx zfs candidates <pool>` lists physical disks and explains why a disk is blocked.
+- `pmx zfs plan <pool>` lets you choose both disks in each pair. Save a protected local plan after the native preview matches the complete proposed layout.
+- `pmx zfs verify <plan-id>` checks the original partitions, new partners, health and capacity, even after the 15-minute approval window expires.
+
+**Live additions are disabled.** `pmx zfs apply <plan-id>` reviews the saved change without adding disks.
+Planning, review and verification require local root. Tests used simulated ZFS responses.
+Live changes still require validation on a disposable Proxmox node.
+
+[Operator guide](https://github.com/Syntax-Read3r/powerflow/blob/v5.5.0/docs/proxmox.md#local-zfs-mirrors) · [Example session](https://github.com/Syntax-Read3r/powerflow/blob/v5.5.0/docs/plan/v5.5.0/verification-output.txt) · [Verification report](https://github.com/Syntax-Read3r/powerflow/blob/v5.5.0/docs/plan/v5.5.0/verification.md)
+
 ## [5.4.0] - 2026-12-20
 
 ### Proxmox resource pools and VM startup

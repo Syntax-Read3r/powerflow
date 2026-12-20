@@ -1,0 +1,266 @@
+PowerFlow v5.5.0 · Windows PowerShell 7 · Synthetic labpool
+The terminal interaction uses test disks, mock ZFS replies and a test plan ID.
+Colour and cursor controls removed. The final layout is supplied by a fixture.
+
+> pmx help zfs
+
+⚡ PMX HELP — ZFS
+
+PURPOSE
+  Inspect local ZFS and preview adding two-disk data mirrors.
+
+STORY
+  Use srv to connect first. Run pmx in PowerShell on the Proxmox node.
+  Plan, apply and verify require local root. Unknown evidence blocks selection.
+  Pick both disks by number. U undoes one choice. Q cancels.
+  After a complete pair, press Enter to review. Only Y saves the plan.
+  AlreadyApplied means all expected pairs are present and healthy.
+  Pool free space differs from available dataset space.
+  A previous scrub cannot check new mirrors.
+
+SYNTAX
+  pmx zfs status <pool>
+  pmx zfs candidates <pool>
+  pmx zfs plan <pool>
+  pmx zfs apply <plan-id>
+  pmx zfs verify <plan-id>
+
+EXAMPLE
+  pmx zfs status labpool
+  pmx zfs candidates labpool
+  pmx zfs plan labpool
+
+NATIVE
+  zpool status -j -P -p
+  zpool list
+  zdb -C
+  zpool add -nP
+
+SAFETY
+  Losing both disks of one mirror can lose the entire pool.
+  New disks do not become bootable. Test an independent backup restore.
+  A real add can overwrite partition tables and metadata.
+  Live additions are disabled pending lab validation.
+
+> pmx zfs candidates labpool  (two example rows)
+ZFS candidates for labpool on lab-node
+Eligible /dev/disk/by-id/wwn-0x0000000000000001  (/dev/fake1)
+    Lab fixture  |  serial S-1  |  bay unverified
+    1200243695616 bytes  |  sectors 512/512  |  8:1  seq 1
+Blocked /dev/disk/by-id/wwn-0x0000000000000002  (/dev/fake2)
+    Lab fixture  |  serial S-2  |  bay unverified
+    1200243695616 bytes  |  sectors 512/512  |  8:2  seq 2
+    - mounted in another namespace
+Check bays and controllers. Eligibility cannot establish disposability.
+
+> pmx zfs plan labpool  (fresh fixture with ten eligible disks)
+Choose both disks in each mirror by number. Nothing is preselected.
+After each pair, press Enter to review. U undoes one choice. Q cancels.
+[1] /dev/disk/by-id/wwn-0x0000000000000001  (/dev/fake1)
+    Lab fixture  |  serial S-1  |  bay unverified
+    1200243695616 bytes  |  sectors 512/512  |  8:1  seq 1
+[2] /dev/disk/by-id/wwn-0x0000000000000002  (/dev/fake2)
+    Lab fixture  |  serial S-2  |  bay unverified
+    1200243695616 bytes  |  sectors 512/512  |  8:2  seq 2
+[3] /dev/disk/by-id/wwn-0x0000000000000003  (/dev/fake3)
+    Lab fixture  |  serial S-3  |  bay unverified
+    1200243695616 bytes  |  sectors 512/512  |  8:3  seq 3
+[4] /dev/disk/by-id/wwn-0x0000000000000004  (/dev/fake4)
+    Lab fixture  |  serial S-4  |  bay unverified
+    1200243695616 bytes  |  sectors 512/512  |  8:4  seq 4
+[5] /dev/disk/by-id/wwn-0x0000000000000005  (/dev/fake5)
+    Lab fixture  |  serial S-5  |  bay unverified
+    1200243695616 bytes  |  sectors 512/512  |  8:5  seq 5
+[6] /dev/disk/by-id/wwn-0x0000000000000006  (/dev/fake6)
+    Lab fixture  |  serial S-6  |  bay unverified
+    1200243695616 bytes  |  sectors 512/512  |  8:6  seq 6
+[7] /dev/disk/by-id/wwn-0x0000000000000007  (/dev/fake7)
+    Lab fixture  |  serial S-7  |  bay unverified
+    1200243695616 bytes  |  sectors 512/512  |  8:7  seq 7
+[8] /dev/disk/by-id/wwn-0x0000000000000008  (/dev/fake8)
+    Lab fixture  |  serial S-8  |  bay unverified
+    1200243695616 bytes  |  sectors 512/512  |  8:8  seq 8
+[9] /dev/disk/by-id/wwn-0x0000000000000009  (/dev/fake9)
+    Lab fixture  |  serial S-9  |  bay unverified
+    1200243695616 bytes  |  sectors 512/512  |  8:9  seq 9
+[10] /dev/disk/by-id/wwn-0x000000000000000a  (/dev/fake10)
+    Lab fixture  |  serial S-10  |  bay unverified
+    1200243695616 bytes  |  sectors 512/512  |  8:10  seq 10
+Mirror 1, first disk:
+Select an unused disk number, complete the pair, undo or cancel.
+Mirror 1, first disk: 1
+  Pairs  1 + ?
+Mirror 1, second disk: 1
+Select an unused disk number, complete the pair, undo or cancel.
+Mirror 1, second disk: u
+  No disks selected.
+Mirror 1, first disk: 1
+  Pairs  1 + ?
+Mirror 1, second disk: 6
+  Pairs  1 + 6
+Mirror 2, first disk: 2
+  Pairs  1 + 6  |  2 + ?
+Mirror 2, second disk: 7
+  Pairs  1 + 6  |  2 + 7
+Mirror 3, first disk: 3
+  Pairs  1 + 6  |  2 + 7  |  3 + ?
+Mirror 3, second disk: 8
+  Pairs  1 + 6  |  2 + 7  |  3 + 8
+Mirror 4, first disk: 4
+  Pairs  1 + 6  |  2 + 7  |  3 + 8  |  4 + ?
+Mirror 4, second disk: 9
+  Pairs  1 + 6  |  2 + 7  |  3 + 8  |  4 + 9
+Mirror 5, first disk: 5
+  Pairs  1 + 6  |  2 + 7  |  3 + 8  |  4 + 9  |  5 + ?
+Mirror 5, second disk: 10
+  Pairs  1 + 6  |  2 + 7  |  3 + 8  |  4 + 9  |  5 + 10
+All disks paired. Enter to review, U to undo or Q to cancel:
+ZFS  labpool on lab-node  |  ONLINE  |  GUID 18014398509481931234
+  Size 1.64 TiB  |  allocated 26.7 GiB  |  pool free 1.61 TiB
+  Scan  SCRUB FINISHED  2026-01-01 00:00:00Z  errors 0
+  Data errors 0  |  counters below are read / write / checksum
+Pool  ONLINE  0 / 0 / 0
+  mirror-0  ashift 12  ONLINE  0 / 0 / 0
+    /dev/disk/by-id/wwn-0x0000000000000014  ONLINE  0 / 0 / 0
+      member /dev/disk/by-id/wwn-0x0000000000000014-part3
+    /dev/disk/by-id/wwn-0x0000000000000015  ONLINE  0 / 0 / 0
+      member /dev/disk/by-id/wwn-0x0000000000000015-part3
+  mirror-1  ashift 12  ONLINE  0 / 0 / 0
+    /dev/disk/by-id/wwn-0x0000000000000016  ONLINE  0 / 0 / 0
+      member /dev/disk/by-id/wwn-0x0000000000000016-part3
+    /dev/disk/by-id/wwn-0x0000000000000017  ONLINE  0 / 0 / 0
+      member /dev/disk/by-id/wwn-0x0000000000000017-part3
+  mirror-2  ashift 12  ONLINE  0 / 0 / 0
+    /dev/disk/by-id/wwn-0x0000000000000018  ONLINE  0 / 0 / 0
+      member /dev/disk/by-id/wwn-0x0000000000000018-part3
+    /dev/disk/by-id/wwn-0x0000000000000019  ONLINE  0 / 0 / 0
+      member /dev/disk/by-id/wwn-0x0000000000000019-part3
+  Boot pool. Additional data disks will not become bootable.
+Retain 3 mirrors. Add 5 mirrors. Expected 8 mirrors, 16 disks.
+Mirror 1 A /dev/disk/by-id/wwn-0x0000000000000001  (/dev/fake1)
+    Lab fixture  |  serial S-1  |  bay unverified
+    1200243695616 bytes  |  sectors 512/512  |  8:1  seq 1
+Mirror 1 B /dev/disk/by-id/wwn-0x0000000000000006  (/dev/fake6)
+    Lab fixture  |  serial S-6  |  bay unverified
+    1200243695616 bytes  |  sectors 512/512  |  8:6  seq 6
+Mirror 2 A /dev/disk/by-id/wwn-0x0000000000000002  (/dev/fake2)
+    Lab fixture  |  serial S-2  |  bay unverified
+    1200243695616 bytes  |  sectors 512/512  |  8:2  seq 2
+Mirror 2 B /dev/disk/by-id/wwn-0x0000000000000007  (/dev/fake7)
+    Lab fixture  |  serial S-7  |  bay unverified
+    1200243695616 bytes  |  sectors 512/512  |  8:7  seq 7
+Mirror 3 A /dev/disk/by-id/wwn-0x0000000000000003  (/dev/fake3)
+    Lab fixture  |  serial S-3  |  bay unverified
+    1200243695616 bytes  |  sectors 512/512  |  8:3  seq 3
+Mirror 3 B /dev/disk/by-id/wwn-0x0000000000000008  (/dev/fake8)
+    Lab fixture  |  serial S-8  |  bay unverified
+    1200243695616 bytes  |  sectors 512/512  |  8:8  seq 8
+Mirror 4 A /dev/disk/by-id/wwn-0x0000000000000004  (/dev/fake4)
+    Lab fixture  |  serial S-4  |  bay unverified
+    1200243695616 bytes  |  sectors 512/512  |  8:4  seq 4
+Mirror 4 B /dev/disk/by-id/wwn-0x0000000000000009  (/dev/fake9)
+    Lab fixture  |  serial S-9  |  bay unverified
+    1200243695616 bytes  |  sectors 512/512  |  8:9  seq 9
+Mirror 5 A /dev/disk/by-id/wwn-0x0000000000000005  (/dev/fake5)
+    Lab fixture  |  serial S-5  |  bay unverified
+    1200243695616 bytes  |  sectors 512/512  |  8:5  seq 5
+Mirror 5 B /dev/disk/by-id/wwn-0x000000000000000a  (/dev/fake10)
+    Lab fixture  |  serial S-10  |  bay unverified
+    1200243695616 bytes  |  sectors 512/512  |  8:10  seq 10
+An add can overwrite partition tables and metadata on these whole disks.
+Losing both disks of one mirror can lose the pool. Check bays and controllers.
+Confirm all selected disks are disposable. Keep a separate backup.
+Boot pool. You must have successfully restored an independent backup.
+Native preview matched the entire proposed layout.
+would update 'labpool' to the following configuration:
+
+	labpool
+	  mirror-0
+	    /dev/disk/by-id/wwn-0x0000000000000014
+	    /dev/disk/by-id/wwn-0x0000000000000015
+	  mirror-1
+	    /dev/disk/by-id/wwn-0x0000000000000016
+	    /dev/disk/by-id/wwn-0x0000000000000017
+	  mirror-2
+	    /dev/disk/by-id/wwn-0x0000000000000018
+	    /dev/disk/by-id/wwn-0x0000000000000019
+	  mirror
+	    /dev/disk/by-id/wwn-0x0000000000000001
+	    /dev/disk/by-id/wwn-0x0000000000000006
+	  mirror
+	    /dev/disk/by-id/wwn-0x0000000000000002
+	    /dev/disk/by-id/wwn-0x0000000000000007
+	  mirror
+	    /dev/disk/by-id/wwn-0x0000000000000003
+	    /dev/disk/by-id/wwn-0x0000000000000008
+	  mirror
+	    /dev/disk/by-id/wwn-0x0000000000000004
+	    /dev/disk/by-id/wwn-0x0000000000000009
+	  mirror
+	    /dev/disk/by-id/wwn-0x0000000000000005
+	    /dev/disk/by-id/wwn-0x000000000000000a
+Live additions are disabled pending disposable Proxmox lab validation.
+Save this preview locally for review? [y/N]: y
+Saved plan aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+Approval expires in 15 minutes. Verification remains available.
+pmx zfs verify aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+> pmx zfs verify <saved-id>  (unchanged, showing the last line)
+Starting topology intact. The planned mirrors are absent.
+
+> pmx zfs apply <saved-id>  (same review as above, showing the last line)
+Stopped. Live add disabled pending lab validation. No change submitted.
+Mock previews 1, mock adds 0
+
+> pmx zfs verify <saved-id>  (simulated final topology)
+ZFS  labpool on lab-node  |  ONLINE  |  GUID 18014398509481931234
+  Size 7.06 TiB  |  allocated 26.7 GiB  |  pool free 7.03 TiB
+  Scan  SCRUB FINISHED  2026-01-01 00:00:00Z  errors 0
+  Data errors 0  |  counters below are read / write / checksum
+Pool  ONLINE  0 / 0 / 0
+  mirror-0  ashift 12  ONLINE  0 / 0 / 0
+    /dev/disk/by-id/wwn-0x0000000000000014  ONLINE  0 / 0 / 0
+      member /dev/disk/by-id/wwn-0x0000000000000014-part3
+    /dev/disk/by-id/wwn-0x0000000000000015  ONLINE  0 / 0 / 0
+      member /dev/disk/by-id/wwn-0x0000000000000015-part3
+  mirror-1  ashift 12  ONLINE  0 / 0 / 0
+    /dev/disk/by-id/wwn-0x0000000000000016  ONLINE  0 / 0 / 0
+      member /dev/disk/by-id/wwn-0x0000000000000016-part3
+    /dev/disk/by-id/wwn-0x0000000000000017  ONLINE  0 / 0 / 0
+      member /dev/disk/by-id/wwn-0x0000000000000017-part3
+  mirror-2  ashift 12  ONLINE  0 / 0 / 0
+    /dev/disk/by-id/wwn-0x0000000000000018  ONLINE  0 / 0 / 0
+      member /dev/disk/by-id/wwn-0x0000000000000018-part3
+    /dev/disk/by-id/wwn-0x0000000000000019  ONLINE  0 / 0 / 0
+      member /dev/disk/by-id/wwn-0x0000000000000019-part3
+  mirror-3  ashift 12  ONLINE  0 / 0 / 0
+    /dev/disk/by-id/wwn-0x0000000000000001  ONLINE  0 / 0 / 0
+      member /dev/disk/by-id/wwn-0x0000000000000001-part1
+    /dev/disk/by-id/wwn-0x0000000000000006  ONLINE  0 / 0 / 0
+      member /dev/disk/by-id/wwn-0x0000000000000006-part1
+  mirror-4  ashift 12  ONLINE  0 / 0 / 0
+    /dev/disk/by-id/wwn-0x0000000000000002  ONLINE  0 / 0 / 0
+      member /dev/disk/by-id/wwn-0x0000000000000002-part1
+    /dev/disk/by-id/wwn-0x0000000000000007  ONLINE  0 / 0 / 0
+      member /dev/disk/by-id/wwn-0x0000000000000007-part1
+  mirror-5  ashift 12  ONLINE  0 / 0 / 0
+    /dev/disk/by-id/wwn-0x0000000000000003  ONLINE  0 / 0 / 0
+      member /dev/disk/by-id/wwn-0x0000000000000003-part1
+    /dev/disk/by-id/wwn-0x0000000000000008  ONLINE  0 / 0 / 0
+      member /dev/disk/by-id/wwn-0x0000000000000008-part1
+  mirror-6  ashift 12  ONLINE  0 / 0 / 0
+    /dev/disk/by-id/wwn-0x0000000000000004  ONLINE  0 / 0 / 0
+      member /dev/disk/by-id/wwn-0x0000000000000004-part1
+    /dev/disk/by-id/wwn-0x0000000000000009  ONLINE  0 / 0 / 0
+      member /dev/disk/by-id/wwn-0x0000000000000009-part1
+  mirror-7  ashift 12  ONLINE  0 / 0 / 0
+    /dev/disk/by-id/wwn-0x0000000000000005  ONLINE  0 / 0 / 0
+      member /dev/disk/by-id/wwn-0x0000000000000005-part1
+    /dev/disk/by-id/wwn-0x000000000000000a  ONLINE  0 / 0 / 0
+      member /dev/disk/by-id/wwn-0x000000000000000a-part1
+  Boot pool. Additional data disks will not become bootable.
+AlreadyApplied. All original mirrors and selected pairs verified.
+  Pool size 7.06 TiB.
+
+> pmx zfs verify <saved-id>  (two partners exchanged, showing the last line)
+Stopped. Expected mirror partners missing or split for 0x0000000000000001|0x0000000000000006.

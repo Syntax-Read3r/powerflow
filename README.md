@@ -108,6 +108,9 @@ _🎥 **Full video demo**: Upload `assets/demo-video.mp4` to a GitHub issue to g
 - **Resource pools and startup** — `pmx tree` shows the existing hierarchy, including empty
   groups. Preview new groups and membership changes with `pmx pool`. Check the next boot
   independently with `pmx vm autostart`. See the [operator guide](docs/proxmox-resource-pools.md).
+- **Local ZFS mirrors** — use `pmx help zfs` to inspect a pool, review disk exclusions,
+  choose each pair and [save a native preview](docs/proxmox.md#local-zfs-mirrors).
+  Live additions are disabled pending lab validation.
 - **Private connection state**: unavailable password-only remote management shows the saved alias
   and directs you to `srv proxmox`; raw `user@host` SSH errors never reach the PMX dashboard
 - **VM networking in human terms**: `pmx vm network`, `pmx vm nic`, and `pmx vm ip` separate
@@ -673,6 +676,11 @@ Proxmox node. VM management can run there too, or over SSH from Windows/Linux th
 | `pmx disk sdg report`    | **Is this drive genuine?** Evidence-based authenticity + health verdict |
 | `pmx disk sdg report --write` | Save the evidence bundle (report, raw SMART, kernel log, IDs) for an RMA |
 | `pmx pools` / `pmx guests` / `pmx updates` | ZFS pools · VMs and containers · pending updates |
+| `pmx zfs status <pool>` | Inspect the local pool, its mirrors, member errors, scan and capacity |
+| `pmx zfs candidates <pool>` | List disk identities, sector sizes and reasons for exclusions |
+| `pmx zfs plan <pool>` | Pick both disks in each mirror and optionally save a matched native preview |
+| `pmx zfs verify <plan-id>` | Compare current membership and health with a saved plan, even after expiry |
+| `pmx zfs apply <plan-id>` | Review the saved change locally. Live addition is disabled |
 
 Run `pmx help` for the full surface or a topic such as `pmx help vm network`. Mutations accept
 `--dry-run` and `--show-native`; network reads also accept `-j`/`-t` and address-family

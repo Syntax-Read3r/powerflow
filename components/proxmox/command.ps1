@@ -213,6 +213,11 @@ function pmx {
         $words = @($argv | Where-Object { $_ -notin @('--help','-h','/?') })
         if ($group -eq 'help') { $words = Get-PmxCommandTail $words 1 }
         if ($words[0] -eq 'tree') { Show-PmxTopicHelp 'tree'; return }
+        if ($words[0] -eq 'zfs') {
+            if ($words[1] -in @('status','candidates','plan','apply','verify')) { Show-PmxHelp -TopicParts @('zfs',$words[1]) }
+            else { Show-PmxTopicHelp 'zfs' }
+            return
+        }
         if ($words[0] -eq 'pool') {
             if ($words[1] -in @('list','status','create','move')) { Show-PmxHelp -TopicParts @('pool',$words[1]) }
             else { Show-PmxTopicHelp 'pool' }
@@ -228,6 +233,7 @@ function pmx {
 
     switch ($group) {
         'tree'     { Invoke-PmxPoolCommand -Group tree -Arguments $tail }
+        'zfs'      { Invoke-PmxZfsCommand -Arguments $tail }
         'pool'     { Invoke-PmxPoolCommand -Group pool -Arguments $tail }
         'config'   { Invoke-PmxConfigCommand -Arguments $tail }
         'discover' { Show-PmxDiscovery -Arguments $tail }
@@ -320,4 +326,4 @@ if (-not $existingGuestCommand -or ($existingGuestCommand.CommandType -eq 'Alias
     Set-Alias -Name guest -Value Invoke-PmxGuestShortcut
     $guestAliases = @('guest')
 }
-Register-PFCommand -Name 'pmx' -Aliases $guestAliases -Section '⚡ PROXMOX VE' -Platform 'Both' -Synopsis 'Manage Proxmox hosts, resource pools, VMs, disks and guest operating systems' -Example 'pmx help · pmx tree · pmx vm autostart 102 · pmx guest <vm> access'
+Register-PFCommand -Name 'pmx' -Aliases $guestAliases -Section '⚡ PROXMOX VE' -Platform 'Both' -Synopsis 'Manage Proxmox hosts, ZFS, resource pools, VMs, disks and guests' -Example 'pmx help · pmx help zfs · pmx tree · pmx vm autostart 102 · pmx guest <vm> access'

@@ -377,7 +377,47 @@ function Get-PmxHelpTopics {
     }
     Add-PmxGuestHelpTopics -Topics $topics
     Add-PmxPoolHelpTopics -Topics $topics
+    $topics['zfs'] = [pscustomobject]@{
+        Purpose='Inspect local ZFS and preview adding two-disk data mirrors.'
+        Story=@('Use srv to connect first. Run pmx in PowerShell on the Proxmox node.',
+            'Plan, apply and verify require local root. Unknown evidence blocks selection.',
+            'Pick both disks by number. U undoes one choice. Q cancels.',
+            'After a complete pair, press Enter to review. Only Y saves the plan.',
+            'AlreadyApplied means all expected pairs are present and healthy.',
+            'Pool free space differs from available dataset space.',
+            'A previous scrub cannot check new mirrors.')
+        Syntax=@((Get-PmxZfsHelpRows).Syntax)
+        Example=@('pmx zfs status labpool','pmx zfs candidates labpool','pmx zfs plan labpool')
+        Native=@('zpool status -j -P -p','zpool list','zdb -C','zpool add -nP')
+        Safety=@('Losing both disks of one mirror can lose the entire pool.',
+            'New disks do not become bootable. Test an independent backup restore.',
+            'A real add can overwrite partition tables and metadata.',
+            'Live additions are disabled pending lab validation.')
+    }
+    foreach ($route in Get-PmxZfsHelpRows) {
+        $topics["zfs $($route.Verb)"] = [pscustomobject]@{
+            Purpose=$route.Description; Story=$topics['zfs'].Story
+            Syntax=$route.Syntax; Example=$route.Example; Native=$route.Native
+            Safety=@($route.Safety) + @($topics['zfs'].Safety)
+        }
+    }
     return $topics
+}
+
+function Get-PmxZfsHelpRows {
+    $sample = '0123456789abcdef' * 4
+    @(
+        [pscustomobject]@{ Verb='status'; Syntax='pmx zfs status <pool>'; Description='Inspect mirrors, disks, errors, capacity and the last recorded scan.'
+            Example='pmx zfs status labpool'; Native='zpool status -j -P -p, zpool list -Hp'; Safety='Read only.' }
+        [pscustomobject]@{ Verb='candidates'; Syntax='pmx zfs candidates <pool>'; Description='List physical disks and explain exclusions. Unknown evidence blocks selection.'
+            Example='pmx zfs candidates labpool'; Native='lsblk, pvesh, smartctl, wipefs (inspection only)'; Safety='Read only. Eligibility cannot prove disposability.' }
+        [pscustomobject]@{ Verb='plan'; Syntax='pmx zfs plan <pool>'; Description='Pair whole disks explicitly and save a matching preview for 15 minutes.'
+            Example='pmx zfs plan labpool'; Native='zpool add -nP -o ashift=<verified> <pool> mirror <id1> <id2> ...'; Safety='Only saves a local plan. No pool change.' }
+        [pscustomobject]@{ Verb='apply'; Syntax='pmx zfs apply <plan-id>'; Description='Review a saved plan and check whether its exact pairs are already present.'
+            Example="pmx zfs apply $sample"; Native='zpool status -P, zpool list'; Safety='Live apply is disabled. No force or unattended approval. Never retry an uncertain add.' }
+        [pscustomobject]@{ Verb='verify'; Syntax='pmx zfs verify <plan-id>'; Description='Compare saved and current membership, partition identities, health and actual capacity.'
+            Example="pmx zfs verify $sample"; Native='zpool status -P, zpool list, lsblk'; Safety='Read only, including after expiry. No automatic repair.' }
+    )
 }
 
 # ── PF-UX-002 (b2): "Unknown pmx command" should say what you probably meant ──
@@ -519,6 +559,7 @@ function Get-PmxHelpOverview {
             [pscustomobject]@{ Syntax = 'pmx node status [--json|--table]'; Description = 'selected node status; pmx node is equivalent' },
             [pscustomobject]@{ Syntax = 'pmx storage list [--json|--table]'; Description = 'active VM-image storage and capacity' }
         ) },
+        [pscustomobject]@{ Title = 'LOCAL ZFS MIRRORS'; Commands = @(Get-PmxZfsHelpRows) },
         [pscustomobject]@{ Title = 'CLUSTER RESOURCE POOLS'; Commands = @(
             [pscustomobject]@{ Syntax = 'pmx pool'; Description = 'resource pool help and examples' }
             foreach ($entry in Get-PmxPoolCatalog) {

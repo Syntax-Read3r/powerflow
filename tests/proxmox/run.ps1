@@ -26,7 +26,8 @@ foreach ($test in @('clone-revalidation.ps1', 'lifecycle-storage.ps1', 'guest-ma
 
 & (Join-Path $PSScriptRoot 'autostart-adapter.ps1')
 & (Join-Path $PSScriptRoot 'vm-autostart.ps1')
-foreach ($test in 'resource-pool-routing','resource-pool-adapter','resource-pool-model','resource-pool-existing','resource-pool-changes') {
+foreach ($test in 'resource-pool-routing','resource-pool-adapter','resource-pool-model','resource-pool-existing','resource-pool-changes',
+    'zfs-model','zfs-safety','zfs-adapter') {
     & (Join-Path $PSHOME 'pwsh') -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot "$test.ps1")
     if ($LASTEXITCODE -ne 0) { throw "PMX regression failed: $test" }
 }

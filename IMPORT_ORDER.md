@@ -101,6 +101,9 @@ Shared domain logic, loaded in dependency order:
 12. **Proxmox resource pools** — both management adapters load
     `platform/common/proxmox-resource-pools.ps1`. After `guest`, load `resource-pool-catalog`,
     `resource-pool-model`, `resource-pool-read` and `resource-pool-change` in that order.
+13. **Local ZFS** — load `zfs-model` and `zfs` after the resource pool components.
+    The platform loader supplies `proxmox-zfs` and the Linux-only `proxmox-zfs-store`.
+    Importing them performs no inspection and creates no records.
     Load `help` and `command` last so offline topics and dispatch share the catalog.
 
 ## Stage 5 — Windows-only (`windows-only/*.ps1`)

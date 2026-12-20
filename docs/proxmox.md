@@ -1,3 +1,66 @@
+# Local ZFS mirrors
+
+Use `pmx help zfs` anywhere. For inspection, connect using your saved `srv` alias
+and run PowerShell **on the Proxmox node**. Plan, verify and apply require local
+root. Windows cannot relay these commands. Live additions are disabled pending
+validation on a disposable lab node.
+
+Start with the actual pool name shown by `pmx pools`. The example uses synthetic data.
+
+```powershell
+pmx zfs status labpool
+pmx zfs candidates labpool
+pmx zfs plan labpool
+```
+
+1. **Read the pool tree.** Check the node, GUID, health, read/write/checksum
+   counters, partitions, last recorded scan and pool free space. A question mark
+   means unknown. Pool free space differs from available space in a dataset.
+   A scrub from before an expansion cannot verify new disks.
+2. **Review exclusions.** Check each serial, permanent WWN link, size and logical
+   and physical sectors. Verify physical bays and controller separation yourself.
+   Eligibility cannot establish that a disk is disposable. Any missing safety
+   evidence blocks selection. No separate capacity test runs.
+3. **Choose pairs.** Start with a healthy pool consisting only of two-disk data
+   mirrors. Choose two different eligible numbers per mirror. Nothing is
+   preselected. Press U to undo one choice, Q to cancel or Enter after a complete
+   pair to review. Pair members need equal size and matching sector sizes. Their
+   capacity may differ from the original mirrors. Check both full IDs in every pair.
+4. **Compare the preview.** PowerFlow checks the alignment (`ashift`) of every
+   mirror and compares the complete `zpool add -nP` preview to the approved pairs
+   and existing layout. The preview cannot guarantee success. Enter Y to keep
+   a plan or accept the default to discard it. Neither choice changes the pool.
+5. **Reopen locally.** Use `pmx zfs verify <plan-id>` with the saved 64-character
+   ID. The 15-minute approval window expires independently of verification.
+   `pmx zfs apply <plan-id>` displays the saved intent and checks current membership.
+   It cannot submit a live change in this version.
+
+**Reading verification results**
+
+- `Starting topology intact` means the original mirrors remain and the proposed pairs are absent.
+- `AlreadyApplied` means the healthy pool has all expected pairs and original partitions,
+  with increased capacity. No action is required.
+- For a mismatch, partial result or uncertain attempt, preserve the record and inspect
+  the pool. Never retry an uncertain addition. Verification cannot repair or undo a change.
+
+**Limits and recovery** — Planning requires compatible structured OpenZFS status,
+unambiguous per-mirror configuration from `zdb -C`, kernel-confirmed partition
+parents, Proxmox inventory and complete use and health checks. Unsupported layouts
+and older status formats are inspection-only. Keep the protected local directory
+`/var/lib/powerflow-zfs` private. It contains hardware identities and plan records.
+Retain these records if rolling back PowerFlow.
+
+**Risk** — An actual add can write partition tables and metadata on the selected
+whole disks. Losing both disks of any mirror can lose the entire pool. Before a boot
+pool change, successfully restore an independent backup and confirm the disks are
+disposable. Adding data mirrors does not make the new disks bootable. This workflow
+leaves guest disks, boot configuration, existing partitions, datasets and scrub
+schedules alone. A software rollback cannot reverse a storage change.
+
+Use `pmx pool` for resource groups and `pmx disk grow` for guest disk growth.
+
+---
+
 ChatGPT Plus
 
 

@@ -127,6 +127,12 @@
 
 ### ⚡ Proxmox VE Management
 
+- **[Local ZFS mirrors](proxmox.md#local-zfs-mirrors)** — inspect a pool with `pmx zfs status`,
+  check exclusions with `pmx zfs candidates` and select whole disks in explicit pairs with
+  `pmx zfs plan`. Save only a matching native preview. `pmx zfs verify` checks each pair,
+  original partitions, health and capacity. `pmx zfs apply` is limited to review.
+  Use `pmx help zfs` offline. Live additions await disposable hardware validation.
+
 - **[Resource pools and VM startup](proxmox-resource-pools.md)** — `pmx tree` shows existing
   groups and guests across nodes. `pmx pool list` and `pmx pool status` distinguish direct
   members from descendants. Preview a single `create` or `move` with `--dry-run`.

@@ -192,6 +192,8 @@ $_pf_components = @(
     "components\proxmox\resource-pool-model.ps1"
     "components\proxmox\resource-pool-read.ps1"
     "components\proxmox\resource-pool-change.ps1"
+    "components\proxmox\zfs-model.ps1"
+    "components\proxmox\zfs.ps1"
     "components\proxmox\help.ps1"
     "components\proxmox\command.ps1"
     "components\system\team-room.ps1"

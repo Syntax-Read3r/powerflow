@@ -434,6 +434,7 @@ function Get-ProxmoxSmartInfo {
     [pscustomobject]@{
         Available             = $true
         Error                 = ''
+        ProbeExit             = ($nativeCode -bor $smartCode)
         Model                 = "$($s.model_name)"
         Serial                = "$($s.serial_number)"
         Firmware              = "$($s.firmware_version)"
@@ -708,6 +709,7 @@ function Get-PmxSignatureCheck {
     }
     try { $data = ($raw -join [Environment]::NewLine) | ConvertFrom-Json }
     catch { return [pscustomobject]@{ Success = $false; Reasons = @(); Error = 'wipefs returned malformed JSON' } }
+    if ($data.signatures -isnot [array]) { return [pscustomobject]@{ Success=$false; Reasons=@(); Error='signature inventory is missing' } }
     $reasons = @($data.signatures | ForEach-Object {
         $kind = if ($_.type) { "$($_.type)" } else { 'unknown' }
         $offset = if ($_.offset) { " at $($_.offset)" } else { '' }
@@ -747,7 +749,7 @@ function Get-PmxConfigReferenceCheck {
 }
 
 function Get-PmxMountNamespaceCheck {
-    param([string[]]$MajorMinor)
+    param([string[]]$MajorMinor,[switch]$RequireComplete)
 
     $identities = @($MajorMinor | Where-Object { $_ } | Sort-Object -Unique)
     if (-not $identities.Count -or @($identities | Where-Object { $_ -notmatch '^\d+:\d+$' }).Count) {
@@ -757,10 +759,18 @@ function Get-PmxMountNamespaceCheck {
     if (-not (Test-Path -LiteralPath '/proc')) {
         return [pscustomobject]@{ Success = $false; References = @(); Error = '/proc is unavailable' }
     }
-    foreach ($proc in @(Get-ChildItem -LiteralPath '/proc' -Directory -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -match '^\d+$' })) {
+    $policy = if ($RequireComplete) { 'Stop' } else { 'SilentlyContinue' }
+    $processes = @(Get-ChildItem -LiteralPath '/proc' -Directory -ErrorAction $policy | Where-Object { $_.Name -match '^\d+$' })
+    if ($RequireComplete -and !$processes.Count) { throw 'Process inventory unavailable.' }
+    foreach ($proc in $processes) {
         $mountInfo = Join-Path $proc.FullName 'mountinfo'
-        foreach ($line in @(Get-Content -LiteralPath $mountInfo -ErrorAction SilentlyContinue)) {
+        try { $lines = @(Get-Content -LiteralPath $mountInfo -ErrorAction $policy) }
+        catch {
+            if (!(Test-Path -LiteralPath $proc.FullName)) { continue }
+            throw 'A process mount namespace could not be checked.'
+        }
+        if ($RequireComplete -and !$lines.Count -and (Test-Path -LiteralPath (Join-Path $proc.FullName 'exe') -ErrorAction SilentlyContinue)) { throw 'Empty process mount inventory.' }
+        foreach ($line in $lines) {
             $fields = "$line" -split ' '
             if ($fields.Count -gt 2 -and $fields[2] -in $identities) {
                 $references += "block device $($fields[2]) is mounted in process namespace PID $($proc.Name)"
@@ -794,11 +804,13 @@ function Get-PmxOpenHandleCheck {
     return [pscustomobject]@{ Success = $true; InUse = [bool]$inUsePaths.Count; InUsePaths = @($inUsePaths); Error = '' }
 }
 
-function Get-ProxmoxDiskSafety {
-    param([Parameter(Mandatory)][string]$StablePath)
+function Get-PmxDiskReadSafety {
+    param([Parameter(Mandatory)][string]$StablePath, [object[]]$Inventory, $ActiveUses, [switch]$RequireComplete)
 
     $canonical = Get-PmxCanonicalPath $StablePath
-    $disk = @(Get-ProxmoxDisks | Where-Object {
+    $refreshSerial = !$Inventory
+    if ($refreshSerial) { $Inventory = @(Get-ProxmoxDisks) }
+    $disk = @($Inventory | Where-Object {
         $_.Path -eq $canonical -or $StablePath -in @($_.StableIds)
     }) | Select-Object -First 1
     $reasons = @()
@@ -813,7 +825,8 @@ function Get-ProxmoxDiskSafety {
     # Ordinal, matching the identity guards below: two byte-different serials are two
     # different disks. (Counterfeits genuinely do ship duplicate serials — which is the
     # case this refuses, and identical strings compare equal under either comparison.)
-    if (@(Get-ProxmoxDisks | Where-Object { $_.Serial -and [string]::Equals("$($_.Serial)", "$($disk.Serial)", [StringComparison]::Ordinal) }).Count -ne 1) { $reasons += 'the disk serial is not unique on this host' }
+    $serialInventory = if ($refreshSerial) { Get-ProxmoxDisks } else { $Inventory }
+    if (@($serialInventory | Where-Object { $_.Serial -and [string]::Equals("$($_.Serial)", "$($disk.Serial)", [StringComparison]::Ordinal) }).Count -ne 1) { $reasons += 'the disk serial is not unique on this host' }
     if ($disk.SizeBytes -le 0) { $reasons += 'the disk has no trustworthy positive size' }
     if ($disk.MajorMinor -notmatch '^\d+:\d+$') { $reasons += 'the disk major:minor identity is unavailable' }
     if ($disk.DiskSeq -notmatch '^\d+$') { $reasons += 'the kernel disk sequence identity is unavailable' }
@@ -857,7 +870,7 @@ function Get-ProxmoxDiskSafety {
     $majorMinorIdentities = @($majorMinorIdentities | Sort-Object -Unique)
     $devicePaths = @($devicePaths | Sort-Object -Unique)
 
-    $active = Get-PmxActiveDiskUses
+    $active = if ($ActiveUses) { $ActiveUses } else { Get-PmxActiveDiskUses }
     $reasons += @($active.Errors)
     if ($active.Uses.ContainsKey($disk.Path)) { $reasons += @($active.Uses[$disk.Path]) }
 
@@ -867,7 +880,7 @@ function Get-ProxmoxDiskSafety {
     $configs = Get-PmxConfigReferenceCheck -Disk $disk
     if (-not $configs.Success) { $reasons += $configs.Error } else { $reasons += @($configs.References) }
 
-    $namespaces = Get-PmxMountNamespaceCheck -MajorMinor $majorMinorIdentities
+    $namespaces = Get-PmxMountNamespaceCheck -MajorMinor $majorMinorIdentities -RequireComplete:$RequireComplete
     if (-not $namespaces.Success) { $reasons += $namespaces.Error } else { $reasons += @($namespaces.References) }
 
     $handles = Get-PmxOpenHandleCheck -DevicePath $devicePaths
@@ -877,6 +890,15 @@ function Get-ProxmoxDiskSafety {
         $reasons += "block device(s) have open file handles: $(@($handles.InUsePaths) -join ', ')"
     }
 
+    return [pscustomobject]@{ Safe=(!$reasons.Count); Disk=$disk; Reasons=@($reasons | Sort-Object -Unique) }
+}
+
+function Get-ProxmoxDiskSafety {
+    param([Parameter(Mandatory)][string]$StablePath)
+    $check = Get-PmxDiskReadSafety -StablePath $StablePath
+    if (!$check.Disk) { return $check }
+    $disk = $check.Disk
+    $reasons = @($check.Reasons)
     if (-not (Test-Admin)) { $reasons += 'capacity testing requires root' }
     if (-not (Test-Path -LiteralPath '/usr/bin/f3probe' -PathType Leaf)) { $reasons += 'trusted /usr/bin/f3probe is not installed' }
     if (-not (Get-Command udevadm -CommandType Application -ErrorAction SilentlyContinue)) { $reasons += 'udevadm is missing' }
