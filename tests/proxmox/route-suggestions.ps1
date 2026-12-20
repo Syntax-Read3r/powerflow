@@ -28,6 +28,7 @@ $command = Get-Content -LiteralPath (Join-Path $root 'components/proxmox/command
 
 function Register-PFCommand { }
 . (Join-Path $root 'components/proxmox/guest-catalog.ps1')
+. (Join-Path $root 'components/proxmox/id-catalog.ps1')
 . (Join-Path $root 'components/proxmox/resource-pool-catalog.ps1')
 . (Join-Path $root 'components/proxmox/help.ps1')
 

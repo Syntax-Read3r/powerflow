@@ -11,9 +11,9 @@ function Get-PmxPoolCatalog {
     @(
         [pscustomobject]@{
             Topic='tree'; Syntax='pmx tree'; Count=0; Change=$false
-            Purpose='Show the cluster hierarchy, guest owners, kinds and power states.'
-            Story='Guests appear once. Empty groups stay visible. Uncertain membership has its own group.'
-            Example=@('pmx tree','pmx tree -j'); Native=@($index,$inventory); Safety=$read
+            Purpose='Show Proxmox pools and the guests inside them, including empty pools and unassigned guests.'
+            Story='Guests appear once. --explain adds counts and raw states. Use pmx id for planned VMID ranges.'
+            Example=@('pmx tree','pmx tree --table','pmx tree -t','pmx tree --explain','pmx tree --show-native','pmx tree --json','pmx tree -j'); Native=@($index,$inventory); Safety=$read
         }
         [pscustomobject]@{
             Topic='pool list'; Syntax='pmx pool list'; Count=0; Change=$false

@@ -5,6 +5,118 @@ Run `pmx help` on Windows or Linux for the complete offline reference. Inline
 Help subgroups have been retired. Extra words after `pmx help` produce a short
 usage hint. The operating commands and their existing pickers still work.
 
+## Private VMID register
+
+Use `pmx id` to see the ranges, guests and holds you recorded for an environment.
+The register starts empty. Run `pmx id add` and choose **ID range**, **Server or
+template** or **ID on hold**. Name your first register. You can decline the target
+association and work entirely offline. Enter accepts a default, `-` clears an
+optional value and `Q` cancels the unfinished record. Review each proposal and
+answer `yes` to save. **Add another?** carries the project forward.
+
+If you already know the range or guest, start with a shortcut. These fictional
+examples show independent operations.
+
+```powershell
+pmx id add 4100-4199 Web/Example --register 'Example lab'
+pmx id add 4101 example-api --register 'Example lab'
+pmx id add 4102 example-worker --register 'Example lab'
+pmx id 4101
+pmx id 4100-4199 --json
+pmx id Web
+pmx id Web/Example
+```
+
+With one register, PMX selects it automatically. With several, use
+`--register 'Example lab'` on any form. Only an explicitly confirmed add can
+create a register. Two environments can use the same numbers independently.
+Multiple nodes in a cluster share the same register.
+
+After marking the API assigned and the worker planned, `pmx id Web/Example` shows
+the following offline view.
+
+```text
+Example lab  ·  Local records  ·  revision 3
+Web/Example  ·  4100–4199  ·  active  group Web  intended pool Web/Example
+100 IDs  ·  1 assigned  ·  1 planned  ·  0 held
+Unrecorded (98)  4100, 4103–4199. These IDs may already be in use.
+VMID  Saved name and use  ·  Live check
+4101  example-api  assigned vm  ·  Web/Example  ·  API  ·  Not checked
+4102  example-worker  planned vm  ·  Web/Example  ·  Background jobs  ·  Not checked
+```
+
+Bounds are inclusive, from 100 to 999999999. Adjacent ranges are allowed.
+Use `Web` as a parent group without defining a second overlapping block.
+Unique short names work. Use a full path such as `Web/add` for a name that
+matches an action. Tab completes actions, register names and saved projects.
+A planned block is independent of the [live pool tree](proxmox-resource-pools.md).
+
+### Compare with a trusted environment
+
+Select your trusted local or saved management connection with `pmx config`.
+On a trusted Proxmox console, run `pvesh get /cluster/status --output-format json`.
+Look for `cluster-id` on the cluster entry, or the node entry on a standalone
+host. During `pmx id add` or `pmx id edit 4101`, opt in to association, check
+the displayed target and enter that identifier. PowerFlow saves digests of
+the selection and identifier. Entry itself makes no server requests.
+
+If the host omits [cluster-id](https://github.com/proxmox/pve-manager/blob/master/PVE/API2/Cluster.pm#L895-L901),
+continue offline. A name, alias or generic `id` field cannot prove a match.
+Changing or resetting PMX configuration leaves records intact. To use a different
+endpoint for the same cluster, explicitly verify it during an edit. Use a separate
+register for another cluster.
+
+```powershell
+pmx id --live
+pmx id 4101 --live
+pmx id Web/Example --live -j
+pmx id next Web/Example
+```
+
+Live views compare the saved plan with a fresh cluster inventory. Check target,
+time and coverage. A guest missing from complete inventory is **Not seen**.
+Incomplete coverage gives **Unknown**. **Found in Proxmox only** means the ID
+is occupied. The comparison leaves both sources alone. For example, an assigned
+container expected on `lab-a` can show up as a stopped QEMU VM on `lab-b`.
+The row displays both names, kinds, nodes and pools and flags the differences.
+
+`next` skips every local record, hold, migration reference and observed VMID.
+It offers active blocks only. With several blocks, select one interactively or
+use `--json` to get the choices without a prompt. PowerFlow checks a candidate
+with `pvesh get /cluster/nextid --vmid <number>`. It retries confirmed collisions
+within a 16-check limit. Incomplete inventory, uncertain answers, a changed
+identity or a check taking over 30 seconds prevent a suggestion. A suggested
+ID is **never reserved**. Check retained backups before reuse. The usual VM
+next-ID and final clone checks still apply.
+
+Use `--json` / `-j` or `--table` / `-t` on all four lookups and `next`. The
+four lookups run offline unless you add `--live`. The register never writes
+to Proxmox. Use `pmx help` for all 14 forms.
+
+### Review, protect and restore
+
+```powershell
+pmx id edit 4101
+pmx id edit 4100-4199
+pmx id remove 4102
+pmx id remove 4100-4199
+pmx id export './Example lab.json'
+pmx id import './Example lab.json'
+```
+
+- A hold has priority in totals, even on an assigned guest. Review dates never
+  release holds. A move starts with a planned destination and protects the old
+  number. Explicitly release a hold or migration link during an edit. Changing
+  or deleting an exact range leaves the guest records and their IDs intact.
+- Each register uses an opaque filename in `pmx/id-registers` under
+  `Get-PowerFlowDataPath`. A lock and revision check protect against competing
+  editors. A successful replacement keeps the previous revision in `.json.bak`.
+  Leave a damaged file in place for recovery and inspect a copy of the backup.
+- Export to a **new** private JSON file outside the profile and repositories.
+  Import requires the existing register identity and binding. Review both sets
+  of records before confirming replacement. Keep these files private. They are
+  access-controlled plaintext. Never enter credentials, SSH keys or tokens.
+
 ## Inspect a VM
 
 ```powershell

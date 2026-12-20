@@ -1,0 +1,90 @@
+
+pmx id
+  No local records. Start with pmx id add.
+Local only. Q cancels. Enter accepts a default.
+Use - to clear an optional answer. Never enter credentials.
+What would you like to record? (ID range / Server or template / ID on hold)  1
+Name this new local register  Discard
+New register  Discard
+Associate this register with the configured PowerFlow target? (yes / no) [no]  n
+Which project or group owns this block?  Q
+Cancelled. Unfinished changes were discarded.
+Local only. Q cancels. Enter accepts a default.
+Use - to clear an optional answer. Never enter credentials.
+What would you like to record? (ID range / Server or template / ID on hold)  1
+Name this new local register  Example lab
+New register  Example lab
+Associate this register with the configured PowerFlow target? (yes / no) [no]  n
+Which project or group owns this block?  Web/Example
+First VMID  4100
+Last VMID  4199
+Range use (active / reserved / temporary) [active]
+Parent group (optional)  Web
+Intended pool (optional)  Web/Example
+Proposed record
+  4100–4199  Web/Example  ·  active
+    Parent group  Web
+    Intended pool  Web/Example
+Save to Example lab? (yes / no) [no]  y
+Saved Example lab  revision 1
+Add another? (yes / no) [no]  y
+What would you like to record? (ID range / Server or template / ID on hold)  2
+Register  Example lab  revision 1
+Associate this register with the configured PowerFlow target? (yes / no) [no]  n
+VMID  4101
+Matching range 4100-4199  Web/Example  active
+Guest name  example-api
+Guest kind (vm / container / template) [vm]
+Recorded use (planned / assigned) [planned]  assigned
+Purpose (optional)  API
+Project (optional) [Web/Example]
+Expected node (optional)
+Intended pool (optional)
+Migration source ID (optional)
+Temporary guest? (yes / no) [no]  n
+Proposed record
+  4101  example-api  ·  assigned vm
+    Project  Web/Example
+    Purpose  API
+Save to Example lab? (yes / no) [no]  y
+Saved Example lab  revision 2
+Add another? (yes / no) [no]  y
+What would you like to record? (ID range / Server or template / ID on hold)  2
+Register  Example lab  revision 2
+Associate this register with the configured PowerFlow target? (yes / no) [no]  n
+VMID  4102
+Matching range 4100-4199  Web/Example  active
+Guest name  example-worker
+Guest kind (vm / container / template) [vm]
+Recorded use (planned / assigned) [planned]
+Purpose (optional)  Background jobs
+Project (optional) [Web/Example]
+Expected node (optional)
+Intended pool (optional)
+Migration source ID (optional)
+Temporary guest? (yes / no) [no]  n
+Proposed record
+  4102  example-worker  ·  planned vm
+    Project  Web/Example
+    Purpose  Background jobs
+Save to Example lab? (yes / no) [no]  y
+Saved Example lab  revision 3
+Add another? (yes / no) [no]  n
+
+pmx id Web/Example
+  Example lab  ·  Local records  ·  revision 3
+  Web/Example  ·  4100–4199  ·  active  group Web  intended pool Web/Example
+  100 IDs  ·  1 assigned  ·  1 planned  ·  0 held
+  Unrecorded (98)  4100, 4103–4199. These IDs may already be in use.
+  VMID  Saved name and use  ·  Live check
+  4101  example-api  assigned vm  ·  Web/Example  ·  API  ·  Not checked
+  4102  example-worker  planned vm  ·  Web/Example  ·  Background jobs  ·  Not checked
+
+pmx id 201 --live
+  Lab  ·  Local records  ·  revision 4
+  Live check  fixture  2026-12-20T19:23:23.3218444Z  complete
+  Web/Demo  ·  200–212  ·  active  intended pool Web/Demo
+  1 ID  ·  1 assigned  ·  0 planned  ·  0 held
+  VMID  Saved name and use  ·  Live check
+  201  example-api  assigned container  ·  Web/Demo  ·  node lab-a  ·  pool Web/Demo  ·  Observed  ·  demo-lab
+    qemu  stopped  node lab-b  pool Development  ·  Different name, kind, node, pool

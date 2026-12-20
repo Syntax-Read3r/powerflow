@@ -1,0 +1,121 @@
+PMX regression suite
+  OK  strict parser, identifiers, sizes, and display sanitization
+  OK  thin, collision-aware command routing
+  OK  H1-H6 complete reference, 109 independent actions, removal check, inline flags and narrow output
+  OK  complete executable help and VM-first selector syntax
+  OK  non-secret config persistence, saved-SSH resolution, and audit records
+  OK  allow-listed local/SSH adapter token contract and hostile-input rejection
+  OK  alias-only PMX previews, failures, and disconnected dashboard
+  OK  VM inventory, unique resolution, and virtual-disk parsing
+  OK  VM network models, source separation, output contracts, and short options
+  OK  dry-run, cancellation, revalidation, execution, verification, and audit boundaries
+  OK  exact disk units, growth planning, clone placement, and JSON contracts
+  OK  physical-disk descendant identities and fail-closed namespace/handle model
+  OK  clone shorthand, explicit VMIDs, preview flags, and capacity revalidation
+  OK  64-bit storage capacity and node-local lifecycle verification
+  OK  all 44 forms, canonical and inline help, private malformed-input rejection, and legacy inventory
+  OK  agent completion, exact hosts edits, and Jellyfin evidence
+  OK  public hostname mismatch, link and unlink, preview, decline, identity drift, uncertain result, apply and repeat
+  OK  15 additional guest mutations through preview, cancellation, execution and action-specific verification
+  OK  PF54-008 pmx guest 202 docker diagnose demo
+  OK  remaining guest reads, all six explicit agent reads, and non-interactive fleet comparison
+  OK  separate guarded VM rename, stopped VM, cloud-init refusal and no guest SSH
+  OK  bounded child process capture, exit classification, timeout and redaction
+  OK  private link persistence, reopen and concurrent write refusal
+  OK  mocked strict pinned SSH and shell startup framing
+  OK  Installed ZFS topics, platform handlers and disabled live apply
+  OK  Installed VMID register, private storage adapter, tree renderer and 14 forms
+  OK  PF54-077..078 installed resource-pool modules, topics and retained tree/pool commands
+  OK  isolated installer manifest, actual profile load, command collision and repeated reload
+  OK  PF-BUG-005: guarded mutations bind correctly with native display hidden
+  OK  PF-BUG-001: an unspecified VM binds to the picker path, not a binding exception
+  OK  PF-BUG-002: parse failures are distinguishable, recoverable noise is reported, diagnostics leak nothing
+  OK  PF-BUG-004: inventory and runtime status are distinct, and a failed status read no longer blocks the agent query
+  OK  PF-BUG-002 root cause: a single-line JSON payload survives sanitisation intact
+  OK  PF-BUG-003: target resolution is independent of output format, and ambiguity survives it
+  OK  PF-UX-003: agent states are distinct and each names its cause
+  OK  PF-INVESTIGATE-001: one reporter, and no wrapper drops the evidence
+  OK  C1-C6 detailed reads, partial evidence, picker, mode, nested redaction and settings hints
+  OK  PF-UX-001/002: convenience routes share the canonical functions and the same guarded path
+  OK  Esc renders as a neutral cancellation, not an error
+  OK  cancellation carries no error string
+  OK  a real failure is still an error
+  OK  absent Cancelled field defaults to error, not to silence
+  OK  both resolvers cancel with the same shape
+  OK  Escape from the disk picker cancels
+  OK  picking a disk still works
+  OK  Escape from the VM picker cancels
+  OK  picking a VM still works
+  OK  the other four VM outcomes stay errors
+  OK  an empty host is a reportable state, not a cancellation
+  OK  an unknown selector is an error
+  OK  a named disk resolves directly
+  OK  non-interactive never invokes fzf
+  OK  an unavailable picker is not mistaken for Escape
+  OK  the shipped predicate refuses when output is redirected
+  OK  every resolve failure goes through Write-PmxResolveFailure
+  OK  pmx list and pmx status are routes into the existing views
+  OK  the canonical spellings are untouched
+  OK  the route catalogue includes the convenience routes
+  OK  every suggestible route is a route the router answers
+  OK  plausible typos get a bounded, correct suggestion
+  OK  nonsense gets no suggestion at all
+  OK  one letter is not treated as a prefix
+  OK  a route is never offered as a correction for itself
+  OK  a near-miss shows the exact input and a runnable suggestion
+  OK  no close match still points at pmx help
+  OK  input is echoed unmodified
+  OK  a suggestion is printed and never executed
+  OK  stopped / agent-unavailable / no-address stay three different answers
+  OK  the states are not flattened
+  OK  ready / closed / unreachable are told apart
+  OK  a VM with no known address is never hunted for
+  OK  no ARP, DNS, DHCP or sweep anywhere in the status path
+  OK  no-probe suppresses the probe, not the diagnosis
+  OK  stopped VMs are retained, not dropped
+  OK  the fleet row shows one address and an honest count of the rest
+  OK  one address shows no count
+  OK  the port comes from an exact srv address match, or 22
+  OK  the payload states that ready is a TCP fact, not an auth fact
+  OK  every row lands on one of the seven documented states
+  OK  fixed node and service queries, systemd states and unavailable results on both adapters
+  OK  autostart help, selection, next-boot config, safe output and read-only routing
+  OK  autostart defaults, zero values, unknown settings, HA and unavailable service
+  OK  autostart respects VM ownership, template state and exact selectors
+  OK  PF54-001..004,009 offline catalog, flags, family and unchanged rename
+  OK  PF54-005..007,010..014,038..040 compatibility, strict pool paths and rejection before discovery
+  OK  PF54-031..033,035 exact tokens, strict documents, failure shapes and hostile inputs for both adapters
+  OK  PF54-015..018,025 base counts and order on a multi-node cluster
+  OK  PF54-019..024 empty and restricted inventories, synthetic ancestors, ordinal paths, duplicate and missing fields
+  OK  PF54-026..030,034,069 plain text, redaction, partial visibility and two inventory reads for 1000 guests
+  OK  E1..E6 existing installation, safe repeats and external changes
+  OK  PF54-045,051,055,058 actual previews, template and non-interactive refusal
+  OK  PF54-023,036..037,041..044,048..049,054,057 no-op, ambiguous, unsupported and invisible targets
+  OK  PF54-046..047,052..053,056,063 create root/child, first assignment, running guest, transfer and repeat
+  OK  PF54-058..059,064..067 cancellation, session drift, lost replies, contradictory verification and denial
+  OK  PF54-050,060..062,066 changed identity, parent, source, configuration, destination and verification races
+  OK  PF54-068..069 sanitised, disabled and unwritable audit
+  OK  T01, T03 reference branches, 6 and 9 guests, empty leaves, Unicode and narrow layout
+  OK  T02-T04 original JSON, explanations, native calls, ordinal groups, missing owners and 1000 guests
+  OK  T05 independent register and pool tree
+  OK  R01-R03 empty, cancel, guided addition, reload, endpoints, groups and completion
+  OK  R03-R04, R12 valid options, invalid operands, bounds, overlap and action-like projects
+  OK  R05 holds and migration exceptions survive range changes, deletion and restore
+  OK  R09-R10 private permissions, locking, concurrent revisions, interrupted writes, corrupt files and invalid imports
+  OK  R06 live mismatch, container, template, stopped, live-only, legacy, local-only and private identity
+  OK  R07-R10 wrong target, stale and partial results, allocation races, ambiguity, exhaustion, isolation and zero Proxmox writes
+  OK  ZFS family, five routes, all offline help forms and strict operands
+  OK  ZFS status, candidates, health, identities, two-disk partners, alignment and geometry
+  OK  ZFS five exact pairs, shuffled replay, original partitions, missing parents, exchanged partners and partial additions
+  OK  ZFS plan, save refusal, redirected input, local root, production gate, exact consent and expiry
+  OK  Two matching previews, one simulated add, exact original partitions and replay before unused checks
+  OK  Locked recheck rejects concurrent plans, changed identities, hardware reuse, maintenance and preview drift
+  OK  ZFS lost replies, partial changes, process errors and attempt journal failure never cause automatic retries
+  OK  Linux temporary 0700/0600 store, durable create-once attempt, reload and tamper refusal
+  OK  Kernel parent checks, Linux candidate evidence, namespace mounts, SMART and retained f3probe guard
+  OK  Windows refusal, Linux live gate, zdb alignment, status parsing, unsupported shapes and fixed preview tokens
+  OK  PF-FEAT-003: validated up front, previewed once, and a partial failure keeps the VM
+  OK  P1-P7 all clone forms, direct pool membership, drift, lost replies, partial configuration and unchanged no-pool path
+  OK  G1-G8 fixed read and sync, transport boundaries, mapping preservation, independent checks, no retries or trust changes
+  OK  S01-S12 clone, configure, one-shot worker, status, cancellation, recovery and replay
+PMX regression suite passed.

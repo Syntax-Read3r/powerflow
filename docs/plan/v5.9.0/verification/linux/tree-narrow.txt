@@ -1,0 +1,26 @@
+lab-a ·  Resource pools ·  complete
+├── Development
+│   └── VM 401
+│       東京-long-guest-name-for-nar
+│       row-view ○ stopped
+├── Infrastructure
+│   ├── VM  1101  resolver  · paused
+│   └── CT  1102  metrics ● running
+├── Templates
+│   └── VM 9101 base-image
+│       ◆ template
+└── Web
+    ├── Example
+    │   ├── VM 4101 example-api
+    │   │   ● running
+    │   └── VM 4102 example-worker
+    │       ○ stopped
+    ├── Future  empty
+    ├── Lab
+    │   ├── VM  4103  test ○ stopped
+    │   ├── VM  4104  demo ● running
+    │   └── VM  4105  dev ○ stopped
+    └── Next  empty
+
+9 guests ·  3 running ·  4 stopped
+·  1 template ·  1 other

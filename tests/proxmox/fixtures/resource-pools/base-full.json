@@ -1,0 +1,155 @@
+{
+  "schemaVersion": 1,
+  "view": "tree",
+  "scope": "cluster",
+  "coverage": "complete",
+  "selectedPoolId": null,
+  "pools": [
+    {
+      "poolId": "Development",
+      "parentId": null,
+      "depth": 1,
+      "directGuestCount": 1,
+      "subtreeGuestCount": 1
+    },
+    {
+      "poolId": "Media",
+      "parentId": null,
+      "depth": 1,
+      "directGuestCount": 1,
+      "subtreeGuestCount": 1
+    },
+    {
+      "poolId": "Templates",
+      "parentId": null,
+      "depth": 1,
+      "directGuestCount": 2,
+      "subtreeGuestCount": 2
+    },
+    {
+      "poolId": "Web",
+      "parentId": null,
+      "depth": 1,
+      "directGuestCount": 1,
+      "subtreeGuestCount": 3
+    },
+    {
+      "poolId": "Web/Demo",
+      "parentId": "Web",
+      "depth": 2,
+      "directGuestCount": 1,
+      "subtreeGuestCount": 2
+    },
+    {
+      "poolId": "Web/Demo/QA",
+      "parentId": "Web/Demo",
+      "depth": 3,
+      "directGuestCount": 1,
+      "subtreeGuestCount": 1
+    },
+    {
+      "poolId": "Web/Empty",
+      "parentId": "Web",
+      "depth": 2,
+      "directGuestCount": 0,
+      "subtreeGuestCount": 0
+    }
+  ],
+  "guests": [
+    {
+      "vmid": 200,
+      "type": "qemu",
+      "name": "base-old",
+      "node": "lab-a",
+      "template": true,
+      "status": "stopped",
+      "membership": "assigned",
+      "poolId": "Templates"
+    },
+    {
+      "vmid": 201,
+      "type": "qemu",
+      "name": "demo-lab",
+      "node": "lab-b",
+      "template": false,
+      "status": "stopped",
+      "membership": "assigned",
+      "poolId": "Development"
+    },
+    {
+      "vmid": 202,
+      "type": "qemu",
+      "name": "demo-video",
+      "node": "lab-a",
+      "template": false,
+      "status": "running",
+      "membership": "assigned",
+      "poolId": "Media"
+    },
+    {
+      "vmid": 203,
+      "type": "qemu",
+      "name": "demo-site",
+      "node": "lab-a",
+      "template": false,
+      "status": "running",
+      "membership": "assigned",
+      "poolId": "Web"
+    },
+    {
+      "vmid": 204,
+      "type": "qemu",
+      "name": "demo-stage",
+      "node": "lab-a",
+      "template": false,
+      "status": "stopped",
+      "membership": "assigned",
+      "poolId": "Web/Demo"
+    },
+    {
+      "vmid": 205,
+      "type": "qemu",
+      "name": "lab-resolver",
+      "node": "lab-b",
+      "template": false,
+      "status": "stopped",
+      "membership": "unassigned",
+      "poolId": null
+    },
+    {
+      "vmid": 207,
+      "type": "lxc",
+      "name": "qa-worker",
+      "node": "lab-b",
+      "template": false,
+      "status": "running",
+      "membership": "assigned",
+      "poolId": "Web/Demo/QA"
+    },
+    {
+      "vmid": 290,
+      "type": "qemu",
+      "name": "base",
+      "node": "lab-a",
+      "template": true,
+      "status": "stopped",
+      "membership": "assigned",
+      "poolId": "Templates"
+    }
+  ],
+  "totals": {
+    "guests": 8,
+    "templates": 2,
+    "running": 3,
+    "stopped": 3,
+    "other": 0,
+    "unknown": 0
+  },
+  "directOtherMembers": null,
+  "warnings": [],
+  "nativeCommands": [
+    "pvesh get /pools --output-format json",
+    "pvesh get /cluster/resources --type vm --output-format json"
+  ],
+  "explanation": "Direct counts include guests assigned to that exact path. Subtree counts include children. Templates are separate from running and stopped workloads."
+}

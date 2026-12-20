@@ -3,6 +3,8 @@ param([string]$EvidencePath)
 function Register-PFCommand {}
 . (Join-Path $PSScriptRoot '..' '..' 'components' 'proxmox' 'shared.ps1')
 . (Join-Path $PSScriptRoot '..' '..' 'components' 'proxmox' 'guest-catalog.ps1')
+. (Join-Path $PSScriptRoot '..' '..' 'components' 'proxmox' 'id-catalog.ps1')
+. (Join-Path $PSScriptRoot '../../components/proxmox/id-model.ps1')
 . (Join-Path $PSScriptRoot '..' '..' 'components' 'proxmox' 'resource-pool-catalog.ps1')
 . (Join-Path $PSScriptRoot '..' '..' 'components' 'proxmox' 'help.ps1')
 . (Join-Path $PSScriptRoot '..' '..' 'components' 'proxmox' 'vm-read.ps1')
@@ -17,6 +19,11 @@ function Invoke-ProxmoxManagementChange { throw 'Help attempted a change' }
 function Read-Host { throw 'Help prompted' }
 function fzf { throw 'Help opened a picker' }
 function Test-ProxmoxSupport { throw 'Help checked native commands' }
+function Get-PmxIdRegisters { throw 'Help opened a register' }
+function Resolve-PmxManagementConnection { throw 'Help resolved a target' }
+function Get-PmxConfig { throw 'Help read a configuration' }
+function Save-PmxIdRegister { throw 'Help tried to save' }
+function Test-PmxRegisterTerminal { throw 'Help started a wizard' }
 function Get-ReferenceText { param([scriptblock]$Render) (& $Render 6>&1) -join [Environment]::NewLine }
 
 $expected=[ordered]@{}
@@ -30,6 +37,9 @@ foreach ($folder in 'guest','resource-pools') {
         $expected.Add(($form.Action -replace '^guest ','guest <vm> '),$form.Syntax)
     }
 }
+$idForms=@(Import-Csv (Join-Path $PSScriptRoot 'fixtures/id-forms.csv'))
+Assert-PmxTest ($idForms.Count -eq 14) 'Expected 14 independent register forms'
+foreach ($form in $idForms) { $expected.Add($form.Syntax.Substring(4),$form.Syntax) }
 $inventory=@(Get-PmxCommandInventory)
 Assert-PmxEqual @($expected.Keys | Sort-Object) @($inventory.Id | Sort-Object) 'Missing, duplicate or unsupported action'
 $rendered=Get-ReferenceText { pmx help }
@@ -49,6 +59,46 @@ Assert-PmxEqual @($expected.Values | Sort-Object) @(Test-ReferenceCoverage $rend
 $broken=$rendered.Replace('pmx vm disks [vmid|name]','missing')
 Assert-PmxTest (@(Compare-Object @($expected.Values) @(Test-ReferenceCoverage $broken)).Count -gt 0) 'Deleting a route must break coverage'
 $flat=$rendered -replace '\s+',' '
+Assert-PmxTest ($flat.Contains('Infrastructure register') -and
+    $flat.Contains('Show Proxmox pools and the guests inside them, including empty pools and unassigned guests.')) 'Missing register heading or tree purpose'
+foreach ($bad in 'id help','help id','help tree') {
+    $parts=$bad.Split(' ')
+    Assert-PmxEqual 'Use pmx help' (Get-ReferenceText { pmx @parts }) 'No topic pages'
+}
+$optionReport=@(foreach ($form in $idForms) {
+    $tokens=@([Management.Automation.PSParser]::Tokenize($form.Example,[ref]$null) | Select-Object -Skip 2 -ExpandProperty Content)
+    $parsed=ConvertFrom-PmxIdArguments $tokens
+    $id=$form.Syntax.Substring(4)
+    Assert-PmxTest ($parsed.Route.Id -ceq $id) "Unsupported example $($form.Example)"
+    $extra=''
+    $flags=@('--register')
+    if ($form.Syntax -match '^pmx id(?: <|$)') { $extra+=' [--live]'; $flags+='--live' }
+    if ($extra -or $form.Syntax -match '^pmx id next ') { $extra+=' [--json|-j|--table|-t]'; $flags+=@('--json','-j','--table','-t') }
+    $syntax=$form.Syntax+$extra+' [--register <name>]'
+    $route=$inventory | Where-Object Id -CEQ $id
+    Assert-PmxEqual $flags $parsed.Route.Flags "Flag drift on $id"
+    Assert-PmxEqual $syntax $route.Syntax "Syntax drift on $id"
+    Assert-PmxEqual $form.Example $route.Example "Unverified example for $id"
+    Assert-PmxTest ($flat.Contains($syntax) -and $flat.Contains($form.Purpose) -and
+        $flat.Contains("Try $($form.Example) Native") -and $route.Purpose -ceq $form.Purpose) "Missing rendered details for $id"
+    $bare=@($tokens | Where-Object { $_ -notlike '--*' })
+    if ($id -eq 'id') { $bare=@() }
+    foreach ($flag in '--json','-j','--table','-t','--live','--explain','--dry-run','--show-native','--unknown','--register') {
+        $trial=$bare+@($flag)
+        if ($flag -eq '--register') { $trial+='Example lab' }
+        $match=ConvertFrom-PmxIdArguments $trial
+        Assert-PmxTest (($flag -cin $flags) -eq ($match.Route.Id -ceq $id)) "Help/parser disagreement on $id $flag"
+    }
+    foreach ($flag in '-h','--help','/?') {
+        Assert-PmxEqual $rendered (Get-ReferenceText { pmx id @tokens $flag }) "Inline flag $id $flag"
+    }
+    "PASS  $syntax   |   $($form.Example)   |   purpose, options, examples and inline help"
+})
+foreach ($case in 'id remove --help','id import /?','id --register -h','-h') {
+    $parts=$case.Split(' ')
+    Assert-PmxEqual $rendered (Get-ReferenceText { pmx @parts }) 'Incomplete help'
+}
+Assert-PmxTest (@(Compare-Object @($expected.Values) @(Test-ReferenceCoverage ($rendered.Replace('pmx id edit <number>','missing')))).Count -gt 0) 'Deleted register form escaped coverage'
 foreach ($required in @(
     '--start --first-boot-setup --dry-run --show-native','pending first boot','without changing autostart',
     'pmx vm clone <template-name|vmid> <new-vmid> <dns-name> [--pool <pool>]',
@@ -72,9 +122,10 @@ $narrow=Get-ReferenceText { Show-PmxHelp -Width 36 }
 Assert-PmxTest (!@($narrow -split '\r?\n' | Where-Object Length -gt 36).Count -and
     ($narrow -replace '\s','') -ceq ($rendered -replace '\s','')) 'Width lost or clipped content'
 if ($EvidencePath) {
-    Set-Content -LiteralPath (Join-Path $EvidencePath 'verification-help.txt') -Value $rendered -Encoding utf8
+    Set-Content -LiteralPath (Join-Path $EvidencePath 'verification-help.txt') -Value ($rendered -replace '(?m) +(?=\r?$)','') -Encoding utf8
     @("PASS $($expected.Count) primary actions. No missing, unexpected or duplicate actions.",'',
-        $expected.Keys.ForEach({ "PASS  $_    $($expected[$_])" })) | Set-Content -LiteralPath (Join-Path $EvidencePath 'verification-coverage.txt')
+        $expected.Keys.ForEach({ "PASS  $_    $($expected[$_])" }),'', $optionReport) | ForEach-Object { $_ } |
+        Set-Content -LiteralPath (Join-Path $EvidencePath 'verification-coverage.txt')
 }
 Write-PmxTestPass "H1-H6 complete reference, $($expected.Count) independent actions, removal check, inline flags and narrow output"
 

@@ -635,7 +635,8 @@ function Invoke-ProxmoxManagementQuery {
         [Parameter(Mandatory)][string]$Operation,
         [Parameter(Mandatory)]$Connection,
         [hashtable]$Parameters = @{},
-        [switch]$RequireObject
+        [switch]$RequireObject,
+        [switch]$IdentifyIdCollision
     )
 
     $tokens = New-PmxManagementQueryTokens $Operation $Parameters
@@ -662,6 +663,10 @@ function Invoke-ProxmoxManagementQuery {
         return New-PmxManagementResult $false $null 'Could not verify pve-guests.service enablement.' $run.ExitCode $run.NativeCommand 'service-unknown'
     }
     if (-not $run.Success) {
+        if ($IdentifyIdCollision -and $Operation -eq 'next-id' -and $Parameters.Vmid -and $run.ExitCode -ne 255 -and
+            $run.Error -cmatch "(?m)^\s*vmid: guest ID $($Parameters.Vmid) is already in use\s*$") {
+            return New-PmxManagementResult $false $null 'Guest ID in use.' $run.ExitCode $run.NativeCommand 'vmid-in-use'
+        }
         if ($resolved.Data.Transport -eq 'ssh') {
             $failure = Get-PmxManagementRemoteFailure $run
             if ($failure.Kind -ne 'connection-failed') {

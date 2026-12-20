@@ -2,6 +2,7 @@ param([string]$EvidencePath)
 . (Join-Path $PSScriptRoot 'test-helpers.ps1')
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 function Register-PFCommand { }
+. (Join-Path $root 'components/proxmox/id-catalog.ps1')
 . (Join-Path $root 'components/proxmox/resource-pool-catalog.ps1')
 foreach ($file in @('shared','vm-read','guest-catalog','guest-operations','guest-connection','guest-change','guest-agent','guest','help','command','vm-change')) {
     . (Join-Path $root "components/proxmox/$file.ps1")

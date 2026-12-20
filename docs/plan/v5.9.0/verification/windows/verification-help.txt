@@ -1,0 +1,740 @@
+⚡ PMX HELP · PowerFlow
+  <value> required · [value] optional · | alternatives. VM selectors accept a VMID or unique name.
+  READ inspects. CHANGE can write. --dry-run previews without applying. --show-native describes the native
+    operation.
+  --json or --table overrides the saved output. --explain adds guidance where supported. -h, --help and /?
+    always show this page.
+  Use srv to connect to the owning node first for local commands. Saved targets never imply guest SSH access.
+
+CONNECTION AND DISCOVERY
+
+  pmx config show [--json|--table]
+    Also  pmx config
+    READ  Show saved PMX policy and aliases.
+    Try  pmx config show
+    Native  PowerFlow settings and transport checks
+
+  pmx config set <setting> <value>
+    CHANGE  Save one PMX setting.
+    Try  pmx config set transport ssh
+    Native  PowerFlow settings and transport checks
+    Changes local settings. Use saved aliases only.
+
+  pmx config reset <setting|all>
+    CHANGE  Restore one or all PMX defaults.
+    Try  pmx config reset output
+    Native  PowerFlow settings and transport checks
+    Changes local settings. Use saved aliases only.
+
+  pmx config validate
+    READ  Check the selected transport and node.
+    Try  pmx config validate
+    Native  PowerFlow settings and transport checks
+
+  pmx discover [--json|--table]
+  pmx config discover [--json|--table]
+    Also  pmx config discover
+    READ  Discover real nodes, VM storage, bridges, VMIDs, templates, and the next free ID.
+    Try  pmx discover · pmx discover --json
+    Native  pvesh get /version · pvesh get /nodes · pvesh get /nodes/<node>/storage · pvesh get
+      /nodes/<node>/network --type any_bridge · pvesh get /cluster/resources --type vm · pvesh get
+      /cluster/nextid
+    Green. Structured read-only queries.
+
+  pmx node status [--json|--table]
+    Also  pmx node · pmx status
+    READ  Show the selected Proxmox node status.
+    Try  pmx node status
+    Native  pvesh get /nodes/<node>/status
+
+  pmx storage list [--json|--table]
+    READ  List active VM-image storage and available capacity.
+    Try  pmx storage list
+    Native  pvesh get /nodes/<node>/storage --content images --enabled 1
+
+GUEST OPERATING SYSTEM
+  Use guest <vm> as a shortcut when available. Guest actions support --explain and --show-native. SSH needs a
+    verified guest link. Explicit agent operations can run as root. Never supply passwords as arguments.
+
+  pmx guest <vm> access [--json|-j|--table|-t]
+    READ  Inspect the verified guest association and available access.
+    Try  pmx guest 102 access
+    Native  SSH identity and Proxmox config
+
+  pmx guest <vm> link <srv-alias> [--dry-run]
+    CHANGE  Verify and save an existing srv association.
+    Try  pmx guest 102 link fixture-guest
+    Native  Strict SSH host verification and guest SMBIOS UUID
+    Changes only the verified local association. SSH trust is separate.
+
+  pmx guest <vm> unlink [--dry-run]
+    CHANGE  Remove the local guest association.
+    Try  pmx guest 102 unlink
+    Native  PowerFlow config
+    Changes only the verified local association. SSH trust is separate.
+
+  pmx guest <vm> whoami [--json|-j|--table|-t] [--via ssh|agent]
+    READ  Show the guest execution identity.
+    Try  pmx guest 102 whoami
+    Native  id
+
+  pmx guest <vm> os [--json|-j|--table|-t] [--via ssh|agent]
+    READ  Show guest distribution, kernel and architecture.
+    Try  pmx guest 102 os
+    Native  /etc/os-release and uname
+
+  pmx guest <vm> uptime [--json|-j|--table|-t] [--via ssh|agent]
+    READ  Show guest uptime.
+    Try  pmx guest 102 uptime
+    Native  uptime
+
+  pmx guest <vm> health [--json|-j|--table|-t]
+    READ  Inspect guest load, memory, storage and failed units.
+    Try  pmx guest 102 health
+    Native  uptime, free, df, systemctl
+
+  pmx guest <vm> storage [--json|-j|--table|-t]
+    READ  Inspect guest filesystems and mount points.
+    Try  pmx guest 102 storage
+    Native  df -hT and lsblk
+
+  pmx guest <vm> network [--json|-j|--table|-t] [--via ssh|agent]
+    READ  Show guest interfaces, addresses, routes and DNS when available.
+    Try  pmx guest 102 network
+    Native  ip address, ip route or guest agent interfaces
+
+  pmx guest <vm> ports [--json|-j|--table|-t]
+    READ  Inspect guest listening TCP and bound UDP sockets.
+    Try  pmx guest 102 ports
+    Native  ss -lntup
+
+  pmx guest <vm> failed [--json|-j|--table|-t]
+    READ  Show failed systemd units.
+    Try  pmx guest 102 failed
+    Native  systemctl --failed
+
+  pmx guest <vm> hostname [--json|-j|--table|-t] [--via ssh|agent]
+    READ  Show guest static and running names.
+    Try  pmx guest 102 hostname
+    Native  hostnamectl and hostname
+
+  pmx guest <vm> hostname check [--json|-j|--table|-t] [--via ssh|agent]
+  pmx guest --all hostname check [--json|--table]
+    READ  Compare the Proxmox display name with the Debian hostname.
+    Try  pmx guest 102 hostname check
+    Native  hostnamectl and hostname
+
+  pmx guest <vm> ssh fingerprint --via agent [--json|-j|--table|-t]
+    READ  Read the Ed25519 host fingerprint through the agent.
+    Try  pmx guest 102 ssh fingerprint --via agent
+    Native  qm guest exec <vmid> --timeout 15 -- /usr/bin/ssh-keygen -l -E sha256 -f
+      /etc/ssh/ssh_host_ed25519_key.pub
+    Read only. Compare manually with the SSH client. No trust or key changes.
+
+  pmx guest <vm> hostname set <name> [--dry-run]
+    CHANGE  Set an explicit Debian hostname.
+    Try  pmx guest 102 hostname set new-lab
+    Native  hostnamectl and guarded hosts-file update
+    Preview, confirm and recheck the guest and object before a change.
+
+  pmx guest <vm> hostname sync [--dry-run]
+  pmx guest <vm> hostname sync --via agent --dry-run
+  pmx guest <vm> hostname sync --via agent
+    CHANGE  Apply the Proxmox name to Debian.
+    Try  pmx guest 102 hostname sync --via agent --dry-run · pmx guest 102 hostname sync --via agent
+    Native  hostnamectl and guarded hosts-file update
+    Preview, confirm and recheck the guest and object before a change. SSH by default. Explicit agent sync runs
+      privileged, backs up both files and verifies names, resolution and the host fingerprint.
+
+  pmx guest <vm> service list [--json|-j|--table|-t]
+    READ  List system service runtime and boot states.
+    Try  pmx guest 102 service list
+    Native  systemctl list-units and list-unit-files
+
+  pmx guest <vm> service status <unit> [--json|-j|--table|-t]
+    READ  Inspect one service and its boot state.
+    Try  pmx guest 102 service status docker
+    Native  systemctl show
+
+  pmx guest <vm> service logs <unit> [--lines N] [--json|-j|--table|-t]
+    READ  Read bounded journal lines for one service.
+    Try  pmx guest 102 service logs docker
+    Native  journalctl -u
+    Read only. Default 50 lines, maximum 500. Logs may contain sensitive data.
+
+  pmx guest <vm> service start <unit> [--dry-run]
+    CHANGE  Start one service now.
+    Try  pmx guest 102 service start docker
+    Native  systemctl start
+    Preview, confirm and recheck the guest and object before a change.
+
+  pmx guest <vm> service stop <unit> [--dry-run]
+    CHANGE  Stop one service now.
+    Try  pmx guest 102 service stop docker
+    Native  systemctl stop
+    Preview, confirm and recheck the guest and object before a change.
+
+  pmx guest <vm> service restart <unit> [--dry-run]
+    CHANGE  Restart one service.
+    Try  pmx guest 102 service restart docker
+    Native  systemctl restart
+    Preview, confirm and recheck the guest and object before a change.
+
+  pmx guest <vm> service reload <unit> [--dry-run]
+    CHANGE  Reload a service that supports reload.
+    Try  pmx guest 102 service reload docker
+    Native  systemctl reload
+    Preview, confirm and recheck the guest and object before a change.
+
+  pmx guest <vm> service enable <unit> [--dry-run]
+    CHANGE  Enable service startup at boot.
+    Try  pmx guest 102 service enable docker
+    Native  systemctl enable
+    Preview, confirm and recheck the guest and object before a change.
+
+  pmx guest <vm> service disable <unit> [--dry-run]
+    CHANGE  Disable service startup at boot.
+    Try  pmx guest 102 service disable docker
+    Native  systemctl disable
+    Preview, confirm and recheck the guest and object before a change.
+
+  pmx guest <vm> user list [--json|-j|--table|-t]
+    READ  Show local regular accounts.
+    Try  pmx guest 102 user list
+    Native  /etc/passwd
+
+  pmx guest <vm> user show <user> [--json|-j|--table|-t]
+    READ  Inspect one local account and password status.
+    Try  pmx guest 102 user show testuser
+    Native  id and passwd -S
+
+  pmx guest <vm> user add <user> [--dry-run]
+    CHANGE  Create a regular account with a locked password.
+    Try  pmx guest 102 user add testuser
+    Native  useradd -m
+    Preview, confirm and recheck the guest and object before a change.
+
+  pmx guest <vm> user password [user] [--dry-run]
+    CHANGE  Interactively change the signed-in account password.
+    Try  pmx guest 102 user password testuser
+    Native  passwd
+    Preview, confirm and recheck the guest and object before a change. Enter passwords only at the native
+      interactive prompt.
+
+  pmx guest <vm> user reset-password <user> [--dry-run]
+    CHANGE  Interactively reset another eligible local password.
+    Try  pmx guest 102 user reset-password testuser
+    Native  sudo passwd
+    Preview, confirm and recheck the guest and object before a change. Enter passwords only at the native
+      interactive prompt.
+
+  pmx guest <vm> user lock <user> [--dry-run]
+    CHANGE  Lock password authentication for an eligible account.
+    Try  pmx guest 102 user lock testuser
+    Native  passwd -l
+    Preview, confirm and recheck the guest and object before a change.
+
+  pmx guest <vm> user unlock <user> [--dry-run]
+    CHANGE  Unlock a previously locked usable password.
+    Try  pmx guest 102 user unlock testuser
+    Native  passwd -u
+    Preview, confirm and recheck the guest and object before a change.
+
+  pmx guest <vm> docker list [--json|-j|--table|-t]
+    READ  Show running and stopped guest containers.
+    Try  pmx guest 102 docker list
+    Native  docker ps -a
+
+  pmx guest <vm> docker status <container> [--json|-j|--table|-t]
+    READ  Inspect a container state and network mode.
+    Try  pmx guest 102 docker status example-app
+    Native  docker inspect --format
+
+  pmx guest <vm> docker ports <container> [--json|-j|--table|-t]
+    READ  Compare configured and active port publication.
+    Try  pmx guest 102 docker ports example-app
+    Native  docker inspect --format
+
+  pmx guest <vm> docker diagnose <container> [--json|-j|--table|-t]
+    READ  Explain observed container and port inconsistencies.
+    Try  pmx guest 102 docker diagnose example-app
+    Native  docker inspect --format and ip address
+
+  pmx guest <vm> docker logs <container> [--lines N] [--json|-j|--table|-t]
+    READ  Read bounded container logs.
+    Try  pmx guest 102 docker logs example-app
+    Native  docker logs --tail
+    Read only. Default 50 lines, maximum 500. Logs may contain sensitive data.
+
+  pmx guest <vm> docker start <container> [--dry-run]
+    CHANGE  Start an existing container.
+    Try  pmx guest 102 docker start example-app
+    Native  docker start
+    Preview, confirm and recheck the guest and object before a change.
+
+  pmx guest <vm> docker stop <container> [--dry-run]
+    CHANGE  Gracefully stop one container.
+    Try  pmx guest 102 docker stop example-app
+    Native  docker stop
+    Preview, confirm and recheck the guest and object before a change.
+
+  pmx guest <vm> docker restart <container> [--dry-run]
+    CHANGE  Restart one container and verify state.
+    Try  pmx guest 102 docker restart example-app
+    Native  docker restart
+    Preview, confirm and recheck the guest and object before a change.
+
+  pmx guest <vm> updates [--json|-j|--table|-t]
+    READ  List cached package upgrade information.
+    Try  pmx guest 102 updates
+    Native  apt-get -s upgrade
+
+  pmx guest <vm> upgrade [--dry-run]
+    CHANGE  Apply a verified conservative package plan.
+    Try  pmx guest 102 upgrade
+    Native  apt-get -s upgrade and apt-get install --only-upgrade
+    Preview, confirm and recheck the guest and object before a change.
+
+HOST AND PHYSICAL DISKS
+  Local Proxmox only except the dashboard and storage shortcuts. Check the physical disk identity carefully.
+
+  pmx
+    READ  Open the local dashboard or selected managed node.
+    Try  pmx
+    Native  pvesh get /nodes
+
+  pmx guests
+    READ  List local virtual machines and containers.
+    Try  pmx guests
+    Native  pvesh get /cluster/resources --type vm
+
+  pmx guest [vmid|name]
+    READ  Read local guest inventory.
+    Try  pmx guest
+    Native  pvesh get /cluster/resources --type vm
+
+  pmx pools
+    READ  Inspect storage and ZFS pools. Use pmx pool list for resource groups.
+    Try  pmx pools
+    Native  zpool list
+
+  pmx storage
+    READ  Show local pools on Proxmox or managed storage elsewhere.
+    Try  pmx storage
+    Native  zpool list or pvesh get /nodes/<node>/storage
+
+  pmx updates
+    READ  Check pending host updates.
+    Try  pmx updates
+    Native  pvesh get /nodes/<node>/apt/update
+
+  pmx disks
+    READ  List local physical drives.
+    Try  pmx disks
+    Native  lsblk and Proxmox disk inventory
+
+  pmx disk [device|serial] [-Full]
+    Also  pmx disk <device|serial> smart
+    READ  Inspect one local disk or pick interactively.
+    Try  pmx disk
+    Native  smartctl and lsblk
+
+  pmx disk <device|serial> test short|long
+  Compatibility: extended is accepted as an alias of long.
+    CHANGE  Launch a short or long SMART self-test on one physical disk.
+    Ask the drive firmware to test itself, then inspect its SMART result later.
+    Try  pmx disk sda test short
+    Native  smartctl -t short|long <stable-device>
+    Amber read/diagnostic operation; does not overwrite disk data.
+
+  pmx disk <device|serial> report [-Write]
+  Compatibility: evidence is accepted as an alias of report.
+    Also  pmx disk <device|serial> evidence
+    CHANGE  Display disk authenticity/health evidence or write a portable bundle.
+    Collect the facts needed to diagnose a drive or support an RMA claim.
+    Try  pmx disk sda report · pmx disk sda report -Write
+    Native  smartctl plus filtered kernel/storage evidence collected by the Linux adapter.
+    Green. -Write creates an evidence folder; it does not write to the selected disk.
+
+  pmx disk <device|serial> capacity-test
+  pmx disk <device|serial> capacity-test -Destroy
+    CHANGE  Explain or, with explicit destruction gates, run an F3 raw-capacity test.
+    Prove whether new media has its advertised capacity only when all existing data is disposable.
+    Try  pmx disk sdz capacity-test
+    Native  f3probe --destructive --time-ops <stable-device>
+    Red. -Destroy still requires an empty/idle stable device and an exact typed confirmation.
+
+Infrastructure register
+
+  pmx id [--live] [--json|-j|--table|-t] [--register <name>]
+    READ  List ranges, counts and ungrouped records in numerical order.
+    Try  pmx id --register 'Example lab'
+    Native  Local only unless --live. pvesh get /cluster/status, /pools and /cluster/resources --type vm
+    Local only by default. --live reads Proxmox without saving results.
+
+  pmx id <number> [--live] [--json|-j|--table|-t] [--register <name>]
+    READ  Look up an ID, its range, recorded use, holds and planned moves.
+    Try  pmx id 4101
+    Native  Local only unless --live. pvesh get /cluster/status, /pools and /cluster/resources --type vm
+    Local only by default. --live reads Proxmox without saving results.
+
+  pmx id <first>-<last> [--live] [--json|-j|--table|-t] [--register <name>]
+    READ  List an inclusive interval, intersecting ranges and gaps.
+    Try  pmx id 4100-4199 --live
+    Native  Local only unless --live. pvesh get /cluster/status, /pools and /cluster/resources --type vm
+    Local only by default. --live reads Proxmox without saving results.
+
+  pmx id <project> [--live] [--json|-j|--table|-t] [--register <name>]
+    READ  Show a project or group, its ranges and any exceptions.
+    Try  pmx id Web/Example --live --json
+    Native  Local only unless --live. pvesh get /cluster/status, /pools and /cluster/resources --type vm
+    Local only by default. --live reads Proxmox without saving results.
+
+  pmx id add [--register <name>]
+    CHANGE  Walk through adding a range, guest or hold. Confirm before saving.
+    Try  pmx id add
+    Native  Local only
+    Local only. Review and confirm before changing this register.
+
+  pmx id add <first>-<last> <project> [--register <name>]
+    CHANGE  Start a range entry with the bounds and project filled in.
+    Try  pmx id add 4100-4199 Web/Example
+    Native  Local only
+    Local only. Review and confirm before changing this register.
+
+  pmx id add <number> <name> [--register <name>]
+    CHANGE  Start a VM, container or template entry with its ID and name.
+    Try  pmx id add 4101 example-api
+    Native  Local only
+    Local only. Review and confirm before changing this register.
+
+  pmx id edit <number> [--register <name>]
+    CHANGE  Review a record, mark it assigned or release a hold.
+    Try  pmx id edit 4101
+    Native  Local only
+    Local only. Review and confirm before changing this register.
+
+  pmx id edit <first>-<last> [--register <name>]
+    CHANGE  Review a range and see which records a change would affect.
+    Try  pmx id edit 4100-4199
+    Native  Local only
+    Local only. Review and confirm before changing this register.
+
+  pmx id remove <number> [--register <name>]
+    CHANGE  Remove one local record after confirmation. The guest stays intact.
+    Try  pmx id remove 4102
+    Native  Local only
+    Local only. Review and confirm before changing this register.
+
+  pmx id remove <first>-<last> [--register <name>]
+    CHANGE  Remove an exact local range after confirmation. Keep its guest records.
+    Try  pmx id remove 4100-4199
+    Native  Local only
+    Local only. Review and confirm before changing this register.
+
+  pmx id next <project> [--json|-j|--table|-t] [--register <name>]
+    READ  Check live inventory for a candidate in an active range. No reservation.
+    Try  pmx id next Web/Example --json
+    Native  pvesh get /cluster/status, /pools and /cluster/resources --type vm · pvesh get /cluster/nextid
+      --vmid <number>
+    Read only. Check retained backups before reuse. No reservation made.
+
+  pmx id export <file> [--register <name>]
+    CHANGE  Save a private JSON backup to the specified file.
+    Try  pmx id export './Example lab.json'
+    Native  Local only
+    Local only. Writes a new private file after confirmation.
+
+  pmx id import <file> [--register <name>]
+    CHANGE  Preview a backup and confirm before restoring local records.
+    Try  pmx id import './Example lab.json'
+    Native  Local only
+    Local only. Replaces the selected register after review and confirmation.
+
+    --live compares overview, number, interval or project with fresh inventory. Example  pmx id 4101 --live
+    --json or -j returns one document for these reads and next. --table or -t forces text. Example  pmx id
+      --json
+    --register <name> selects a local register on any form. A name alone never authorises a connection. Example
+      pmx id 4101 --register 'Example lab'
+    --help, -h or /? prints this page before any action. Example  pmx id remove --help
+    Quote names and paths containing spaces. Use a full path for projects named like actions. Local entry and
+      edits never contact Proxmox.
+
+LOCAL ZFS MIRRORS
+  Run locally on Proxmox. Plan, apply and verify need root. Pick two disks per pair. U undoes, Q cancels, Enter
+    reviews complete pairs and Y saves. Losing one entire mirror can lose the pool. Check independent backups.
+    New disks do not become bootable. Live additions are disabled.
+
+  pmx zfs status <pool>
+    READ  Inspect mirrors, disks, errors, capacity and the last recorded scan.
+    Try  pmx zfs status labpool
+    Native  zpool status -j -P -p, zpool list -Hp
+
+  pmx zfs candidates <pool>
+    READ  List physical disks and explain exclusions. Unknown evidence blocks selection.
+    Try  pmx zfs candidates labpool
+    Native  lsblk, pvesh, smartctl, wipefs (inspection only)
+    Read only. Eligibility cannot prove disposability.
+
+  pmx zfs plan <pool>
+    CHANGE  Pair whole disks explicitly and save a matching preview for 15 minutes.
+    Try  pmx zfs plan labpool
+    Native  zpool add -nP -o ashift=<verified> <pool> mirror <id1> <id2> ...
+    Only saves a local plan. No pool change.
+
+  pmx zfs apply <plan-id>
+    READ  Review a saved plan and check whether its exact pairs are already present.
+    Try  pmx zfs apply 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    Native  zpool status -P, zpool list
+    Live apply is disabled. No force or unattended approval. Never retry an uncertain add.
+
+  pmx zfs verify <plan-id>
+    READ  Compare saved and current membership, partition identities, health and actual capacity.
+    Try  pmx zfs verify 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    Native  zpool status -P, zpool list, lsblk
+    Read only, including after expiry. No automatic repair.
+
+RESOURCE POOLS
+  pmx pool groups guests. pmx pools inspects host storage. A parent can contain several subgroups.
+
+  pmx tree [--json|-j|--table|-t] [--explain] [--show-native]
+    READ  Show Proxmox pools and the guests inside them, including empty pools and unassigned guests.
+    Guests appear once. --explain adds counts and raw states. Use pmx id for planned VMID ranges.
+    Try  pmx tree · pmx tree --table · pmx tree -t · pmx tree --explain · pmx tree --show-native · pmx tree
+      --json · pmx tree -j
+    Native  pvesh get /pools --output-format json · pvesh get /cluster/resources --type vm --output-format json
+    Read only. No guest login or membership changes.
+
+  pmx pool list [--json|-j|--table|-t] [--explain] [--show-native]
+    READ  List the full paths of visible resource pools, including empty pools.
+    Direct counts exclude child pools. Subtree counts include every descendant.
+    Try  pmx pool list -t · pmx pool list --json
+    Native  pvesh get /pools --output-format json · pvesh get /cluster/resources --type vm --output-format json
+    Read only. No guest login or membership changes.
+
+  pmx pool status <pool> [--json|-j|--table|-t] [--explain] [--show-native]
+    READ  Inspect one exact pool path, its direct members and its child groups.
+    Pool IDs are case-sensitive. Storage and other resources are counted separately.
+    Try  pmx pool status Web · pmx pool status Web/Demo -j
+    Native  pvesh get /pools --output-format json · pvesh get /cluster/resources --type vm --output-format json
+      · pvesh get /pools --poolid <pool> --output-format json
+    Read only. No guest login or membership changes.
+
+  pmx pool create <pool> [--dry-run] [--explain] [--show-native]
+    CHANGE  Create one empty resource pool under an existing parent or at the root.
+    Use one to three levels. Start each segment with a letter. Existing pools are left alone.
+    Try  pmx pool create Web --dry-run · pmx pool create Web/Reports --dry-run
+    Native  pvesh create /pools --poolid <pool>
+    Requires interactive confirmation and a fresh check. Parent permissions may apply.
+
+  pmx pool move <vm> <pool> [--dry-run] [--explain] [--show-native]
+    CHANGE  Assign or transfer one QEMU VM or template to an existing resource pool.
+    Use a VMID or unique name. The VM keeps its owner, disks, network and power state.
+    Try  pmx pool move 204 Development --dry-run · pmx pool move demo-stage Development --explain --dry-run
+    Native  pvesh set /pools --poolid <pool> --vms <vmid> · Verified transfer only: add --allow-move 1
+    Review inherited permissions and pool-based backup selection. Confirmation and revalidation required.
+
+VIRTUAL DISKS AND SNAPSHOTS
+
+  pmx disk list --vm <vmid|name> [--json|--table]
+  pmx disk list <vmid|name> [--json|--table]
+    READ  List virtual disks attached to a VM.
+    Try  pmx disk list --vm 102
+    Native  pvesh get /nodes/<node>/qemu/<vmid>/config --current 1
+    Green. Read only. This is separate from pmx disk <physical-selector>.
+
+  pmx disk grow <vmid|name> <size> [--dry-run]
+  pmx disk grow <vmid|name> <slot> <size> [--dry-run]
+  pmx disk grow --vm <vmid|name> --disk <slot> --to <size> [--dry-run]
+    CHANGE  Grow a VM disk to a requested final size.
+    Try  pmx disk grow 102 100GiB --dry-run · pmx disk grow docker-host scsi1 3TiB --dry-run
+    Native  qm disk resize <vmid> <slot> +<calculated-delta> --digest <sha1>
+    Amber. Automatic selection is allowed only when exactly one eligible disk exists; multiple disks require an
+      explicit slot. Never shrinks. Growing the guest partition/filesystem remains a separate in-guest step.
+
+  pmx snapshot list --vm <vmid|name> [--json|--table]
+  pmx snapshot list <vmid|name> [--json|--table]
+    READ  List real snapshots for one VM.
+    Try  pmx snapshot list --vm 102
+    Native  pvesh get /nodes/<node>/qemu/<vmid>/snapshot
+    Green. The synthetic current row is omitted.
+
+  pmx snapshot create --vm <vmid|name> --name <snapshot> [--dry-run]
+  pmx snapshot create <vmid|name> <snapshot> [--dry-run]
+    CHANGE  Create a named snapshot for one VM.
+    Try  pmx snapshot create --vm 102 --name pre-docker --dry-run
+    Native  qm snapshot <vmid> <snapshot>
+    Amber. Refuses reserved/duplicate names, confirms, revalidates, and verifies.
+
+VIRTUAL MACHINES
+  Omit the selector on show, config, disks, status or autostart to pick a VM. An interactive terminal and fzf
+    are required.
+
+  pmx vm list [--json|--table]
+    Also  pmx vm · pmx list
+    READ  List QEMU virtual machines and templates.
+    Try  pmx vm list
+    Native  pvesh get /cluster/resources --type vm
+    Green. Read only; LXC rows are excluded from this view.
+
+  pmx vm show <vmid|name> [--json|--table]
+    READ  Show configuration and current status for one VM.
+    Try  pmx vm show 101 · pmx vm show docker-host
+    Native  pvesh get /nodes/<node>/qemu/<vmid>/config --current 1 · pvesh get
+      /nodes/<node>/qemu/<vmid>/status/current
+
+  pmx vm config [vmid|name] [--current] [--json|--table] [--explain] [--show-native]
+    READ  Inspect CPU, memory, startup, all boot devices, project, agent settings, NICs and media.
+    Try  pmx vm config 102 · pmx vm config lab-web --current --json
+    Native  qm config <vmid> [--current 1] and separate status and cluster inventory reads
+    Read only. Includes pending edits by default. --current excludes them. No guest probe. Omit the VM to pick
+      one.
+
+  pmx vm disks [vmid|name] [--json|--table]
+    Also  pmx vm disk
+    READ  List one VM virtual disks. Convenience route for pmx disk list --vm.
+    Try  pmx vm disks 102 · pmx vm disks
+    Native  qm config <vmid>
+    Green. Read only. A bare call opens the VM picker.
+
+  pmx vm status <vmid|name> [--json|--table]
+    READ  Show current power and runtime status for one VM.
+    Try  pmx vm status debian13-lab · pmx vm status 101
+    Native  pvesh get /nodes/<node>/qemu/<vmid>/status/current
+
+  pmx vm autostart [vmid|name] [--json|-j|--table|-t] [--explain] [--show-native]
+    READ  Check whether Proxmox is set to start a VM when its host boots.
+    Missing onboot defaults to off. Missing startup uses the normal order and timings. The delay follows this VM
+      and affects the next guest. High availability can manage startup separately.
+    Try  pmx vm autostart 102 · pmx vm autostart video-demo --explain · pmx vm autostart 102 -j
+    Native  pvesh get /nodes/<node>/qemu/<vmid>/config (equivalent to qm config <vmid>) · pvesh get
+      /nodes/<node>/qemu/<vmid>/status/current · pvesh get /cluster/status · systemctl is-enabled
+      pve-guests.service (on the VM owner only)
+    Green. Read only. No guest login, settings change, start or reboot.
+
+  pmx vm next-id [--json|--table]
+    READ  Ask Proxmox for the next available VMID.
+    Try  pmx vm next-id
+    Native  pvesh get /cluster/nextid
+    Green. The returned ID is not reserved until clone succeeds.
+
+  pmx vm clone <template-name|vmid> <dns-name> [--pool <pool>]
+  pmx vm clone <template-name|vmid> <new-vmid> <dns-name> [--pool <pool>]
+  pmx vm clone --source <template-name|vmid> --name <dns-name> [--new-vmid <auto|id>] [--pool <pool>]
+  All forms accept [--full] [--cores N] [--memory <size>] [--grow-by <size>] [--start] [--first-boot-setup]
+    [--show] [--dry-run] [--explain] [--show-native] [--json|--table]
+  Aliases --source-vmid for --source and --vmid for --new-vmid. Omit the target ID to use the next free one.
+    CHANGE  Create a full independent copy. Leave it stopped by default. Choose an existing resource pool by
+      exact ID.
+    Try  pmx vm clone 900 4102 lab-web --pool Web/Demo --dry-run --show-native · pmx vm clone lab-base lab-web
+      --cores 2 --memory 4G --dry-run · pmx vm clone 900 lab-web --pool Web/Demo --start --first-boot-setup
+      --dry-run --show-native
+    Native  qm clone <source-vmid> <new-vmid> --name <name> --full 1 [--pool <pool>] · Only after verification
+      with --start, qm start <new-vmid>
+    Confirm once. Rechecks VMID, template, disk placement and capacity. Direct membership can affect inherited
+      access and backups. A failed follow-up retains the clone. --start alone powers on now without changing
+      autostart. --first-boot-setup alone leaves a stopped VM pending first boot. Setup requires the installed
+      owner helper and guest agent. Both switches start and wait for the Debian hostname and Ed25519
+      fingerprint.
+
+  pmx vm first-boot status <vmid> [--json]
+    READ  Read the recorded setup outcome on the VM owner, including any backup location.
+    Try  pmx vm first-boot status 4102
+    Native  Owner helper status
+    Read only. A later boot never repeats setup.
+
+  pmx vm first-boot cancel <vmid> [--dry-run] [--json]
+    CHANGE  Disarm a pending job on a stopped VM and detach its hook.
+    Try  pmx vm first-boot cancel 4102 --dry-run
+    Native  Owner helper cancel, then qm set <vmid> --delete hookscript --digest <digest>
+    Requires confirmation. The VM and any backups remain intact.
+
+  pmx vm cpu set <vmid|name> --cores <number> [--dry-run]
+  pmx vm cpu set <vmid|name> <number> [--dry-run]
+  Compatibility: pmx vm set-cpu accepts the same arguments.
+    Also  pmx vm cpu · pmx vm set-cpu
+    CHANGE  Set cores per socket for one VM.
+    Try  pmx vm cpu set 102 --cores 4 --dry-run
+    Native  qm set <vmid> --cores <number> --digest <sha1>
+    Amber. Shows sockets × cores, confirms, revalidates the digest, and verifies desired config.
+
+  pmx vm memory set <vmid|name> --size <MiB|GiB|TiB> [--dry-run]
+  pmx vm memory set <vmid|name> <size> [--dry-run]
+  Compatibility: pmx vm set-memory accepts the same arguments.
+    Also  pmx vm memory · pmx vm set-memory
+    CHANGE  Set VM memory with a friendly binary unit.
+    Try  pmx vm memory set 102 --size 8GiB --dry-run
+    Native  qm set <vmid> --memory <MiB> --digest <sha1>
+    Amber. Displays the friendly and native units, confirms, revalidates, and verifies.
+
+  pmx vm start <vmid|name> [--dry-run]
+    Also  pmx start
+    CHANGE  Start a stopped VM.
+    Try  pmx vm start debian13-lab · pmx vm start 101 --dry-run
+    Native  qm start <vmid>
+    Amber. Running is a no-op. After Proxmox accepts the start, checks current power state on the VM node and
+      retries briefly before reporting an unconfirmed result.
+
+  pmx vm shutdown <vmid|name> [--dry-run]
+    Also  pmx shutdown
+    CHANGE  Request a graceful ACPI shutdown.
+    Try  pmx vm shutdown debian13-lab · pmx vm shutdown 101 --dry-run
+    Native  qm shutdown <vmid>
+    Amber. Stopped is a no-op. Requests a graceful shutdown and checks current power state on the VM node. An
+      unconfirmed shutdown may still be in progress.
+
+  pmx vm rename <vm> <name> [--dry-run] [--explain] [--show-native]
+    CHANGE  Change only the Proxmox display name.
+    Try  pmx vm rename 102 lab-web --dry-run
+    Native  qm set <vmid> --name <name> --digest <digest>
+    Confirm and recheck the VM and digest. Review cloud-init propagation.
+
+VM NETWORKING
+  Bare pmx net lists VMs. Network and net are interchangeable. Use --show-native and --explain for detail.
+    Reported addresses do not prove reachability.
+
+  pmx vm network <vmid|name> [--table|-t|--json|-j] [--ipv4|-4|--ipv6|-6] [--all|--include-loopback]
+    Also  pmx vm net · pmx net · pmx network
+    READ  Show configured adapters, VM-reported addresses, agent status, and a primary address candidate.
+    Try  pmx vm network docker-host · pmx vm net 102 -4
+    Native  PowerFlow translates this into separate configured and VM-reported reads. Add --show-native to
+      reveal those translations.
+    Green. Read only; unavailable VM-agent data never triggers a fallback scan or configuration change.
+
+  pmx vm network adapters <vmid|name> [--table|-t|--json|-j]
+    Also  pmx vm nic · pmx vm net adapters · pmx net adapters · pmx network adapters
+    READ  Show virtual network hardware configured for one VM.
+    Try  pmx vm network adapters 102 · pmx vm nic docker-host -j
+    Native  Add --show-native to reveal the translated Proxmox configuration read.
+    Green. Read only and available for stopped VMs and templates.
+
+  pmx vm network addresses <vmid|name> [--table|-t|--json|-j] [--ipv4|-4|--ipv6|-6] [--all|--include-loopback]
+    Also  pmx vm ip · pmx vm net addresses · pmx net addresses · pmx network addresses
+    READ  Show addresses currently reported from inside one running VM.
+    Try  pmx vm network addresses 102 · pmx vm ip docker-host -4
+    Native  Add --show-native to reveal the translated VM-agent read.
+    Green. Read only; reports agent availability and never infers addresses from ARP, DNS, DHCP, or scans.
+
+  pmx vm network stats <vmid|name> [--table|-t|--json|-j]
+    Also  pmx vm net stats · pmx net stats · pmx network stats
+    READ  Show receive/transmit counters reported for a running VM network interface.
+    Try  pmx vm network stats 102 · pmx vm net stats docker-host -j
+    Native  Add --show-native to reveal the translated VM-agent read.
+    Green. Read only; missing counters remain unavailable rather than becoming zero.
+
+  pmx vm network list [--table|-t|--json|-j] [--ipv4|-4|--ipv6|-6] [--all|--include-loopback]
+    Also  pmx vm net list · pmx net list · pmx network list
+    READ  Summarize configured adapters, primary IPv4 addresses, and agent state across QEMU VMs.
+    Try  pmx vm network list · pmx vm net list -j
+    Native  Add --show-native in JSON mode to reveal each allow-listed translated read.
+    Green. Read only; one unavailable VM agent does not abort the inventory.
+
+  pmx net status [--json|--table] [--no-probe]
+  pmx net <vm> status
+  pmx network --all status
+    Also  pmx vm net status · pmx net status · pmx network status
+    READ  Show which VMs are running, what addresses their agents report, and which have SSH answering.
+    Try  pmx net status · pmx net 103 status · pmx net status --no-probe
+    Native  pvesh get /cluster/resources --type vm · qm guest cmd <vmid> network-get-interfaces · TCP connect to
+      the reported address
+    Green. Read only. SSH is a TCP connect to one known address; no scanning of any kind.

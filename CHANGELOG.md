@@ -2,6 +2,28 @@
 
 All notable changes to PowerFlow will be documented in this file.
 
+## [5.9.0] - 2026-12-20
+
+### Plan VMIDs offline and compare them with Proxmox
+
+- Start with `pmx id add` to record a range, server, template or hold. Look up a number,
+  interval or project to see assigned, planned and held IDs alongside gaps.
+- Keep separate private registers for different environments. Preview edits, export a
+  private JSON backup and review a restore before replacing local records.
+- Add `--live` to compare recorded details with a verified Proxmox environment.
+  `pmx id next <project>` checks a candidate against current inventory and allocation
+  policy. It makes no reservation. Check retained backups before reusing a number.
+  Live checks require a trusted target and a verified Proxmox `cluster-id`. Offline
+  planning works without either.
+- `pmx tree` now connects child pools and guests, aligns power states and counts
+  templates separately. Use `--explain` for raw states, owners and branch counts.
+  Existing schema v1 JSON and pool list and status views stay compatible.
+- `pmx help` includes all 14 register forms and the tree options on one offline page.
+
+See the [register walkthrough](https://github.com/Syntax-Read3r/powerflow/blob/v5.9.0/docs/proxmox.md#private-vmid-register),
+[tree example](https://github.com/Syntax-Read3r/powerflow/blob/v5.9.0/docs/proxmox-resource-pools.md#reading-the-tree)
+and [verification results](https://github.com/Syntax-Read3r/powerflow/blob/v5.9.0/docs/plan/v5.9.0/verification.md).
+
 ## [5.8.0] - 2026-12-20
 
 ### Set up a YubiKey on Windows or Linux

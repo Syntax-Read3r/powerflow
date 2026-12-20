@@ -20,6 +20,35 @@ pmx pool status Web/Demo --json
 - **Status** shows one branch. Direct counts include only guests assigned to the exact path. Subtree counts include those guests and all descendants. A parent with two occupied children can show `0 direct / 2 subtree`. Adding all subtree counts together counts some guests twice. Storage and other direct resources are counted separately.
 - **Read options** include `--table` / `-t` and `--json` / `-j`. Choose one format. Add `--explain` for interpretation or `--show-native` for the host commands. In JSON both stay inside the object. The pool views use schema version 1. The list returns an empty `guests` array and population counts. Tree and status include guest rows.
 
+### Reading the tree
+
+`pmx tree` or `pmx tree -t` shows child pools first and then direct guests in VMID
+order. Here every visible guest belongs to one node, so its name appears once.
+
+```text
+lab-a  ·  Resource pools  ·  complete
+├── Development
+│   └── VM   401  lab-box             ○ stopped
+├── Infrastructure
+│   ├── VM  1101  resolver            ● running
+│   └── CT  1102  metrics             ● running
+├── Templates
+│   └── VM  9101  base-image          ◆ template
+└── Web
+    ├── Example
+    │   ├── VM  4101  example-api     ● running
+    │   └── VM  4102  example-worker  ○ stopped
+    └── Future  empty
+
+6 guests  ·  3 running  ·  2 stopped  ·  1 template
+```
+
+On mixed or uncertain inventories, read the owner beside each guest. Use
+`pmx tree --explain` for direct and subtree counts, underlying kind, raw state
+and owner. `pmx tree --show-native` adds the two inventory commands once.
+`pmx tree -j` keeps the original schema v1 object. To see planned ranges separately,
+open the [private register](proxmox.md#private-vmid-register) with `pmx id`.
+
 ### When the inventory is incomplete
 
 Check `coverage` and `warnings` before relying on counts. A partial view reports only observed resources. A missing count appears as `?` or JSON `null`. A known empty pool has zero guests. An unavailable parent in the tree is a placeholder. An absent path can mean that you lack access.

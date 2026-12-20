@@ -343,7 +343,7 @@ function Resolve-PmxManagementNode {
 }
 
 function Get-PmxManagementSession {
-    $resolved = Resolve-PmxManagementConnection
+    param($Resolved = (Resolve-PmxManagementConnection))
     if (-not $resolved.Success) {
         return [pscustomobject]@{ Success = $false; Connection = $null; Config = $resolved.Config; Node = ''; Probe = $null; Error = $resolved.Error }
     }

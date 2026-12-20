@@ -1,0 +1,15 @@
+lab-a  ·  Resource pools  ·  complete
+├── Development
+│   └── VM   401  lab-box             ○ stopped
+├── Infrastructure
+│   ├── VM  1101  resolver            ● running
+│   └── CT  1102  metrics             ● running
+├── Templates
+│   └── VM  9101  base-image          ◆ template
+└── Web
+    ├── Example
+    │   ├── VM  4101  example-api     ● running
+    │   └── VM  4102  example-worker  ○ stopped
+    └── Future  empty
+
+6 guests  ·  3 running  ·  2 stopped  ·  1 template

@@ -1,0 +1,15 @@
+# v5.9.0 investigation · 20 December 2026
+
+## What the CLI does today
+
+At v5.8.0, a disconnected run against the pool fixtures produced 95 help actions, one tree entry and “Unknown pmx command 'id'”. No HTML UI is part of the supplied terminal design. The relevant interactions are command parsing, alias and option handling, autocomplete, entry and edits, cancellation, reopening saved data, restore, comparison and a read-only suggestion.
+
+`Show-PmxPoolInventory` already separates the v1 document from rendering. A synthetic `pmx tree` read used three queries including session node selection. It printed direct guests before child pools, repeated owners and bracketed counts, and wrapped at a fixed 60 characters. The model already validates identifiers, removes duplicates, distinguishes unseen memberships and retains unknown totals. I saved the pre-change JSON for complete, partial and missing-parent inventories, with and without explanations and native commands. The dedicated renderer can leave that model and the list and status contracts intact. `ls --tree` delegates to lsd and imposes a filesystem depth. Only its visual language belongs in the pool renderer.
+
+## Decisions and conflicts
+
+- The unified help inventory, global help interception and independent rendered checks should all remain. Use one catalogue for the 14 register forms. Resolve action words first, keep syntax distinct from prose and test the actual examples. Show local effects and the exact boundaries of live access.
+- Local settings and guest links serve different lifetimes. A register needs a private, user-owned data directory, an opaque ID, strict schema, cross-process lock and revision check. Protect against same-name creation races, stale editors and corrupt primary files. A hold can coexist with a guest. Keep moved-from IDs protected even where no source guest was saved. Review and release a migration link explicitly.
+- Bind only by explicit choice at entry or edit. Offline entry cannot learn a server identity automatically. Use a user-confirmed identifier from trusted [Proxmox cluster status](https://github.com/proxmox/pve-manager/blob/master/PVE/API2/Cluster.pm#L895-L901) and a digest of the local connection selection. The generic cluster row ID is a constant. A standalone node can report its own `cluster-id`. When the ID is missing, access is partial or the target changes, keep the local data available and withhold suggestions. Never store a connection string or infer an environment from a node name.
+- Use one fresh cluster inventory for comparisons and recheck identity around it. The [targeted availability check](https://github.com/proxmox/pve-manager/blob/master/PVE/API2/Cluster.pm#L1021-L1028) can fail for allocation policy as well as a collision. Retry only a confirmed collision, never an ambiguous response. Keep the existing VM allocation and clone code independent.
+- Tests must isolate data and transports on both platforms. No real inventory, guest, backup, private site layout or SSH session is needed. No release or version change belongs in implementation.

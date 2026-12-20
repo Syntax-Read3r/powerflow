@@ -206,6 +206,7 @@ function pmx {
     if ($group -eq 'pool' -and !$tail.Count) { Show-PmxHelp; return }
 
     switch ($group) {
+        'id'       { Invoke-PmxIdCommand -Arguments $tail -Piped:$MyInvocation.ExpectingInput }
         'tree'     { Invoke-PmxPoolCommand -Group tree -Arguments $tail }
         'zfs'      { Invoke-PmxZfsCommand -Arguments $tail }
         'pool'     { Invoke-PmxPoolCommand -Group pool -Arguments $tail }
@@ -300,4 +301,19 @@ if (-not $existingGuestCommand -or ($existingGuestCommand.CommandType -eq 'Alias
     Set-Alias -Name guest -Value Invoke-PmxGuestShortcut
     $guestAliases = @('guest')
 }
-Register-PFCommand -Name 'pmx' -Aliases $guestAliases -Section '⚡ PROXMOX VE' -Platform 'Both' -Synopsis 'Manage Proxmox hosts, ZFS, resource pools, VMs, disks and guests' -Example 'pmx help · pmx tree · pmx vm autostart 102 · pmx guest <vm> access'
+Register-PFCommand -Name 'pmx' -Aliases $guestAliases -Section '⚡ PROXMOX VE' -Platform 'Both' -Synopsis 'Manage Proxmox hosts, ZFS, resource pools, VMIDs, disks and guests' -Example 'pmx help · pmx tree · pmx id · pmx vm autostart 102 · pmx guest <vm> access'
+
+Register-ArgumentCompleter -Native -CommandName pmx -ScriptBlock {
+    param($wordToComplete,$commandAst,$cursorPosition)
+    $parts=@(foreach ($element in $commandAst.CommandElements | Select-Object -Skip 1) {
+        if ($element.Extent.EndOffset -le $cursorPosition-$wordToComplete.Length) {
+            $element.Extent.Text.Trim("`"'")
+        }
+    })
+    if (!$parts.Count) {
+        Get-PmxKnownRoutes | ForEach-Object { $_.Split(' ')[0] } | Sort-Object -Unique |
+            Where-Object { $_.StartsWith($wordToComplete,[StringComparison]::OrdinalIgnoreCase) }
+    } elseif ($parts[0] -eq 'id') {
+        Get-PmxIdCompletion -Word ($wordToComplete.Trim("`"'")) -Parts @($parts | Select-Object -Skip 1)
+    }
+}

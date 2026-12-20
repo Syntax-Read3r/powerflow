@@ -116,7 +116,10 @@ before considering a destructive reset.
 - **Clone and start** — add `--start` to power on a verified clone. Optionally
   [register Debian first-boot setup](docs/proxmox.md#start-a-clone-and-verify-first-boot)
   using the experimental helper installed separately on the owning node.
-- **Resource pools and startup** — `pmx tree` shows the existing hierarchy, including empty
+- **Private VMID register** — `pmx id add` records ranges, guests and holds offline.
+  Compare a plan with `pmx id 4101 --live` or check a possible number with
+  `pmx id next Web/Example`. [Set up a register](docs/proxmox.md#private-vmid-register).
+- **Resource pools and startup** — `pmx tree` connects pools and guests, including empty
   groups. Preview new groups and membership changes with `pmx pool`. Check the next boot
   independently with `pmx vm autostart`. See the [operator guide](docs/proxmox-resource-pools.md).
 - **Local ZFS mirrors** — use `pmx help` to inspect a pool, review disk exclusions,
@@ -663,7 +666,10 @@ Proxmox node. VM management can run there too, or over SSH from Windows/Linux th
 | `pmx`                    | Node dashboard: uptime, load, memory, storage, guests, updates |
 | `pmx config set host <srv-alias>` | Select a saved SSH target; use `pmx config validate` to test it |
 | `pmx discover` / `pmx node status` / `pmx storage list` | Discover nodes, bridges, VM storage, templates and capacity |
-| `pmx tree` | Show resource pools, QEMU guests, templates and containers with their owner nodes and power states |
+| `pmx tree` | Connect pools, guests and states in a tree. Add `--explain` for counts, owners and raw states |
+| `pmx id` / `pmx id add` | Browse or enter private VMID ranges, guests, moves and holds offline |
+| `pmx id 4101` / `pmx id 4100-4199` / `pmx id Web/Example` | Look up a number, interval or project. Add `--live` to compare with Proxmox |
+| `pmx id next Web/Example` | Check a candidate in an active range without reserving it |
 | `pmx pool list` | List complete pool IDs and direct and subtree counts. Use `pmx pools` for storage and ZFS. |
 | `pmx pool status Web` | Inspect one branch including child groups and direct storage members |
 | `pmx pool create Web/Reports --dry-run` | Preview one empty pool under an existing parent |

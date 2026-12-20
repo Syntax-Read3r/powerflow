@@ -89,11 +89,9 @@ function Write-PmxPoolGuest {
     } else { Write-Host "$identity  $location" }
 }
 
-function Write-PmxPoolTable {
+function Get-PmxPoolWarnings {
     param($Data)
-    $title = if ($Data.selectedPoolId) { "Pool $($Data.selectedPoolId)" } else { 'Resource pools' }
-    Write-Host "$title  |  cluster  |  $($Data.coverage)" -ForegroundColor Cyan
-    if ($Data.coverage -eq 'partial') { Write-Host '  Observed counts only. Some resources may be hidden.' -ForegroundColor Yellow }
+    if ($Data.coverage -eq 'partial') { '  Observed counts only. Some resources may be hidden.' }
     foreach ($warning in $Data.warnings) {
         $message = switch ($warning) {
             'pool-not-found-or-not-visible' { 'Pool not found or not visible.' }
@@ -104,8 +102,15 @@ function Write-PmxPoolTable {
             'invalid-document' { 'The server returned malformed or incomplete data.' }
             default { $warning.Replace('-',' ') }
         }
-        Write-Host "  Warning: $message" -ForegroundColor Yellow
+        "  Warning: $message"
     }
+}
+
+function Write-PmxPoolTable {
+    param($Data)
+    $title = if ($Data.selectedPoolId) { "Pool $($Data.selectedPoolId)" } else { 'Resource pools' }
+    Write-Host "$title  |  cluster  |  $($Data.coverage)" -ForegroundColor Cyan
+    foreach ($warning in Get-PmxPoolWarnings $Data) { Write-Host $warning -ForegroundColor Yellow }
     if ($Data.coverage -ne 'unavailable') {
         if (!$Data.pools.Count -and 'pool-index-unavailable' -notin $Data.warnings) { Write-Host '  No visible resource pools.' }
         $groups = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
@@ -168,5 +173,6 @@ function Show-PmxPoolInventory {
     $mode = Get-PmxOutputMode -Options $Options -Config $session.Config
     $data = Get-PmxPoolView $session $View $PoolId $Options
     if ($mode.Mode -eq 'json') { Write-PmxJson $data }
+    elseif ($View -eq 'tree') { Write-PmxPoolTree $data }
     else { Write-PmxPoolTable $data }
 }

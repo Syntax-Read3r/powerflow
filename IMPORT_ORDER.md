@@ -102,7 +102,11 @@ Shared domain logic, loaded in dependency order:
     `platform/common/proxmox-resource-pools.ps1` and `platform/common/proxmox-agent.ps1`.
     Load `vm-config` after `vm-read`. Network and membership helpers resolve at call time.
     After `guest`, load `resource-pool-catalog`,
-    `resource-pool-model`, `resource-pool-read` and `resource-pool-change` in that order.
+    `resource-pool-model`, `resource-pool-read` and `resource-pool-tree`. The renderer
+    receives the in-memory model. Load `id-catalog`, `id-model`, `id-change`, `id-live`,
+    `id-read` and then `resource-pool-change`. The platform adapters load
+    `platform/common/proxmox-register.ps1` before these modules. Only explicit register
+    use or completion reads private data. The tree and help work without a register.
 13. **Local ZFS** — load `zfs-model` and `zfs` after the resource pool components.
     The platform loader supplies `proxmox-zfs` and the Linux-only `proxmox-zfs-store`.
     Importing them performs no inspection and creates no records.

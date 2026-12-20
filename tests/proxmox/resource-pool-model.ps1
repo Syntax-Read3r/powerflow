@@ -20,7 +20,8 @@ $script:config.Output='json'
 $list = pmx pool list | ConvertFrom-Json
 Assert-PmxTest ($list.guests -is [array] -and !$list.guests.Count -and $list.totals.guests -eq 8 -and $list.pools[6].poolId -ceq 'Web/Empty') 'List output'
 $rendered = Get-PoolText { pmx tree -t }
-Assert-PmxTest ($rendered -match 'lab-a' -and $rendered -match 'lab-b' -and ($rendered -split '\b204\b').Count -eq 2 -and $rendered -match 'Web\s+\[1 direct / 3 subtree\]') 'Owner or membership display'
+Assert-PmxTest ($rendered -match 'lab-a' -and $rendered -match 'lab-b' -and ($rendered -split '\b204\b').Count -eq 2 -and $rendered -match '├── Web' -and $rendered -notmatch 'subtree') 'Owner or membership display'
+Assert-PmxTest ((Get-PoolText { pmx tree -t --explain }) -match 'Web  \[1 direct / 3 subtree\]') 'Expanded counts'
 Write-PmxTestPass 'PF54-015..018,025 base counts and order on a multi-node cluster'
 
 Reset-PoolFixture empty
@@ -69,8 +70,9 @@ $denied=Get-PoolText {pmx tree}
 Assert-PmxTest ($denied -match 'Permission denied' -and $denied -match 'Membership unknown' -and $denied -notmatch 'private-error|No visible resource pools') 'Failed query reported as empty or leaked diagnostics'
 Reset-PoolFixture
 $sample.vmList[0].name='long-name-for-the-narrow-terminal-check'
-$narrow=Get-PoolText {pmx tree}
-Assert-PmxTest ($narrow -match '(?m)^\s+long-name-for-the-narrow-terminal-check  @ lab-') 'Long guest should wrap with its owner'
+$narrow=& { function Get-PmxTextWidth { 48 }; Get-PoolText {pmx tree} }
+Assert-PmxTest ($narrow -match 'long-name-for-the-narrow-terminal-check' -and $narrow -match '@ lab-' -and
+    !@($narrow -split '\r?\n' | Where-Object Length -gt 48).Count) 'Long guest should wrap with its owner'
 Reset-PoolFixture
 $sample.vmList=@(1000..1999 | ForEach-Object {[pscustomobject]@{vmid=$_;type='qemu';node='lab-a';pool='Web';template=0;status='running'}})
 $big=pmx tree -j | ConvertFrom-Json

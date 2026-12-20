@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "view": "tree",
+  "scope": "cluster",
+  "coverage": "partial",
+  "selectedPoolId": null,
+  "pools": [],
+  "guests": [
+    {
+      "vmid": 205,
+      "type": "qemu",
+      "name": "lab-resolver",
+      "node": "lab-b",
+      "template": false,
+      "status": "stopped",
+      "membership": "unknown",
+      "poolId": null
+    }
+  ],
+  "totals": {
+    "guests": 1,
+    "templates": 0,
+    "running": 0,
+    "stopped": 1,
+    "other": 0,
+    "unknown": 0
+  },
+  "directOtherMembers": null,
+  "warnings": [
+    "membership-unknown",
+    "visibility-limited"
+  ],
+  "nativeCommands": [
+    "ssh fixture -- pvesh get /pools --output-format json",
+    "ssh fixture -- pvesh get /cluster/resources --type vm --output-format json"
+  ],
+  "explanation": "Direct counts include guests assigned to that exact path. Subtree counts include children. Templates are separate from running and stopped workloads."
+}

@@ -15,7 +15,9 @@ try {
         'platform/common/proxmox-first-boot.ps1','components/proxmox/clone-deployment.ps1','components/proxmox/first-boot.ps1',
         'platform/linux/first-boot/host.ps1','platform/linux/first-boot/jobs.ps1','platform/linux/first-boot/install.sh',
         'platform/windows/adapters/proxmox-management.ps1','platform/linux/adapters/proxmox-management.ps1')
-    $paths += @('catalog','model','read','change' | ForEach-Object { "components/proxmox/resource-pool-$_.ps1" })
+    $paths += @('catalog','model','read','change','tree' | ForEach-Object { "components/proxmox/resource-pool-$_.ps1" })
+    $paths += @('catalog','model','read','change','live' | ForEach-Object { "components/proxmox/id-$_.ps1" })
+    $paths += @('platform/common/proxmox-register.ps1','platform/linux/adapters/proxmox-register.ps1','platform/windows/adapters/proxmox-register.ps1')
     $paths += @('components/proxmox/zfs-model.ps1','components/proxmox/zfs.ps1','platform/linux/adapters/proxmox-zfs.ps1',
         'platform/linux/adapters/proxmox-zfs-store.ps1','platform/windows/adapters/proxmox-zfs.ps1')
     foreach ($file in $paths) {
@@ -55,6 +57,13 @@ try {
             Assert-PmxTest ([bool](Get-Command $cmd -ErrorAction SilentlyContinue)) "Missing installed handler $cmd"
         }
         Write-PmxTestPass 'Installed ZFS topics, platform handlers and disabled live apply'
+        foreach ($form in Import-Csv (Join-Path $PSScriptRoot 'fixtures/id-forms.csv')) {
+            Assert-PmxTest ($rendered.Contains($form.Syntax)) "Missing installed form $($form.Syntax)"
+        }
+        foreach ($cmd in 'Invoke-PmxIdCommand','Get-PmxIdLive','Get-PmxRegisterRoot','Write-PmxPoolTree') {
+            Assert-PmxTest ([bool](Get-Command $cmd -ErrorAction SilentlyContinue)) "Missing installed handler $cmd"
+        }
+        Write-PmxTestPass 'Installed VMID register, private storage adapter, tree renderer and 14 forms'
         foreach ($form in Import-Csv (Join-Path $PSScriptRoot 'fixtures/resource-pools/expected-help.csv')) {
             Assert-PmxTest ($rendered.Contains($form.Syntax) -and $rendered -match 'Native  *') "Missing installed action $($form.Action)"
         }

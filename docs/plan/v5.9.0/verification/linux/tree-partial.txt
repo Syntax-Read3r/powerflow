@@ -1,0 +1,8 @@
+Cluster  ·  Resource pools  ·  partial
+  Observed counts only. Some resources may be hidden.
+  Warning: membership unknown
+  Warning: visibility limited
+└── Membership unknown
+    └── VM  205  lab-resolver  @ lab-b  ○ stopped
+
+Observed  1 guest  ·  0 running  ·  1 stopped  ·  0 templates

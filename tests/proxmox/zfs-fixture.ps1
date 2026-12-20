@@ -2,7 +2,7 @@
 . (Join-Path $PSScriptRoot 'test-helpers.ps1')
 $repo=(Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 function Register-PFCommand {}
-foreach ($file in 'shared','guest-catalog','resource-pool-catalog','zfs-model','zfs','help','command') {
+foreach ($file in 'shared','guest-catalog','id-catalog','resource-pool-catalog','zfs-model','zfs','help','command') {
     . (Join-Path $repo "components/proxmox/$file.ps1")
 }
 function Get-ZfsText { param([scriptblock]$RenderZfs) (& $RenderZfs 6>&1) -join [Environment]::NewLine }

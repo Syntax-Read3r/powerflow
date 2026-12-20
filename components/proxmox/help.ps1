@@ -233,6 +233,7 @@ function Get-PmxCommandInventory {
         $entries[$item.Topic]=[pscustomobject]@{Purpose=$item.Purpose;Story=$item.Story;Example=$item.Example;Native=$item.Native
             Syntax="$($item.Syntax) $flags [--explain] [--show-native]";Safety=$item.Safety}
     }
+    foreach ($item in Get-PmxIdCatalog) { $entries[$item.Id]=$item }
     foreach ($route in Get-PmxZfsHelpRows) {
         $entries["zfs $($route.Verb)"]=[pscustomobject]@{Purpose=$route.Description;Syntax=$route.Syntax;Example=$route.Example;Native=$route.Native;Safety=$route.Safety}
     }
@@ -311,6 +312,7 @@ function Get-PmxCommandInventory {
             '^vm ' { 'VIRTUAL MACHINES'; break }
             '^(snapshot|disk (list|grow))' { 'VIRTUAL DISKS AND SNAPSHOTS'; break }
             '^(tree|pool )' { 'RESOURCE POOLS'; break }
+            '^id(?: |$)' { 'Infrastructure register'; break }
             '^zfs ' { 'LOCAL ZFS MIRRORS'; break }
             '^guest <vm>' { 'GUEST OPERATING SYSTEM'; break }
             default { 'HOST AND PHYSICAL DISKS' }
@@ -477,6 +479,16 @@ function Show-PmxHelp {
             )
             Write-Host ''
             Write-Host ($lines -join [Environment]::NewLine)
+        }
+        if ($group.Name -eq 'Infrastructure register') {
+            Write-Host ''
+            foreach ($option in @(
+                '--live compares overview, number, interval or project with fresh inventory. Example  pmx id 4101 --live',
+                '--json or -j returns one document for these reads and next. --table or -t forces text. Example  pmx id --json',
+                '--register <name> selects a local register on any form. A name alone never authorises a connection. Example  pmx id 4101 --register ''Example lab''',
+                '--help, -h or /? prints this page before any action. Example  pmx id remove --help',
+                'Quote names and paths containing spaces. Use a full path for projects named like actions. Local entry and edits never contact Proxmox.'
+            )) { foreach ($line in Format-PmxWrappedLine $option $Width '    ' '      ') { Write-Host $line } }
         }
     }
 }

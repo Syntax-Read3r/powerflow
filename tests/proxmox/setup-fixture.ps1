@@ -3,7 +3,7 @@
 $root=(Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $pmx=Join-Path $root 'components/proxmox'
 function Register-PFCommand {}
-foreach ($part in 'shared','disk-model','vm-read','vm-config','network-config-model','resource-pool-catalog','clone-plan','vm-change','clone-deployment','first-boot',
+foreach ($part in 'shared','disk-model','vm-read','vm-config','network-config-model','id-catalog','resource-pool-catalog','clone-plan','vm-change','clone-deployment','first-boot',
     'guest-catalog','guest-connection','guest-change','guest-agent','guest','help','command') {
     . (Join-Path $pmx "$part.ps1")
 }
