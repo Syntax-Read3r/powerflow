@@ -2,6 +2,30 @@
 
 All notable changes to PowerFlow will be documented in this file.
 
+## [5.8.0] - 2026-12-20
+
+### Set up a YubiKey on Windows or Linux
+
+Start with `yubi setup` in PowerShell 7.4 or newer. PowerFlow checks YubiKey
+Manager CLI, asks before installing it and offers to set a first FIDO PIN
+through Yubico’s own prompts. Existing PINs stay in place.
+
+- Open `yubi` or `yubikey` for the complete reference. All eight actions appear
+  together in `pwsh-help` and are searchable with `pwsh-h -a`.
+- Use `yubi list` and `yubi status` to identify the connected key and check its
+  firmware and PIN state. Use `yubi pin` to set or change a known PIN.
+- Use `yubi ssh` to check an existing pair or create a hardware-backed SSH key.
+  Choose a local handle or a resident credential, then test signing on this
+  computer. Server access stays unchanged and untested.
+
+**Before resetting**, review `yubi reset --dry-run` and check your account
+recovery options. A reset invalidates FIDO sign-ins, including hardware-backed
+SSH. Guided reset requires a supported USB key and YubiKey Manager CLI 5.9.2.
+
+See the [YubiKey guide](https://github.com/Syntax-Read3r/powerflow/blob/v5.8.0/docs/yubikey.md)
+and [verification results](https://github.com/Syntax-Read3r/powerflow/blob/v5.8.0/docs/plan/v5.8.0/verification.md).
+Device operations and SSH signing were simulated. Physical hardware remains unverified.
+
 ## [5.7.0] - 2026-12-20
 
 ### Clone and start a Proxmox VM with one confirmation

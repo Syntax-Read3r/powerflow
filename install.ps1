@@ -13,6 +13,8 @@
     exactly that and nothing more.
 .PARAMETER Yes
     Assume yes; no prompts (CI-safe).
+.PARAMETER YubiKey
+    Offer the optional YubiKey Manager CLI in an interactive terminal. No device access.
 .PARAMETER NoDeps
     Skip managed tools and the Nerd Font. On Windows, Scoop is still verified or installed
     because it is a PowerFlow prerequisite rather than an optional dependency.
@@ -31,6 +33,7 @@ param(
     [switch]$Yes,
     [switch]$Force,
     [switch]$NoDeps,
+    [switch]$YubiKey,
     [string]$Prefix,
     [ValidateSet('windows', 'linux', 'auto')][string]$Platform = 'auto'
 )
@@ -307,9 +310,14 @@ $dependencies = @()
 # (Same reasoning as the profile backup above: on a re-install, trust what we wrote last
 # time over what the system looks like now.)
 $priorlyOwned = @{}
+$optionalDependencies = @()
 if ($alreadyInstalled) {
     try {
-        $prior = (Get-Content $manifestPath -Raw | ConvertFrom-Json).dependencies
+        $previousManifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
+        $prior = $previousManifest.dependencies
+        if ($previousManifest.optionalDependencies) {
+            $optionalDependencies = @($previousManifest.optionalDependencies)
+        }
         foreach ($d in @($prior)) {
             if ($d.installedByPowerFlow) { $priorlyOwned[$d.name] = $true }
         }
@@ -458,12 +466,28 @@ $manifest = [ordered]@{
     backup       = $backup
     files        = @($installedFiles)
     dependencies = @($dependencies)
+    optionalDependencies = $optionalDependencies
 }
 
 $manifestPath = Join-Path $profileDir '.powerflow-manifest.json'
 $manifest | ConvertTo-Json -Depth 5 | Set-Content $manifestPath -Encoding UTF8
 Write-Host ""
 Write-Host "📝 Manifest written ($($installedFiles.Count) files tracked)" -ForegroundColor DarkGray
+
+if ($YubiKey -and !$NoDeps) {
+    # Use a child scope so the installer never changes the live profile's settings.
+    & {
+        $PowerFlowRoot = $profileDir
+        . (Join-Path $profileDir 'components/core/dependencies.ps1')
+        . (Join-Path $profileDir "platform/$Platform/adapters/elevation.ps1")
+        . (Join-Path $profileDir "platform/$Platform/adapters/yubikey.ps1")
+        . (Join-Path $profileDir 'components/yubikey/setup.ps1')
+        if (Test-PFYubiTerminal) {
+            try { $null = Get-PFYubiTool -OfferInstall }
+            catch { Write-Warning 'Optional installation incomplete. Run yubi setup to check.' }
+        } else { Write-Host 'Run yubi setup in an interactive terminal to install YubiKey Manager CLI.' }
+    }
+}
 
 if ($tempDir -and (Test-Path $tempDir)) { Remove-Item $tempDir -Recurse -Force -ErrorAction SilentlyContinue }
 

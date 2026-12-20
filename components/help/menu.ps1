@@ -38,13 +38,17 @@
     pwsh-h chmod        one command, or its Linux lesson
     pwsh-h permissions  every lesson in a topic
 #>
+function Test-PFHelpBrowserAvailable {
+    return (![Console]::IsOutputRedirected -and [bool](Get-Command fzf -ErrorAction SilentlyContinue))
+}
+
 function Show-PFHelpMenu {
     param([Parameter(Position = 0)][string]$Topic = '', [switch]$a, [switch]$advanced, [switch]$all)
 
     # -a / -advanced → the searchable fzf browser. Falls back to the manual when output
     # is redirected or fzf is absent (a pipe, a script, CI) so it can never hang.
     if ($a -or $advanced) {
-        $interactive = -not [Console]::IsOutputRedirected -and (Get-Command fzf -ErrorAction SilentlyContinue)
+        $interactive = Test-PFHelpBrowserAvailable
         if ($interactive) { Show-PFHelpBrowser } else { Show-PFManual }
         return
     }
@@ -153,6 +157,7 @@ function Show-PFManualChapter {
     Write-Host ""
     Write-Host "  $Title" -ForegroundColor Cyan
     Write-Host "  $Rule" -ForegroundColor DarkGray
+    if ($Title -eq '🔑 YubiKey') { Show-PFYubiReference -RowsOnly; return }
 
     # One column width for the chapter — the whole alignment system, same as the sections
     # view. Names print green, aliases dim; padding is computed from the full label so the
@@ -188,6 +193,7 @@ function Show-PFHelpSections {
         if ($rows.Count -eq 0) { continue }
         Write-Host ""
         Write-Host $section -ForegroundColor Cyan
+        if ($section -eq '🔑 YubiKey') { Show-PFYubiReference -RowsOnly; continue }
         Show-PFHelpRows $rows
     }
     Write-Host ""
@@ -196,6 +202,7 @@ function Show-PFHelpSections {
 # ── the detail view (also the fzf preview content) ────────────────────────────
 function Show-PFCommandDetail {
     param($Command)
+    if ($Command.Section -eq '🔑 YubiKey') { Show-PFYubiReference; return }
 
     Write-Host ""
     Write-Host "  $($Command.Name)" -NoNewline -ForegroundColor Green
@@ -217,18 +224,30 @@ function Show-PFCommandDetail {
 }
 
 # ── the fzf browser ───────────────────────────────────────────────────────────
-function Show-PFHelpBrowser {
-    $reg = Get-PFCommandRegistry
+function Get-PFHelpBrowserRows {
+    foreach ($entry in Get-PFCommandRegistry) {
+        if ($entry.Name -eq 'yubi') { Get-PFYubiCatalog; continue }
+        $entry | Select-Object *, @{n='Id';e={$_.Name}}, @{n='Search';e={''}}
+    }
+}
 
-    # Preview files: one per command, regenerated when the count changes (i.e. on
-    # upgrade). fzf's preview runs under cmd on Windows and sh on Linux — reading a
+function Show-PFHelpBrowser {
+    $reg = @(Get-PFHelpBrowserRows)
+
+    # Invalidate previews even when an update changes only descriptions.
+    # fzf's preview runs under cmd on Windows and sh on Linux — reading a
     # file is the one thing both do identically.
     $pvDir = Join-Path (Get-TempPath) 'powerflow-help'
     $stamp = Join-Path $pvDir 'count.txt'
-    if (-not (Test-Path $stamp) -or (Get-Content $stamp -ErrorAction SilentlyContinue) -ne "$($reg.Count)") {
+    $hash = [Security.Cryptography.SHA256]::Create()
+    try {
+        $digest = [Convert]::ToBase64String($hash.ComputeHash(
+            [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $reg -Compress))))
+    } finally { $hash.Dispose() }
+    if (-not (Test-Path $stamp) -or (Get-Content $stamp -ErrorAction SilentlyContinue) -cne $digest) {
         New-Item -ItemType Directory -Path $pvDir -Force | Out-Null
         foreach ($c in $reg) {
-            $safe = ($c.Name -replace '[^\w-]', '_')
+            $safe = ($c.Id -replace '[^\w-]', '_')
             $txt  = @("$($c.Name)" + $(if ($c.Aliases.Count) { "  ($($c.Aliases -join ', '))" } else { "" }))
             $txt += ""
             $txt += "  $($c.Synopsis)"
@@ -238,14 +257,14 @@ function Show-PFHelpBrowser {
             $txt += "  $($c.Section)"
             $txt -join "`n" | Set-Content (Join-Path $pvDir "$safe.txt") -Encoding UTF8
         }
-        "$($reg.Count)" | Set-Content $stamp
+        $digest | Set-Content $stamp
     }
 
     $reader = if ($script:PowerFlowOS -eq 'linux') { 'cat' } else { 'type' }
     $lines  = $reg | ForEach-Object {
-        $safe = ($_.Name -replace '[^\w-]', '_')
-        # name <TAB> synopsis <TAB> preview-file — fzf shows fields 1-2, preview reads 3
-        "{0}`t{1}`t{2}" -f $_.Name, $_.Synopsis, (Join-Path $pvDir "$safe.txt")
+        $safe = ($_.Id -replace '[^\w-]', '_')
+        $suffix = if ($_.Search) { " · $($_.Search)" }
+        "{0}`t{1}{2}`t{3}`t{4}" -f $_.Name, $_.Synopsis, $suffix, (Join-Path $pvDir "$safe.txt"), $_.Id
     }
 
     $sel = $lines | fzf `
@@ -264,8 +283,8 @@ function Show-PFHelpBrowser {
         Write-PFNothingFound 'No command matched what you typed.' -Hint 'pwsh-h lists every section.'
     }
     if ($sel) {
-        $name = ($sel -split "`t")[0]
-        $cmd  = (Get-PFCommandRegistry) | Where-Object Name -eq $name | Select-Object -First 1
+        $id = ($sel -split "`t")[3]
+        $cmd = $reg | Where-Object Id -eq $id | Select-Object -First 1
         if ($cmd) { Show-PFCommandDetail $cmd }
     }
 }

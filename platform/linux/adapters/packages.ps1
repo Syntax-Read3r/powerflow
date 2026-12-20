@@ -54,11 +54,11 @@ function Install-PackageManager {
 $script:PF_PackageNameMap = @{
     # Debian/Ubuntu package the engine as docker.io; plain 'docker' is an unrelated
     # GNOME tray applet, so suggesting it would install the wrong thing entirely.
-    'apt'    = @{ 'bat' = 'bat'; 'docker' = 'docker.io' }
-    'dnf'    = @{ }
-    'pacman' = @{ }
+    'apt'    = @{ 'bat' = 'bat'; 'docker' = 'docker.io'; 'ykman' = 'yubikey-manager' }
+    'dnf'    = @{ 'ykman' = 'yubikey-manager' }
+    'pacman' = @{ 'ykman' = 'yubikey-manager' }
     'zypper' = @{ }
-    'apk'    = @{ }
+    'apk'    = @{ 'ykman' = 'yubikey-manager' }
 }
 
 # PowerFlow tool name -> the binary it actually installs as.

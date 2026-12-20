@@ -108,6 +108,12 @@ Shared domain logic, loaded in dependency order:
     Importing them performs no inspection and creates no records.
     Load `help` and `command` last so offline topics and dispatch share the catalog.
 
+14. **YubiKey** — the platform loader sources `adapters/yubikey.ps1` and its
+    shared `platform/common/yubikey-native.ps1` and `yubikey-ssh.ps1` helpers.
+    Load `components/yubikey/catalog.ps1`, `setup.ps1`, `ssh.ps1` and `command.ps1`
+    after the registry and before the menu. The alias and completion are passive.
+    Neither server configuration nor optional software is needed to import them.
+
 ## Stage 5 — Windows-only (`windows-only/*.ps1`)
 
 Loaded **only** when `$script:PowerFlowOS -eq 'windows'`.

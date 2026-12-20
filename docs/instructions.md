@@ -237,6 +237,12 @@ dependency, read `components/core/dependencies.ps1` first.**
 - Update `docs/installed-packages.md` in the same response whenever a tool is added
   or removed.
 
+Optional, feature-specific tools belong in `Get-OptionalTools`. The YubiKey
+feature offers `ykman` only through interactive `yubi setup` or `install.ps1 -YubiKey`.
+Keep it out of required tools, profile probes and unattended installation.
+Preserve `optionalDependencies` through upgrades, including `-NoDeps`. Test with
+fake package and device operations. Never run a physical reset in release checks.
+
 ### 5c. Windows Scoop Prerequisite
 
 - Scoop is a required Windows prerequisite for PowerFlow and must be verified or installed

@@ -209,6 +209,11 @@ $_pf_components = @(
     # Saved SSH endpoints have a separate privacy/invocation boundary before the router.
     "components\network\server-privacy.ps1"
     "components\network\servers.ps1"
+
+    "components\yubikey\catalog.ps1"
+    "components\yubikey\setup.ps1"
+    "components\yubikey\ssh.ps1"
+    "components\yubikey\command.ps1"
 )
 foreach ($_c in $_pf_components) {
     $_p = _pf_path $_c; if ($_p) { . $_p }

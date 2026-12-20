@@ -24,6 +24,11 @@ function Get-RequiredTools {
     )
 }
 
+# Optional features never participate in startup checks or automatic installs.
+function Get-OptionalTools {
+    @{ Name = 'ykman'; Feature = 'YubiKey'; Description = 'YubiKey Manager CLI' }
+}
+
 function Initialize-Dependencies {
     if (-not $script:CHECK_DEPENDENCIES) { return }
 

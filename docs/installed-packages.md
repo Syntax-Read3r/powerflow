@@ -9,6 +9,17 @@
 | `lsd` | 2026-05-19 | Enhanced directory listing | Active |
 | `git` | 2026-05-19 | Version-control workflows | Active |
 | `FiraCode-NF-Mono` | 2026-07-21 | Single-cell Nerd Font glyphs for Starship and lsd | Active |
+| `ykman` | 2026-12-20 | [YubiKey Manager CLI](yubikey.md) for local FIDO status and management | Optional |
+
+Use `yubi setup` or select `-YubiKey` on an interactive installation. On Windows x64
+the package is `main/yubikey-manager-cli` or, when Main is unavailable, WinGet
+`Yubico.YubiKeyManagerCLI`. Supported Linux repositories supply `yubikey-manager`.
+The SSH walkthrough uses an existing FIDO-capable OpenSSH client.
+
+PowerFlow stores approved CLI installations under `optionalDependencies` in the
+installation manifest. Upgrades preserve this record. Pre-existing installations
+are left alone. Automated uninstall keeps the CLI and SSH files. Removing an
+entire package manager separately can also remove its applications.
 
 ## Ownership policy
 

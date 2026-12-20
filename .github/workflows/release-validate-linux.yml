@@ -125,6 +125,10 @@ jobs:
         shell: pwsh
         run: ./tests/linux/github-release-download.ps1
 
+      - name: 🔑 YubiKey offline help, device and local SSH regressions
+        shell: pwsh
+        run: ./tests/yubikey/run.ps1
+
       - name: 🧪 PMX parser, routing, adapter, and mutation regressions
         shell: pwsh
         run: ./tests/proxmox/run.ps1

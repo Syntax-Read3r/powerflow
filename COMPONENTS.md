@@ -93,7 +93,12 @@ know which OS they are on. CI enforces parity (`release-validate.yml`).
 | File | Domain | Functions |
 |------|--------|-----------|
 | `components/core/version.ps1` | Core | `Check-PowerFlowUpdates`, `powerflow-update`, `Get-PowerFlowVersion`, `powerflow-version`, `pwsh-reminders` |
-| `components/core/dependencies.ps1` | Core | `Get-RequiredTools`, `Initialize-Dependencies`, `Check-PowerShellUpdates` |
+| `components/core/dependencies.ps1` | Core | `Get-RequiredTools`, `Get-OptionalTools`, `Initialize-Dependencies`, `Check-PowerShellUpdates` |
+| `components/yubikey/catalog.ps1` | YubiKey | `Get-PFYubiCatalog` and `Show-PFYubiReference` supply the eight help, search and completion rows |
+| `components/yubikey/command.ps1` | YubiKey | `yubi` and alias `yubikey`, strict input checks and the isolated reset workflow |
+| `components/yubikey/setup.ps1` | YubiKey | Optional install, USB identity checks, status, setup and native PIN prompts |
+| `components/yubikey/ssh.ps1` | YubiKey | Local pair selection, creation and signing walkthrough |
+| `platform/{windows,linux}/adapters/yubikey.ps1` | YubiKey | Trusted tools, package sources, permissions and owner checks. Both import `platform/common/yubikey-native.ps1` for processes and ownership and `platform/common/yubikey-ssh.ps1` for files and OpenSSH |
 | `components/core/recovery.ps1` | Core | `pwsh-recovery`, `powerflow-uninstall` |
 | `components/shared/strings.ps1` | Shared | `Convert-ToKebabCase`, `Convert-ToSnakeCase`, `Convert-ToPascalCase`, `Convert-ToCamelCase` |
 | `components/shared/educate.ps1` | Both | `Register-PFEducation`, `Write-PFEducation`, `Split-PFEducateFlag`, `Test-PFEducationTopic`, `Get-PFEducationTopics` — the `--educate` footer. Analogy first, then one line per element on screen. Prints **after** the output, opt-in only, and a topic is registered beside the view it explains so the two move together |

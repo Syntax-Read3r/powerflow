@@ -1,0 +1,69 @@
+PowerFlow v5.8.0 local build, Windows, 120 columns
+Simulated device and OpenSSH results. No physical key or server was used.
+
+> pwsh-help    (YubiKey chapter)
+  🔑 YubiKey
+  ──────────────────────────────────────────────────────
+    Use yubi or yubikey for any command
+    yubi                  Show all YubiKey commands and when to use them.
+    yubi setup            Start here. Install the tool if needed, check your key and set a first PIN if you want one.
+    yubi list             Show the keys connected to this computer.
+    yubi status           Show the key model, firmware and whether a FIDO PIN is set.
+    yubi pin              Set a first PIN or change a PIN you know.
+    yubi ssh              Create or test an SSH key that uses your YubiKey.
+    yubi reset --dry-run  Preview what would be erased. Change nothing.
+    yubi reset            Review and confirm permanent removal of the FIDO PIN and FIDO sign-ins on this key.
+
+> yubikey reset --help
+  🔑 YubiKey
+    Use yubi or yubikey for any command
+    yubi                  Show all YubiKey commands and when to use them.
+    yubi setup            Start here. Install the tool if needed, check your key and set a first PIN if you want one.
+    yubi list             Show the keys connected to this computer.
+    yubi status           Show the key model, firmware and whether a FIDO PIN is set.
+    yubi pin              Set a first PIN or change a PIN you know.
+    yubi ssh              Create or test an SSH key that uses your YubiKey.
+    yubi reset --dry-run  Preview what would be erased. Change nothing.
+    yubi reset            Review and confirm permanent removal of the FIDO PIN and FIDO sign-ins on this key.
+
+    Start with yubi setup. Use yubikey ssh for a local SSH check.
+    A FIDO credential is what a site or app registers when you sign in with the key.
+    Know your PIN? Use yubi pin. Forgot it? Check account recovery first.
+    Preview with yubi reset --dry-run. A reset also breaks hardware-backed SSH sign-ins.
+
+> yubi reset --dry-run
+YubiKey 5 NFC  5.7.2  (serial …5678)
+Your key already has a FIDO PIN.
+    This permanently erases the FIDO PIN and passkeys stored on this key. Existing FIDO2 and U2F sign-ins using this key
+    will stop working, including hardware-backed SSH keys even if no SSH credentials appear in the stored list.
+    Make sure you have another way into every affected account. You will need to register the key again to use it with
+    those accounts. If you know the current PIN, use yubi pin instead.
+    A preview cannot identify every affected account or verify recovery access.
+Preview only. No changes made.
+
+> yubi ssh    (simulated creation and signing, fixture answers omitted)
+Your YubiKey will approve SSH sign-ins. We’ll check this computer first. No server will be changed.
+Checking OpenSSH and your YubiKey…
+Current account’s SSH folder     ~/.ssh
+YubiKey 5 NFC  5.7.2  (serial …5678)
+Your key already has a FIDO PIN.
+Disconnect other authenticators. OpenSSH cannot select a key by its YubiKey serial.
+No complete SSH security-key pair found in this account’s .ssh folder.
+This computer and my YubiKey (default). Both the private handle and the key are needed.
+Keep a protected backup of the handle. An empty stored-passkey list is normal.
+Carry it on my YubiKey. A resident key uses a storage slot and a FIDO PIN.
+Another compatible computer can retrieve its handle later.
+YubiKey 5 NFC  5.7.2  (serial …5678)
+  ed25519-sk · non-resident · verification and touch required
+  Public file      ~/.ssh/work-laptop-sk.pub
+  Private handle   ~/.ssh/work-laptop-sk
+The label grants no access. An optional file passphrase is separate from the YubiKey PIN.
+Choose the external security key. Enter its PIN and touch it when asked.
+Decline any request to overwrite an existing file or credential.
+Key files created.
+Fingerprint           SHA256:maUQl74lOdvXdxMH7zvamOiTFdauHBS4wF71tTg+W14
+Public key to share   ~/.ssh/work-laptop-sk.pub
+Private file to keep  ~/.ssh/work-laptop-sk
+Server access         Unchanged and untested.
+SSH key verified on this computer.
+Register the public key with the server or service if needed.

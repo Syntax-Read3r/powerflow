@@ -41,6 +41,7 @@ $script:PF_HelpSections = @(
     '🐳 CONTAINERS'
     '⚡ PROXMOX VE'
     '🌐 SSH SERVERS'
+    '🔑 YubiKey'
     '🗄️ DISK RECLAIM'
     '🪟 TERMINAL TABS'
     '🧱 PROJECT GENERATORS'
@@ -60,6 +61,7 @@ $script:PF_HelpChapters = @(
     @{ Title = '🚀 RELEASES';       Sections = @('🚀 RELEASE WORKFLOWS') }
     @{ Title = '🎓 LEARN LINUX';    Sections = @('🎓 LEARN LINUX', '🐚 BASH BUILTINS') }
     @{ Title = '🖥️ SYSTEM & DISK';  Sections = @('🖥️ MACHINE HEALTH', '🐳 CONTAINERS', '⚡ PROXMOX VE', '🌐 SSH SERVERS', '🗄️ DISK RECLAIM') }
+    @{ Title = '🔑 YubiKey';        Sections = @('🔑 YubiKey') }
     @{ Title = '⚙️ SETUP & CONFIG'; Sections = @('⚙️ CONFIGURATION & SETTINGS', '🪟 TERMINAL TABS', '🧱 PROJECT GENERATORS', '🐧 WSL (WINDOWS-ONLY)') }
 )
 

@@ -15,6 +15,14 @@
 
 function Get-PackageManagerName { return 'scoop' }
 
+function Get-PFYubiPackageName {
+    param([string]$Manager)
+    switch ($Manager) {
+        'scoop' { 'main/yubikey-manager-cli' }
+        'winget' { 'Yubico.YubiKeyManagerCLI' }
+    }
+}
+
 <#
 .SYNOPSIS
     Scoop's root — the one place that answers "where is Scoop actually installed".

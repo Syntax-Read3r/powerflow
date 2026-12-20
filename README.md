@@ -61,6 +61,14 @@ _🎥 **Full video demo**: Upload `assets/demo-video.mp4` to a GitHub issue to g
 - **`perms <path>`**: file permissions with every column actually labelled
 - **`linux-lessons full|hint|off`**: teaching is a phase, not a permanent state
 
+### 🔑 YubiKey
+
+Start with `yubi setup` on the computer with your USB key. PowerFlow checks YubiKey
+Manager CLI, asks before installing it and offers a first FIDO PIN when needed.
+Use `yubi ssh` to create or test a hardware-backed SSH pair locally. Both `yubi` and
+`yubikey` open the [complete reference](docs/yubikey.md). Review `yubi reset --dry-run`
+before considering a destructive reset.
+
 ### 🌐 Servers by Name, Not by IP
 
 - **`srv proxmox`** connects using a saved alias without repeating its username, address, or
@@ -627,6 +635,21 @@ On Windows only — these three are GNU clones for a platform that ships none of
 | `team-room`          | Every agent watcher on this machine — which are **live**, and stop them |
 | `team-room stop <name>` | Stop a room: disarm it and end its watcher process |
 | `team-room start <name>`| Re-arm a room you previously set up (arm is boot-scoped) |
+
+### YubiKey
+
+Use either `yubi` or `yubikey`. [Setup, permissions and recovery](docs/yubikey.md)
+
+| Command | Purpose |
+| --- | --- |
+| `yubi` | Read the offline reference |
+| `yubi setup` | Check software and connect a USB key |
+| `yubi list` | List attached keys with masked serials |
+| `yubi status` | Check model, firmware and FIDO PIN state |
+| `yubi pin` | Set a first PIN or change a PIN you know |
+| `yubi ssh` | Create or test a hardware-backed SSH key locally |
+| `yubi reset --dry-run` | Preview what a reset would erase |
+| `yubi reset` | Review and confirm permanent loss of FIDO credentials |
 
 ### Proxmox VE
 

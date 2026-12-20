@@ -398,8 +398,15 @@ jobs:
               ForEach-Object { $_.Matches[0].Groups[1].Value })
           }
 
-          $win   = Get-Defined 'platform/windows/adapters'
-          $linux = Get-Defined 'platform/linux/adapters'
+          # Count shared helpers only for platforms whose adapters actually import them.
+          function Get-AdapterFunctions($path) {
+            Get-Defined $path
+            Get-ChildItem $path -Filter *.ps1 |
+              Select-String -Pattern "^\.\s+\(Join-Path\s+\`$PSScriptRoot\s+'\.\./\.\./common/([\w-]+\.ps1)'\)" |
+              ForEach-Object { Get-Defined (Join-Path 'platform/common' $_.Matches[0].Groups[1].Value) }
+          }
+          $win   = @(Get-AdapterFunctions 'platform/windows/adapters')
+          $linux = @(Get-AdapterFunctions 'platform/linux/adapters')
           $adapterAll = @($win + $linux | Sort-Object -Unique)
 
           # Anything components/ (or config/) defines for itself is not an adapter call.
@@ -451,6 +458,10 @@ jobs:
 
           if ($failed) { exit 1 }
           Write-Host "✅ All $($contract.Count) adapter calls resolve on BOTH platforms, and every Verb-Noun call resolves somewhere"
+      - name: 🔑 YubiKey offline help, device and local SSH regressions
+        shell: pwsh
+        run: ./tests/yubikey/run.ps1
+
       - name: 🧪 PMX parser, routing, adapter, and mutation regressions
         shell: pwsh
         run: ./tests/proxmox/run.ps1

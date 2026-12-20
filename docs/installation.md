@@ -10,6 +10,15 @@ Complete installation guide for PowerFlow - the enhanced PowerShell profile that
 - **Internet connection** for downloading dependencies
 - **Administrator privileges** (for some dependency installations)
 
+### Optional YubiKey support
+
+Run `yubi setup` in an interactive PowerShell 7.4+ terminal on the computer
+with the USB key. You can also select `./install.ps1 -YubiKey` when installing
+from a checkout. This offers only the CLI, subject to separate confirmation.
+`-Yes` never approves the optional install and `-NoDeps` skips the offer.
+Windows still requires Scoop for PowerFlow. Existing users can run `yubi setup`
+directly. See [packages, permissions and retry steps](yubikey.md#setup-and-access).
+
 ### Recommended Setup
 - **PowerShell 7.x** (latest version)
 - **Windows Terminal** (for best visual experience)
