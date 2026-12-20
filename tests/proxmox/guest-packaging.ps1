@@ -34,19 +34,19 @@ try {
         function pool { 'prior pool' }
         . $profilePath 6>$null
         Assert-PmxTest ((guest) -eq 'occupied') 'Profile overwrote an existing guest command.'
-        $help = (pmx help guest hostname sync 6>&1) -join "`n"
-        Assert-PmxTest ($help -match 'PMX HELP.*GUEST HOSTNAME SYNC') 'Packaged help does not resolve.'
+        $help = (pmx help 6>&1) -join "`n"
+        Assert-PmxTest ($help -match 'pmx guest <vm> hostname sync' -and $help -match 'ssh fingerprint --via agent') 'Packaged help does not resolve.'
         Remove-Item -LiteralPath Function:guest
         . $profilePath 6>$null
         . $profilePath 6>$null
         Assert-PmxTest ((Get-Alias guest -ErrorAction SilentlyContinue).Definition -eq 'Invoke-PmxGuestShortcut') 'Owned guest shortcut is missing on profile reload.'
         Assert-PmxTest (@(Get-PFCommandRegistry | Where-Object Name -eq 'pmx').Count -eq 1) 'Reload duplicated PMX registration.'
         $shortHelp = (guest 102 hostname check --help 6>&1) -join "`n"
-        Assert-PmxTest ($shortHelp -match 'PMX HELP.*GUEST HOSTNAME CHECK') 'Shortcut help is disconnected from the main router.'
+        Assert-PmxTest ($shortHelp -ceq $help) 'Shortcut help is disconnected from the main router.'
         Assert-PmxTest ((tree) -ceq 'prior tree' -and (pool) -ceq 'prior pool') 'Native command collision on reload'
         foreach ($verb in 'status','candidates','plan','apply','verify') {
-            $rendered = (pmx help zfs $verb 6>&1) -join ' '
-            Assert-PmxTest ($rendered.Contains("pmx zfs $verb <") -and $rendered -match 'SAFETY') "Missing installed ZFS topic $verb"
+            $rendered = $help -replace '\s+', ' '
+            Assert-PmxTest ($rendered.Contains("pmx zfs $verb <") -and $rendered -match 'Native  *') "Missing installed ZFS topic $verb"
         }
         Assert-PmxTest (!(Test-ProxmoxZfsApplyEnabled)) 'Packaged ZFS write path enabled'
         foreach ($cmd in 'Invoke-PmxZfsCommand','Get-PmxZfsPlanState','Read-ProxmoxZfsPlan','Get-ProxmoxZfsSnapshot') {
@@ -54,11 +54,9 @@ try {
         }
         Write-PmxTestPass 'Installed ZFS topics, platform handlers and disabled live apply'
         foreach ($form in Import-Csv (Join-Path $PSScriptRoot 'fixtures/resource-pools/expected-help.csv')) {
-            $tokens = @($form.Topic.Split(' ') | Select-Object -Skip 1)
-            $rendered = (pmx @tokens 6>&1) -join ' '
-            Assert-PmxTest ($rendered.Contains($form.Syntax) -and $rendered -match 'SAFETY') "Missing installed topic $tokens"
+            Assert-PmxTest ($rendered.Contains($form.Syntax) -and $rendered -match 'Native  *') "Missing installed action $($form.Action)"
         }
-        foreach ($cmd in 'Get-PFServers','Show-PmxPools','Show-PmxManagedStorage','Get-PmxPoolView','Invoke-PmxPoolChange','Get-PmxVmAutostart','New-PmxPoolManagementTokens') {
+        foreach ($cmd in 'Invoke-PmxGuestSetup','New-PmxAgentSetupTokens','Show-PmxVmConfig','Get-PFServers','Show-PmxPools','Show-PmxManagedStorage','Get-PmxPoolView','Invoke-PmxPoolChange','Get-PmxVmAutostart','New-PmxPoolManagementTokens') {
             Assert-PmxTest ([bool](Get-Command $cmd -ErrorAction SilentlyContinue)) "Missing installed handler $cmd"
         }
         Write-PmxTestPass 'PF54-077..078 installed resource-pool modules, topics and retained tree/pool commands'

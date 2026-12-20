@@ -19,6 +19,9 @@ $view = Join-Path $root 'components/proxmox/network-view.ps1'
 
 function Register-PFCommand { }
 . (Join-Path $root 'components/proxmox/shared.ps1')
+Assert-PmxEqual 'Disabled' (Get-PmxAgentSetting 'type=virtio,enabled=0') 'Agent explicitly disabled'
+Assert-PmxEqual 'Enabled' (Get-PmxAgentSetting '1,freeze-fs-on-backup=0') 'Agent shorthand'
+Assert-PmxEqual 'Unknown' (Get-PmxAgentSetting '1,enabled=0') 'Conflicting agent evidence'
 
 $ast = [System.Management.Automation.Language.Parser]::ParseFile($net, [ref]$null, [ref]$null)
 foreach ($name in @('New-PmxNetworkAgentState', 'Get-PmxVmAgentFailureState')) {

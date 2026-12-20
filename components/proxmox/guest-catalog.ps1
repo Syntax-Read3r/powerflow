@@ -1,5 +1,5 @@
 # Guest operations are defined once and used for dispatch and help. Operands have
-# independent validators. Only the six explicitly marked reads permit the agent.
+# independent validators. Only explicitly marked operations permit the agent.
 function Get-PmxGuestCatalog {
     $definitions = @(
         'access|Read||ssh|Inspect the verified guest association and available access.|SSH identity and Proxmox config'
@@ -15,8 +15,9 @@ function Get-PmxGuestCatalog {
         'failed|Read||ssh|Show failed systemd units.|systemctl --failed'
         'hostname|Read||ssh,agent|Show guest static and running names.|hostnamectl and hostname'
         'hostname check|Read||ssh,agent|Compare the Proxmox display name with the Debian hostname.|hostnamectl and hostname'
+        'ssh fingerprint|Read||agent|Read the Ed25519 host fingerprint through the agent.|qm guest exec <vmid> --timeout 15 -- /usr/bin/ssh-keygen -l -E sha256 -f /etc/ssh/ssh_host_ed25519_key.pub'
         'hostname set|Change|hostname|ssh|Set an explicit Debian hostname.|hostnamectl and guarded hosts-file update'
-        'hostname sync|Change||ssh|Apply the Proxmox name to Debian.|hostnamectl and guarded hosts-file update'
+        'hostname sync|Change||ssh,agent|Apply the Proxmox name to Debian.|hostnamectl and guarded hosts-file update'
         'service list|Read||ssh|List system service runtime and boot states.|systemctl list-units and list-unit-files'
         'service status|Read|unit|ssh|Inspect one service and its boot state.|systemctl show'
         'service logs|Read|unit|ssh|Read bounded journal lines for one service.|journalctl -u'
@@ -51,6 +52,7 @@ function Get-PmxGuestCatalog {
         $operand = if ($fields[2].EndsWith('?')) { ' [user]' } elseif ($type -eq 'alias') { ' <srv-alias>' } elseif ($type -eq 'hostname') { ' <name>' } elseif ($type) { " <$type>" } else { '' }
         $logAction = $fields[0] -in @('service logs', 'docker logs')
         $syntax = "pmx guest <vm> $($fields[0])$operand"
+        if ($fields[0] -eq 'ssh fingerprint') { $syntax += ' --via agent' }
         if ($logAction) { $syntax += ' [--lines N]' }
         $exampleValue = switch ($type) { alias { 'fixture-guest' }; hostname { 'new-lab' }; unit { 'docker' }; user { 'testuser' }; container { 'example-app' }; default { '' } }
         [pscustomobject]@{
@@ -58,7 +60,7 @@ function Get-PmxGuestCatalog {
             Effect = $fields[1]; Operand = $type; OptionalOperand = $fields[2].EndsWith('?')
             Methods = @($fields[3].Split(',')); Logs = $logAction
             Purpose = $fields[4]; Native = $fields[5]; Syntax = $syntax
-            Example = "pmx guest 102 $($fields[0]) $exampleValue".TrimEnd()
+            Example = if ($fields[0] -eq 'ssh fingerprint') { 'pmx guest 102 ssh fingerprint --via agent' } else { "pmx guest 102 $($fields[0]) $exampleValue".TrimEnd() }
         }
     }
 }
@@ -83,7 +85,7 @@ function Get-PmxGuestInvocation {
     $parsed = ConvertFrom-PmxArguments -Arguments $normalized -ValueOptions @{ via = 'Via'; lines = 'Lines' } -SwitchOptions $switches -MaxPositionals 4
     # The shared parser includes rejected tokens in diagnostics. Account routes must
     # never echo a surplus value that might be a credential.
-    $invalid = [pscustomobject]@{ Success = $false; Error = 'Invalid guest arguments. Use pmx help guest. Never put credentials in command arguments.' }
+    $invalid = [pscustomobject]@{ Success = $false; Error = 'Invalid guest arguments. Use pmx help. Never put credentials in command arguments.' }
     if (-not $parsed.Success) { return $invalid }
     $positionals = @($parsed.Positionals)
     $options = $parsed.Options
@@ -111,55 +113,4 @@ function Get-PmxGuestInvocation {
     $lines = 50
     if ($options.ContainsKey('Lines') -and (-not $route.Logs -or -not [int]::TryParse($options.Lines, [ref]$lines) -or $lines -lt 1 -or $lines -gt 500)) { return $invalid }
     return [pscustomobject]@{ Success = $true; Selector = $selector; Fleet = $fleet; Route = $route; Operand = $(if ($operands.Count) { $operands[0] } else { '' }); Options = $options; Via = $via; Lines = $lines }
-}
-
-function Get-PmxGuestInlineTopic {
-    param([object[]]$Arguments = @())
-    $words = @()
-    $skip = $false
-    foreach ($token in $Arguments) {
-        if ($skip) { $skip = $false; continue }
-        if ($token -in @('--via', '--lines')) { $skip = $true; continue }
-        if ($token -like '-*' -or $token -eq '/?') { continue }
-        $words += "$token"
-    }
-    if ('--all' -in $Arguments) { return @('guest', 'hostname', 'check') }
-    if ($words.Count -lt 2) { return @('guest') }
-    $tail = @($words | Select-Object -Skip 1)
-    foreach ($route in @(Get-PmxGuestCatalog | Sort-Object WordCount -Descending)) {
-        if ($tail.Count -ge $route.WordCount -and ($tail[0..($route.WordCount - 1)] -join ' ') -ieq $route.Id) { return @('guest') + $route.Words }
-    }
-    return @('guest')
-}
-
-function Add-PmxGuestHelpTopics {
-    param($Topics)
-    $catalog = @(Get-PmxGuestCatalog)
-    foreach ($route in $catalog) {
-        $flags = if ($route.Effect -eq 'Read') { ' [--json|--table]' } else { ' [--dry-run]' }
-        if ('agent' -in $route.Methods) { $flags += ' [--via ssh|agent]' }
-        $safety = switch ($route.Effect) {
-            Read { 'Read only. SSH uses the verified guest login. Agent reads require explicit selection and may run as administrator.' }
-            Link { 'Local mapping change. Preview, confirm and verify. Existing SSH trust and credentials remain independent.' }
-            Change { 'Preview, confirm, recheck the same VM and object, then verify. Requires a verified guest SSH login and appropriate guest permissions.' }
-        }
-        if ($route.Logs) { $safety += ' Default 50 lines, maximum 500. Logs may contain sensitive data.' }
-        if ($route.Id -eq 'user password' -or $route.Id -eq 'user reset-password') { $safety += ' Passwords are entered only in the native interactive terminal.' }
-        $syntax = @($route.Syntax + $flags + ' [--explain] [--show-native]')
-        if ($route.Id -eq 'hostname check') { $syntax += 'pmx guest --all hostname check [--json|--table]' }
-        $Topics["guest $($route.Id)"] = [pscustomobject]@{
-            Purpose = $route.Purpose; Story = 'Select a VM in Proxmox and use its independent guest connection.'
-            Syntax = $syntax; Example = @($route.Example); Native = @($route.Native); Safety = $safety
-        }
-    }
-    foreach ($group in @('service', 'user', 'docker')) {
-        $members = @($catalog | Where-Object { $_.Words[0] -eq $group })
-        $Topics["guest $group"] = [pscustomobject]@{ Purpose = "Manage guest $group operations."; Story = 'Choose the VM first, then the operation.'; Syntax = @($members.Syntax); Example = @($members[0].Example); Native = @($members.Native); Safety = 'Read the individual action help before changing guest state.' }
-    }
-    $Topics['guest hostname'].Syntax += @($catalog | Where-Object { $_.Id -like 'hostname *' } | ForEach-Object Syntax)
-    $Topics['guest'] = [pscustomobject]@{ Purpose = 'Manage Debian inside a selected VM while preserving legacy local inventory.'; Story = 'Proxmox, the guest operating system and a saved SSH alias identify separate things.'; Syntax = @('pmx guest [vmid|name]') + @($catalog.Syntax) + @('pmx guest --all hostname check'); Example = @('pmx guest 102 access','pmx guest 102 hostname check','pmx guest 102 hostname sync --dry-run'); Native = @('Proxmox management queries and verified guest SSH operations'); Safety = 'Only previously verified SSH links permit guest changes. Agent reads are explicit. Use --dry-run to preview changes. Never include credentials in arguments.' }
-    $shortcut = Get-Command guest -ErrorAction SilentlyContinue
-    if ($shortcut.CommandType -eq 'Alias' -and $shortcut.Definition -eq 'Invoke-PmxGuestShortcut') { $Topics['guest'].Example += 'guest 102 hostname check' }
-    else { $Topics['guest'].Safety += ' Use the canonical pmx guest syntax when the short name is occupied.' }
-    $Topics['vm rename'] = [pscustomobject]@{ Purpose = 'Change the Proxmox display name.'; Story = 'The VM label and Debian hostname are separate.'; Syntax = @('pmx vm rename <vm> <name> [--dry-run]'); Example = @('pmx vm rename 102 new-lab --dry-run'); Native = @('qm set <vmid> --name <name> --digest <digest>'); Safety = 'Confirm the VM and configuration digest. Cloud-init name propagation requires review.' }
 }

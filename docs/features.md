@@ -131,7 +131,7 @@
   check exclusions with `pmx zfs candidates` and select whole disks in explicit pairs with
   `pmx zfs plan`. Save only a matching native preview. `pmx zfs verify` checks each pair,
   original partitions, health and capacity. `pmx zfs apply` is limited to review.
-  Use `pmx help zfs` offline. Live additions await disposable hardware validation.
+  Use `pmx help` offline. Live additions await disposable hardware validation.
 
 - **[Resource pools and VM startup](proxmox-resource-pools.md)** — `pmx tree` shows existing
   groups and guests across nodes. `pmx pool list` and `pmx pool status` distinguish direct
@@ -159,12 +159,15 @@
   provisioned capacity, and current availability for every virtual disk
 - **State-race protection** - PMX re-reads identity/config after confirmation, uses Proxmox
   config digests where supported, and verifies the postcondition
-- **Executable help** - `pmx help` lists every routed operation with required arguments;
-  `pmx help vm`, `pmx help disk`, `pmx help snapshot`, and action topics provide purpose,
-  syntax, examples, native equivalents, and safety boundaries
+- **[VM configuration and clone placement](proxmox.md)** — `pmx vm config` includes pending
+  edits by default. Use `--current` to exclude them. Clone directly into a visible resource
+  pool with `--pool`. Follow-up settings wait for verified membership.
+- **Offline reference** — `pmx help` and inline help flags show all commands, arguments,
+  examples, native equivalents and safety guidance on one page.
 - **Guest operating-system management** - `pmx guest <vm> <action>` uses a separately verified
   SSH association for Debian hostname, service, user, Docker and package operations, with guarded
-  changes and explicit agent reads. See the [guest administration guide](proxmox-guest.md).
+  changes. Explicit agent setup can read the public host fingerprint and synchronise a
+  Debian hostname before SSH. See the [guest administration guide](proxmox-guest.md).
 - **Educational output** - `--explain`, `--show-native`, `--dry-run`, `--json`, and
   human-readable tables reveal what PowerFlow is doing without exposing the saved SSH endpoint
 - **Automation-safe clone JSON** - Clone output separates the requested plan from the verified

@@ -36,7 +36,9 @@ function Get-PmxConfiguredNetworkAdapters {
             $value = "$(ConvertTo-PmxDisplayText $pair[1])"
             # Proxmox places the adapter model/MAC pair first. Treat that position as
             # authoritative so new model names do not silently lose their identity.
-            if ($partIndex -eq 0 -and $key -notin @('bridge', 'firewall', 'tag', 'link_down', 'rate', 'mtu', 'queues', 'trunks')) {
+            if ($key -eq 'model') { $model=$value }
+            elseif ($key -eq 'macaddr') { $rawMac=$value }
+            elseif ($partIndex -eq 0 -and $key -notin @('bridge', 'firewall', 'tag', 'link_down', 'rate', 'mtu', 'queues', 'trunks')) {
                 if (-not $model) { $model = $key }
                 if (-not $rawMac) { $rawMac = $value }
             }

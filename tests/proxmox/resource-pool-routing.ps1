@@ -4,25 +4,23 @@ function Write-PmxAuditRecord { throw 'Unexpected audit' }
 function Invoke-ProxmoxManagementChange { throw 'Unexpected proposal or change' }
 function Invoke-PmxGuestSsh { throw 'Unexpected guest access' }
 $overview = Get-PoolText { pmx help }
+Assert-PmxEqual $overview (Get-PoolText { pmx pool }) 'Bare pool help'
+Assert-PmxEqual $overview (Get-PoolText {pmx vm rename 204 demo-two --help}) 'Rename help'
+Assert-PmxTest ($overview -match 'pmx pools inspects host storage') 'Lost pool family distinction'
+function Show-PmxHelp { 'complete reference' }
 foreach ($form in Import-Csv (Join-Path $fixtureDir 'expected-help.csv')) {
     Assert-PmxTest ($overview.Contains($form.Syntax)) "Missing overview $($form.Syntax)"
-    $topic = $form.Topic.Split(' ') | Select-Object -Skip 1
-    $expected = Get-PoolText { pmx @topic }
-    foreach ($label in 'PURPOSE','SYNTAX','EXAMPLE','NATIVE','SAFETY') {
-        Assert-PmxTest ($expected.Contains($label)) "$label missing in $($form.Topic)"
-    }
+    $expected='complete reference'
     foreach ($flag in '-h','--help','/?') {
         $with = @($form.InlineHelp.Split(' ') | Select-Object -Skip 1)
         $with[-1]=$flag
-        $without = @($form.Topic.Split(' ') | Select-Object -Skip 2) + $flag
+        $without = @($form.Action.Split(' ')) + $flag
         $first = @($flag) + @($with | Select-Object -SkipLast 1)
         foreach ($tokens in $with,$without,$first) {
             Assert-PmxEqual $expected (Get-PoolText { pmx @tokens }) "Mismatched help $tokens"
         }
     }
 }
-Assert-PmxTest ($overview -match 'storage/ZFS' -and (Get-PoolText { pmx pool }) -ceq (Get-PoolText { pmx help pool })) 'Lost pool family distinction'
-Assert-PmxEqual (Get-PoolText {pmx help vm rename}) (Get-PoolText {pmx vm rename 204 demo-two --help}) 'Rename topic'
 Assert-PmxTest (!$script:calls.Count) 'Help reached the adapter'
 Write-PmxTestPass 'PF54-001..004,009 offline catalog, flags, family and unchanged rename'
 

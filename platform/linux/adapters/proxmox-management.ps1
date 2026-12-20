@@ -10,6 +10,7 @@
 # ==============================================================================
 
 . (Join-Path $PSScriptRoot '../../common/proxmox-resource-pools.ps1')
+. (Join-Path $PSScriptRoot '../../common/proxmox-agent.ps1')
 
 function New-PmxManagementResult {
     param(
@@ -178,7 +179,7 @@ function ConvertTo-PmxManagementVmid {
     param($Value)
 
     $text = "$Value"
-    if ($text -notmatch '^[1-9][0-9]{2,8}$') { return $null }
+    if ($Value -is [array] -or $text -notmatch '\A[1-9][0-9]{2,8}\z') { return $null }
     $vmid = 0
     if (-not [int]::TryParse($text, [ref]$vmid) -or $vmid -gt 999999999) { return $null }
     return "$vmid"
@@ -202,6 +203,7 @@ function New-PmxManagementTokenResult {
 function New-PmxManagementQueryTokens {
     param([string]$Operation, [hashtable]$Parameters)
 
+    if ($Operation -in 'vm-guest-fingerprint','vm-guest-hostname-state') { return New-PmxAgentSetupTokens $Operation $Parameters }
     if ($Operation -like 'resource-pool-*') { return New-PmxPoolManagementTokens $Operation $Parameters }
     $name = "$Operation".ToLowerInvariant()
     $allowed = switch ($name) {
@@ -344,10 +346,11 @@ function Get-PmxManagementDigestTokens {
 function New-PmxManagementChangeTokens {
     param([string]$Operation, [hashtable]$Parameters)
 
+    if ($Operation -eq 'vm-guest-hostname-sync') { return New-PmxAgentSetupTokens $Operation $Parameters -Change }
     if ($Operation -like 'resource-pool-*') { return New-PmxPoolManagementTokens $Operation $Parameters -Change }
     $name = "$Operation".ToLowerInvariant()
     $allowed = switch ($name) {
-        'vm-clone'      { @('SourceVmid', 'NewVmid', 'Name', 'Full') }
+        'vm-clone'      { @('SourceVmid', 'NewVmid', 'Name', 'Full', 'Pool') }
         'vm-set-cpu'    { @('Vmid', 'Cores', 'Digest') }
         'vm-rename'     { @('Vmid', 'Node', 'Name', 'Digest') }
         'vm-set-memory' { @('Vmid', 'MemoryMiB', 'Digest') }
@@ -375,13 +378,13 @@ function New-PmxManagementChangeTokens {
         if ($null -eq $newVmid) { return New-PmxManagementTokenResult $false @() "Parameter 'NewVmid' must be from 100 through 999999999." }
         if ($sourceVmid -eq $newVmid) { return New-PmxManagementTokenResult $false @() 'SourceVmid and NewVmid must be different.' }
         $vmName = "$($vmNameValue.Value)"
-        if ($vmName -notmatch '^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$') {
+        if ($Parameters.Name -isnot [string] -or $vmName -notmatch '\A[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\z') {
             return New-PmxManagementTokenResult $false @() "Parameter 'Name' must be a 1-63 character VM name containing letters, digits, or internal hyphens."
         }
         if ($Parameters.ContainsKey('Full') -and -not (Test-PmxManagementFullCloneValue $Parameters['Full'])) {
             return New-PmxManagementTokenResult $false @() 'Only independent full clones are supported.'
         }
-        return New-PmxManagementTokenResult $true @('qm', 'clone', $sourceVmid, $newVmid, '--name', $vmName, '--full', '1') ''
+        return New-PmxFullCloneTokens $sourceVmid $newVmid $vmName $Parameters
     }
 
     $vmidValue = Get-PmxManagementRequiredParameter $Parameters 'Vmid'
@@ -495,6 +498,10 @@ $script:PF_PmxPayloadMaxLength = 1048576
 function Format-PmxManagementNativeCommand {
     param($Connection, [string[]]$Tokens)
 
+    if ($Tokens.Count -gt 12 -and $Tokens[7] -ceq '/bin/bash' -and $Tokens[12] -ceq 'powerflow') {
+        $description = if ($Tokens.Count -gt 13) { '[guarded hostname sync]' } else { '[hostname inspection]' }
+        $Tokens = @($Tokens[0..6]) + $description
+    }
     if ($Connection.Transport -eq 'local') { return ($Tokens -join ' ') }
     $label = "$(Get-PmxManagementConnectionValue $Connection 'Label')"
     if ($label -notmatch '^[a-z0-9][a-z0-9_-]{0,63}$') { $label = 'saved-server' }
@@ -549,11 +556,11 @@ function Invoke-PmxManagementNative {
         $arguments = @(
             '-o', 'BatchMode=yes', '-o', "ConnectTimeout=$($Connection.TimeoutSeconds)",
             '-p', "$($Connection.Port)", $Connection.Target
-        ) + @($Tokens)
+        ) + @(Get-PmxAgentRemoteTokens $Tokens)
     }
 
     if ($Tokens.Count -ge 3 -and ($Tokens[0..2] -join ' ') -eq 'qm guest exec') {
-        # The guest operation is a fixed read, but the SSH process itself must also
+        # The guest operation has a timeout, but the SSH process itself must also
         # finish within a bound. Use the shared platform process capture for this path.
         if (-not (Get-Command Invoke-PmxGuestProcess -ErrorAction SilentlyContinue)) {
             return [pscustomobject]@{ Success = $false; Output = @(); StdOut = @(); StdErr = @(); Error = 'Bounded guest transport unavailable.'; ExitCode = $null; NativeCommand = $nativeCommand }
@@ -631,6 +638,7 @@ function Invoke-ProxmoxManagementQuery {
     if (-not $resolved.Success) { return New-PmxManagementResult $false $null $resolved.Error $null '' }
 
     $run = Invoke-PmxManagementNative $resolved.Data $tokens.Tokens
+    if ($Operation -in 'vm-guest-fingerprint','vm-guest-hostname-state') { return ConvertFrom-PmxAgentSetupReply $run }
     if ($Operation -eq 'guests-service') {
         # is-enabled reports a single word, even for a disabled or masked service.
         # SSH through a PowerShell login shell can reduce exit 4 (not found) to 1.
@@ -708,6 +716,7 @@ function Invoke-ProxmoxManagementChange {
     }
 
     $run = Invoke-PmxManagementNative $resolved.Data $tokens.Tokens
+    if ($Operation -eq 'vm-guest-hostname-sync') { return ConvertFrom-PmxAgentSetupReply $run }
     if (-not $run.Success) {
         if ($Operation -like 'resource-pool-*') {
             $kind = if ($run.ExitCode -eq 255) { (Get-PmxManagementRemoteFailure $run).Kind }

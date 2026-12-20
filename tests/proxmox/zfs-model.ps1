@@ -8,14 +8,14 @@ function Assert-ZfsBlocked {
 }
 $overview=Get-ZfsText { pmx help }
 foreach ($verb in 'status','candidates','plan','apply','verify') {
-    $topic=Get-ZfsText { pmx help zfs $verb }
-    Assert-PmxTest ($overview.Contains("pmx zfs $verb") -and $topic.Contains('NATIVE') -and $topic.Contains('SAFETY')) "Missing $verb"
+    $topic=$overview
+    Assert-PmxTest ($overview.Contains("pmx zfs $verb") -and $topic.Contains('Native  ') -and $topic.Contains('Live additions are disabled')) "Missing $verb"
     foreach ($flag in '-h','--help','/?') {
         Assert-PmxEqual $topic (Get-ZfsText {pmx zfs $verb labpool $flag}) 'Inline help'
         Assert-PmxEqual $topic (Get-ZfsText {pmx $flag zfs $verb}) 'Leading help'
     }
 }
-Assert-PmxEqual (Get-ZfsText {pmx help zfs}) (Get-ZfsText {pmx zfs}) 'Family help'
+Assert-PmxEqual $overview (Get-ZfsText {pmx zfs}) 'Family help'
 foreach ($bad in 'status','status -f','status ../lab','status a/b','plan tank --yes','plan tank --force','plan tank --dry-run','apply ./plan','verify tool','delete tank','apply tank','status a b','status a;id') {
     $words=$bad.Split(' ')
     Assert-PmxTest ((Get-ZfsText { pmx zfs @words }) -match 'Expected one') "Accepted $bad"

@@ -136,7 +136,7 @@ Assert-PmxTest ($okRendered -notmatch 'Continue manually') 'a fully successful r
 # ---- the command surface -------------------------------------------------------------
 $clone = [regex]::Match($text, '(?ms)^function Invoke-PmxVmClone \{.*?\n\}').Value
 Assert-PmxTest ($clone.Length -gt 0) 'could not extract Invoke-PmxVmClone'
-foreach ($option in @('vmid', 'cores', 'memory', 'grow-by')) {
+foreach ($option in @('vmid', 'cores', 'memory', 'grow-by', 'pool')) {
     Assert-PmxTest ($clone -match "'$option'") "clone should accept --$option"
 }
 Assert-PmxTest ($clone -match "switches\['show'\] = 'Show'") 'clone should accept --show'

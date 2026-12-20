@@ -60,4 +60,4 @@ The service check runs only when the connected node is the verified owner. If an
 
 ## Offline help and examples
 
-`pmx help tree`, bare `pmx pool`, `pmx help pool move` and `pmx help vm autostart` work offline. Use `-h`, `--help` or `/?` even after operands. See [captured help and simulated examples](plan/v5.4.0/verification-help.txt) and the [verification scope](plan/v5.4.0/verification.md).
+`pmx help`, bare `pmx pool` and inline `-h`, `--help` or `/?` show the [complete offline reference](plan/v5.6.0/verification-help.txt). To assign a new VM directly, preview `pmx vm clone 900 lab-web --pool Web/Demo --dry-run`. See [clone placement and verification](proxmox.md#clone-into-a-resource-pool).

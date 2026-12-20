@@ -139,6 +139,8 @@ function Get-PmxGuestNativePreview {
     if ($Invocation.Via -eq 'agent') {
         $vmid = $Target.Vm.VmId
         $command = switch ($action) {
+            'ssh fingerprint' { '/usr/bin/ssh-keygen -l -E sha256 -f /etc/ssh/ssh_host_ed25519_key.pub' }
+            'hostname sync' { '[guarded hostname sync]' }
             'network' { return "qm guest cmd $vmid network-get-interfaces; fixed agent ip route, ip -6 route and resolver reads" }
             'whoami' { '/usr/bin/id' }
             'os' { return "qm guest exec $vmid --timeout 15 -- /bin/cat /etc/os-release; qm guest exec $vmid --timeout 15 -- /usr/bin/uname -srmo" }
@@ -172,7 +174,10 @@ function Confirm-PmxGuestChange {
         Action = $Invocation.Route.Id; Before = $Plan.Before; After = $Plan.After
     }
     $warnings = @()
-    if ($Invocation.Route.Effect -eq 'Change' -and $Invocation.Route.Id -notlike 'docker *' -and $Invocation.Route.Id -ne 'user password') { $warnings += 'This operation requires guest administrator privileges. A non-root login uses the native sudo prompt.' }
+    if ($Invocation.Via -eq 'agent') {
+        $fields['Host key'] = $Plan.Fingerprint
+        $warnings += 'Privileged QEMU Guest Agent action. Back up /etc/hostname and /etc/hosts, edit only the reviewed 127.0.1.1 name and run hostnamectl set-hostname. SSH trust stays unchanged.'
+    } elseif ($Invocation.Route.Effect -eq 'Change' -and $Invocation.Route.Id -notlike 'docker *' -and $Invocation.Route.Id -ne 'user password') { $warnings += 'This operation requires guest administrator privileges. A non-root login uses the native sudo prompt.' }
     if ($Invocation.Route.Id -like 'hostname *') { $warnings += 'The Proxmox label and saved SSH shortcut remain independent. Recovery files are created on the guest before changes.' }
     if ($Invocation.Route.Id -match '^service (stop|restart|reload)$|^docker (stop|restart)$|^upgrade$') { $warnings += 'This may interrupt the selected workload. Service changes can affect dependent workloads.' }
     if ($Invocation.Route.Id -like 'user *') { $warnings += 'Passwords must be entered in the native terminal. Locking a password can leave SSH keys usable.' }
@@ -241,6 +246,8 @@ function Invoke-PmxGuestOne {
     if (-not $Target.Success) { return New-PmxGuestOutcome 'refused' $Target.Error }
     $route = $Invocation.Route.Id
     if ($Invocation.Via -eq 'agent') {
+        if ($route -in 'ssh fingerprint','hostname sync') { return Invoke-PmxGuestSetup $Session $Target $Invocation }
+        if ($Invocation.Route.Effect -ne 'Read') { return New-PmxGuestOutcome 'refused' 'Unsupported agent operation.' }
         $agentResult = Invoke-PmxGuestAgentRead -Session $Session -Target $Target -Operation $route
         if (-not $agentResult.Success) { return New-PmxGuestOutcome 'unavailable' "Agent read unavailable ($($agentResult.Kind))." }
         return New-PmxGuestOutcome 'read' 'Explicit agent read completed.' (ConvertTo-PmxGuestReadData $Invocation $Target $agentResult)

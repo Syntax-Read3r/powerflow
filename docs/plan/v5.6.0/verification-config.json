@@ -1,0 +1,128 @@
+{
+  "Success": true,
+  "Vm": {
+    "VmId": 4102,
+    "Name": "lab-web",
+    "Node": "lab-node",
+    "Pool": "Web/Demo",
+    "PoolReported": true,
+    "Status": "stopped",
+    "Template": false,
+    "CpuUsage": 0.0,
+    "CpuCount": 0,
+    "MemoryBytes": 0,
+    "MaxMemory": 0,
+    "DiskBytes": 0,
+    "MaxDisk": 0,
+    "Uptime": 0
+  },
+  "Config": {
+    "name": "lab-web",
+    "agent": 1,
+    "boot": "order=scsi0;ide2;net0",
+    "cores": 2,
+    "cpu": "x86-64-v2-AES",
+    "sockets": 1,
+    "memory": 4096,
+    "ide2": "none,media=cdrom",
+    "scsi0": "local-zfs:vm-4102-disk-1,discard=on,iothread=1,size=32G",
+    "net0": "virtio=02:00:00:00:00:01,bridge=vmbr0,firewall=1"
+  },
+  "Status": {
+    "status": "stopped",
+    "uptime": 0
+  },
+  "Disks": [
+    {
+      "Disk": "scsi0",
+      "Storage": "local-zfs",
+      "Backing": "local-zfs:vm-4102-disk-1",
+      "Size": "32G",
+      "SizeBytes": 34359738368,
+      "Raw": "local-zfs:vm-4102-disk-1,discard=on,iothread=1,size=32G",
+      "Roles": [
+        "boot"
+      ],
+      "BootOrder": 1,
+      "SizeMiB": 32768.0,
+      "SizeGiB": 32.0,
+      "SizeDisplay": "32 GiB"
+    }
+  ],
+  "Error": "",
+  "Diagnostics": null,
+  "Warnings": [],
+  "View": {
+    "Mode": "Configured, including pending edits",
+    "Current": false,
+    "Pool": {
+      "State": "assigned",
+      "Id": "Web/Demo"
+    },
+    "Cpu": {
+      "Model": "x86-64-v2-AES",
+      "Sockets": 1,
+      "Cores": 2,
+      "Total": 2,
+      "Vcpus": null
+    },
+    "MemoryBytes": 4294967296,
+    "BalloonMiB": null,
+    "BalloonSpecified": false,
+    "Startup": null,
+    "BootOrder": [
+      "scsi0",
+      "ide2",
+      "net0"
+    ],
+    "Agent": "Enabled",
+    "Interfaces": [
+      {
+        "Slot": 0,
+        "Adapter": {
+          "Adapter": "net0",
+          "AdapterNumber": 0,
+          "Model": "virtio",
+          "Bridge": "vmbr0",
+          "MacAddress": "02:00:00:00:00:01",
+          "RawMacAddress": "02:00:00:00:00:01",
+          "Firewall": true,
+          "Vlan": null,
+          "Link": "configured-up",
+          "RateLimitMbps": null,
+          "Mtu": null,
+          "MatchedInterfaces": [],
+          "Raw": "virtio=02:00:00:00:00:01,bridge=vmbr0,firewall=1"
+        },
+        "IpConfig": null,
+        "IPv4": null,
+        "Gateway": null,
+        "IPv6": null,
+        "Gateway6": null
+      }
+    ],
+    "Media": [
+      {
+        "Slot": "ide2",
+        "Media": "CD/DVD",
+        "Backing": "none",
+        "Storage": null,
+        "Empty": true,
+        "SizeBytes": null,
+        "Discard": null,
+        "IoThread": null
+      },
+      {
+        "Slot": "scsi0",
+        "Media": "Disk",
+        "Backing": "local-zfs:vm-4102-disk-1",
+        "Storage": "local-zfs",
+        "Empty": false,
+        "SizeBytes": 34359738368,
+        "Discard": "on",
+        "IoThread": "1"
+      }
+    ],
+    "Warnings": []
+  }
+}

@@ -5,6 +5,10 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 . (Join-Path $root 'components/proxmox/guest-operations.ps1')
 . (Join-Path $root 'components/proxmox/guest.ps1')
 . (Join-Path $root 'platform/common/guest-ssh.ps1')
+. (Join-Path $root 'platform/common/proxmox-agent.ps1')
+$program=Get-PmxAgentHostnameScript -Change
+$remote=@(Get-PmxAgentRemoteTokens @('qm','guest','exec','4102','--timeout','15','--','/bin/bash','--noprofile','--norc','-c',$program,'powerflow'))
+Assert-PmxTest ($remote.Count -eq 13 -and $remote[11] -ceq "'$program'" -and !$program.Contains("'")) 'Remote fixed program quoting'
 $testShell = Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })
 $result = Invoke-PmxGuestProcess -Executable $testShell -Arguments @('-NoProfile','-Command','[Console]::Write("fixture-output")') -TimeoutSeconds 10
 Assert-PmxTest ($result.Success -and $result.Output -ceq 'fixture-output') 'Captured transport lost exact stdout.'

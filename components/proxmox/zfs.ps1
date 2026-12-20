@@ -252,12 +252,12 @@ function Invoke-PmxZfsReview {
 
 function Invoke-PmxZfsCommand {
     param([object[]]$Arguments)
-    if (!$Arguments.Count) { Show-PmxTopicHelp 'zfs'; return }
+    if (!$Arguments.Count) { Show-PmxHelp; return }
     $verb=$Arguments[0]
     $key=$Arguments[1]
     if ($Arguments.Count -ne 2 -or $verb -isnot [string] -or $verb -cnotin 'status','candidates','plan','apply','verify' -or
         $key -isnot [string] -or $(if ($verb -in 'apply','verify') { $key -cnotmatch '\A[a-f0-9]{64}\z' } else { !(Test-PmxZfsPoolName $key) })) {
-        Write-Host 'Expected one pool name or saved plan ID. No flags or paths. Run pmx help zfs.' -ForegroundColor Red
+        Write-Host 'Expected one pool name or saved plan ID. No flags or paths. Run pmx help.' -ForegroundColor Red
         return
     }
     try {

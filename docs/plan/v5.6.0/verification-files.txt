@@ -1,0 +1,4 @@
+PASS  Drift and changed key stopped before backups.
+PASS  Both original files backed up under 0700. File permissions retained.
+PASS  Exact replacement preserved aliases, tabs, comments, localhost and IPv6.
+PASS  Fresh synthetic name and resolution checks.

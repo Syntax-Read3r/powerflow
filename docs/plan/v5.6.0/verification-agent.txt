@@ -1,0 +1,69 @@
+linux  ["qm","guest","exec","4102","--timeout","15","--","/usr/bin/ssh-keygen","-l","-E","sha256","-f","/etc/ssh/ssh_host_ed25519_key.pub"]
+windows  ["qm","guest","exec","4102","--timeout","15","--","/usr/bin/ssh-keygen","-l","-E","sha256","-f","/etc/ssh/ssh_host_ed25519_key.pub"]
+
+  VM 4102 lab-web / lab-node
+  Result        read: Explicit agent read completed.
+  ProxmoxName   lab-web
+  Static        lab-base
+  Runtime       lab-base
+  Assessment    mismatch
+  Ownership     unknown
+
+  VM 4102 lab-web / lab-node
+  Result        read: Compare this public fingerprint with your SSH client. Trust settings are unchanged.
+  Vmid          4102
+  Name          lab-web
+  Node          lab-node
+  Source        QEMU Guest Agent
+  KeyType       ED25519
+  Bits          256
+  Fingerprint   SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+  Native        qm guest exec 4102 --timeout 15 -- /usr/bin/ssh-keygen -l -E sha256 -f /etc/ssh/ssh_host_ed25519_key.pub
+
+
+⚠️  GUEST CHANGE
+──────────────────────────────────────────────────────────────
+  Target        lab-node / VM 4102 / lab-web
+  Guest login   QEMU Guest Agent (privileged)
+  Guest hostname lab-base
+  Action        hostname sync
+  Before        lab-base and 127.0.1.1 lab-base
+  After         lab-web and 127.0.1.1 lab-web
+  Host key      SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+  Native        qm guest exec 4102 --timeout 15 -- [guarded hostname sync]
+  ⚠ Privileged QEMU Guest Agent action. Back up /etc/hostname and /etc/hosts, edit only the reviewed 127.0.1.1 name and run hostnamectl set-hostname. SSH trust stays unchanged.
+  ⚠ The Proxmox label and saved SSH shortcut remain independent. Recovery files are created on the guest before changes.
+  ✅ Dry run complete — no Proxmox state was changed.
+  VM 4102 lab-web / lab-node
+  Result        preview: No change or backup made.
+
+  VM 4102 lab-web / lab-node
+  Result        verified: Hostname synchronised. Host key unchanged.
+  Backup        /var/backups/powerflow-hostname-746f4d2b5ed24b768ad22916c96d90a9
+  Hostname      lab-web verified, including files and local resolution
+  Fingerprint   SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA unchanged
+
+  VM 4102 lab-web / lab-node
+  Result        read: Explicit agent read completed.
+  ProxmoxName   lab-web
+  Static        lab-web
+  Runtime       lab-web
+  Assessment    match
+  Ownership     unknown
+
+  VM 4102 lab-web / lab-node
+  Result        unchanged: Names, mapping and resolution agree. No backup or change needed.
+  Fingerprint   SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+
+Preview and 20 refusal or cancellation cases each made zero writes.
+Verified sync made one write, three state reads and three key reads. Repeating it made zero additional writes.
+failed  writes=1  outcome=uncertain  verification reads=1
+pending  writes=1  outcome=uncertain  verification reads=1
+timeout  writes=1  outcome=uncertain  verification reads=1
+signal  writes=1  outcome=uncertain  verification reads=1
+truncated  writes=1  outcome=uncertain  verification reads=1
+lost  writes=1  outcome=uncertain  verification reads=1
+dns  writes=1  outcome=uncertain  verification reads=1
+key-changed  writes=1  outcome=warning  verification reads=1
+missing-after  writes=1  outcome=warning  verification reads=1
+missing  writes=1  outcome=warning  verification reads=1

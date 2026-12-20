@@ -95,11 +95,13 @@ Shared domain logic, loaded in dependency order:
 10. **network** — `server-privacy.ps1` before `servers.ps1`; the router delegates native SSH
     argument construction and authenticated endpoint display to that privacy boundary.
 11. **proxmox guest management** — after existing PMX shared, VM and mutation modules, load
-    `guest-catalog`, `guest-operations`, `guest-connection`, `guest-change` and `guest` before
+    `guest-catalog`, `guest-operations`, `guest-connection`, `guest-change`, `guest-agent` and `guest` before
     `help` and `command`. The Windows and Linux `guest-ssh` adapters load the common transport
     from `platform/common/guest-ssh.ps1`. Saved `srv` helpers resolve at call time.
 12. **Proxmox resource pools** — both management adapters load
-    `platform/common/proxmox-resource-pools.ps1`. After `guest`, load `resource-pool-catalog`,
+    `platform/common/proxmox-resource-pools.ps1` and `platform/common/proxmox-agent.ps1`.
+    Load `vm-config` after `vm-read`. Network and membership helpers resolve at call time.
+    After `guest`, load `resource-pool-catalog`,
     `resource-pool-model`, `resource-pool-read` and `resource-pool-change` in that order.
 13. **Local ZFS** — load `zfs-model` and `zfs` after the resource pool components.
     The platform loader supplies `proxmox-zfs` and the Linux-only `proxmox-zfs-store`.

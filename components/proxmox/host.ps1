@@ -130,7 +130,7 @@ function Show-PmxManagedNodeStatus {
 
     $parsed = Get-PmxManagementReadOptions -Arguments $Arguments
     if (-not $parsed.Success) { Write-Host "❌ $($parsed.Error)" -ForegroundColor Red; return }
-    if ($parsed.Options.Help) { Show-PmxTopicHelp 'node status'; return }
+    if ($parsed.Options.Help) { Show-PmxHelp; return }
     $session = Get-PmxManagementSession
     if (-not $session.Success) { Write-PmxDisconnectedState -Session $session; return }
     $result = Invoke-ProxmoxManagementQuery -Operation 'node-status' -Connection $session.Connection -Parameters @{ Node = $session.Node }
@@ -161,7 +161,7 @@ function Show-PmxManagedStorage {
 
     $parsed = Get-PmxManagementReadOptions -Arguments $Arguments
     if (-not $parsed.Success) { Write-Host "❌ $($parsed.Error)" -ForegroundColor Red; return }
-    if ($parsed.Options.Help) { Show-PmxTopicHelp 'storage list'; return }
+    if ($parsed.Options.Help) { Show-PmxHelp; return }
     $session = Get-PmxManagementSession
     if (-not $session.Success) { Write-PmxDisconnectedState -Session $session; return }
     $result = Invoke-ProxmoxManagementQuery -Operation 'storage-list' -Connection $session.Connection -Parameters @{ Node = $session.Node }
@@ -196,7 +196,7 @@ function Show-PmxDiscovery {
 
     $parsed = Get-PmxManagementReadOptions -Arguments $Arguments
     if (-not $parsed.Success) { Write-Host "❌ $($parsed.Error)" -ForegroundColor Red; return }
-    if ($parsed.Options.Help) { Show-PmxTopicHelp 'discover'; return }
+    if ($parsed.Options.Help) { Show-PmxHelp; return }
     $session = Get-PmxManagementSession
     if (-not $session.Success) { Write-PmxDisconnectedState -Session $session; return }
 

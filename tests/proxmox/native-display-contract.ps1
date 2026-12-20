@@ -22,6 +22,9 @@
 
 . (Join-Path $PSScriptRoot 'test-helpers.ps1')
 . (Join-Path $PSScriptRoot '..' '..' 'components' 'proxmox' 'shared.ps1')
+. (Join-Path $PSScriptRoot '../../components/proxmox/guest.ps1')
+$preview=Get-PmxGuestNativePreview @{Via='agent';Route=@{Id='hostname sync'}} @{Vm=@{VmId=4102}} @{Hosts='PRIVATE-MARKER'}
+Assert-PmxEqual 'qm guest exec 4102 --timeout 15 -- [guarded hostname sync]' $preview 'Private file or script in preview'
 
 $fields = [ordered]@{ VM = '103 web-prod'; Requested = 'start' }
 

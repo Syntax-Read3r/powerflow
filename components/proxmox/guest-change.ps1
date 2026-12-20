@@ -3,16 +3,16 @@ function Get-PmxGuestHostnamePlan {
     param([string]$Old, [string]$Next, [string]$Hosts)
     $review = [pscustomobject]@{ State = 'review'; Hosts = $Hosts; EditHosts = $false }
     if (-not (Test-PmxGuestName $Old) -or -not (Test-PmxGuestName $Next)) { return $review }
-    if ($Old -ceq $Next) { return [pscustomobject]@{ State = 'unchanged'; Hosts = $Hosts; EditHosts = $false } }
     $matchingLines = 0
     $newLines = @()
     foreach ($line in ($Hosts -split '(?<=\n)')) {
         $beforeComment = ($line -split '#', 2)[0]
         $tokens = @($beforeComment.Trim() -split '\s+' | Where-Object { $_ })
         $oldTokens = @($tokens | Where-Object { $_ -ieq $Old })
-        if (@($tokens | Where-Object { $_ -like "$Old.*" -or $_ -like "$Old-*" -or $_ -ieq $Next }).Count) { return $review }
+        if ($tokens.Count -and $tokens[0] -eq '127.0.1.1' -and !$oldTokens.Count) { return $review }
+        if (@($tokens | Where-Object { $_ -like "$Old.*" -or $_ -like "$Old-*" -or $_ -like "$Next.*" -or ($_ -ieq $Next -and $Old -cne $Next) }).Count) { return $review }
         if ($oldTokens.Count) {
-            if ($oldTokens.Count -ne 1 -or $tokens[0] -ne '127.0.1.1') { return $review }
+            if ($oldTokens.Count -ne 1 -or $oldTokens[0] -cne $Old -or $tokens[0] -ne '127.0.1.1') { return $review }
             $matchingLines++
             $pattern = '(?<!\S)' + [regex]::Escape($Old) + '(?!\S)'
             $prefix = [regex]::Replace($beforeComment, $pattern, $Next, [Text.RegularExpressions.RegexOptions]::IgnoreCase)
@@ -21,6 +21,7 @@ function Get-PmxGuestHostnamePlan {
         $newLines += $line
     }
     if ($matchingLines -ne 1) { return $review }
+    if ($Old -ceq $Next) { return [pscustomobject]@{ State = 'unchanged'; Hosts = $Hosts; EditHosts = $false } }
     return [pscustomobject]@{ State = 'plan'; Hosts = $newLines -join ''; EditHosts = $true }
 }
 

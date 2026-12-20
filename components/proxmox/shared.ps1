@@ -70,6 +70,25 @@ function ConvertTo-PmxDisplayText {
     return ($text -replace '[\r\n\t\p{Cf}\u0080-\u009F\u2028\u2029]', ' ').Trim()
 }
 
+function Get-PmxTextWidth {
+    try { $width = $Host.UI.RawUI.WindowSize.Width } catch { $width = 0 }
+    if ($width -lt 32) { return 100 }
+    return [Math]::Min(112,[int]$width - 1)
+}
+
+function Format-PmxWrappedLine {
+    param([string]$Text, [int]$Width, [string]$Prefix = '  ', [string]$Continuation = '    ')
+    while ($Text.Length + $Prefix.Length -gt $Width) {
+        $max = [Math]::Max(1,$Width - $Prefix.Length)
+        $cut = $Text.LastIndexOf(' ', $max)
+        if ($cut -lt 1) { $cut = $max }
+        $Prefix + $Text.Substring(0,$cut)
+        $Text = $Text.Substring($cut).TrimStart()
+        $Prefix = $Continuation
+    }
+    $Prefix + $Text
+}
+
 function Get-PmxGlobalSwitchMap {
     return @{
         'help'        = 'Help'
@@ -274,14 +293,25 @@ function Write-PmxJson {
 
 function Test-PmxVmId {
     param($Value)
-    if ("$Value" -cnotmatch '^[1-9][0-9]{2,8}$') { return $false }
+    if ("$Value" -cnotmatch '\A[1-9][0-9]{2,8}\z') { return $false }
     $number = 0
     return ([int]::TryParse("$Value", [ref]$number) -and $number -ge 100 -and $number -le 999999999)
 }
 
 function Test-PmxGuestName {
     param($Value)
-    return ("$Value" -cmatch '^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$')
+    return ("$Value" -cmatch '\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\z')
+}
+
+function Get-PmxAgentSetting {
+    param($Value)
+    if ($Value -is [array]) { return 'Unknown' }
+    $options = "$Value".Split(',')
+    if (@($options | Where-Object { $_ -cnotmatch '\A(?:(?:(?:enabled|freeze-fs-on-backup|fstrim_cloned_disks)=)?[01]|type=(?:isa|virtio))\z' }).Count) { return 'Unknown' }
+    $flags = @($options | Where-Object { $_ -match '^(?:enabled=|[01]$)' })
+    if ($flags.Count -ne 1 -or $flags[0] -cnotmatch '\A(?:enabled=)?([01])\z') { return 'Unknown' }
+    if ($Matches[1] -eq '1') { return 'Enabled' }
+    return 'Disabled'
 }
 
 function Confirm-PmxAmberPlan {

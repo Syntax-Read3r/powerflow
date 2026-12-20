@@ -381,7 +381,7 @@ function Show-PmxConfigView {
 
     $parsed = ConvertFrom-PmxArguments -Arguments $Arguments -SwitchOptions (Get-PmxGlobalSwitchMap) -MaxPositionals 0
     if (-not $parsed.Success) { Write-Host "❌ $($parsed.Error)" -ForegroundColor Red; return }
-    if ($parsed.Options.Help) { Show-PmxTopicHelp 'config show'; return }
+    if ($parsed.Options.Help) { Show-PmxHelp; return }
     $config = Get-PmxConfig
     if ($config.LoadError) { Write-Host "❌ $($config.LoadError)" -ForegroundColor Red; return }
     $mode = Get-PmxOutputMode -Options $parsed.Options -Config $config
@@ -415,7 +415,7 @@ function Invoke-PmxConfigCommand {
         'set' {
             $parsed = ConvertFrom-PmxArguments -Arguments $rest -SwitchOptions @{ 'help' = 'Help' } -MinPositionals 2 -MaxPositionals 2
             if (-not $parsed.Success) { Write-Host "❌ $($parsed.Error). Use: pmx config set <setting> <value>" -ForegroundColor Red; return }
-            if ($parsed.Options.Help) { Show-PmxTopicHelp 'config set'; return }
+            if ($parsed.Options.Help) { Show-PmxHelp; return }
             $result = Set-PmxConfigSetting -Setting $parsed.Positionals[0] -Value $parsed.Positionals[1]
             if (-not $result.Success) { Write-Host "❌ $($result.Error)" -ForegroundColor Red; return }
             Write-Host "✅ PMX setting '$($parsed.Positionals[0])' updated." -ForegroundColor Green
@@ -423,7 +423,7 @@ function Invoke-PmxConfigCommand {
         'reset' {
             $parsed = ConvertFrom-PmxArguments -Arguments $rest -SwitchOptions @{ 'help' = 'Help' } -MinPositionals 1 -MaxPositionals 1
             if (-not $parsed.Success) { Write-Host "❌ $($parsed.Error). Use: pmx config reset <setting|all>" -ForegroundColor Red; return }
-            if ($parsed.Options.Help) { Show-PmxTopicHelp 'config reset'; return }
+            if ($parsed.Options.Help) { Show-PmxHelp; return }
             $result = Reset-PmxConfigSetting -Setting $parsed.Positionals[0]
             if (-not $result.Success) { Write-Host "❌ $($result.Error)" -ForegroundColor Red; return }
             Write-Host "✅ PMX setting '$($parsed.Positionals[0])' reset." -ForegroundColor Green
@@ -431,7 +431,7 @@ function Invoke-PmxConfigCommand {
         'validate' {
             $parsed = ConvertFrom-PmxArguments -Arguments $rest -SwitchOptions @{ 'help' = 'Help' } -MaxPositionals 0
             if (-not $parsed.Success) { Write-Host "❌ $($parsed.Error)" -ForegroundColor Red; return }
-            if ($parsed.Options.Help) { Show-PmxTopicHelp 'config validate'; return }
+            if ($parsed.Options.Help) { Show-PmxHelp; return }
             $session = Get-PmxManagementSession
             if (-not $session.Success) { Write-PmxDisconnectedState -Session $session; return }
             Write-Host "✅ PMX configuration is valid; $($session.Connection.Transport) transport reached node $($session.Node)." -ForegroundColor Green
@@ -449,10 +449,10 @@ function Invoke-PmxConfigCommand {
                 Write-Host "     pmx vm config $action" -ForegroundColor Yellow
                 Write-Host "     pmx vm show $action" -ForegroundColor Yellow
                 Write-Host ''
-                Write-Host '   pmx help config   for the settings this namespace does manage' -ForegroundColor DarkGray
+                Write-Host '   pmx help   for the settings this namespace does manage' -ForegroundColor DarkGray
                 return
             }
-            Write-Host "❌ Unknown config action '$action'. Run: pmx help config" -ForegroundColor Red
+            Write-Host "❌ Unknown config action '$action'. Run: pmx help" -ForegroundColor Red
         }
     }
 }

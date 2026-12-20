@@ -37,7 +37,7 @@ function Get-PmxVirtualDisksFromConfig {
     foreach ($property in $Config.PSObject.Properties) {
         if ($property.Name -notmatch '^(ide|sata|scsi|virtio)\d+$') { continue }
         $raw = "$($property.Value)"
-        if ($raw -match '(^|,)media=cdrom(,|$)' -or $raw -match '(^|,)cloudinit(,|$)') { continue }
+        if ($raw -match '(^|,)media=cdrom(,|$)' -or $raw -match '(^|[:,/-])cloudinit(?:\.[a-z0-9]+)?(,|$)') { continue }
 
         $sizeText = ''
         $sizeBytes = 0L

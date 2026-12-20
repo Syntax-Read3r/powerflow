@@ -54,7 +54,8 @@ Write-PmxTestPass 'strict parser, identifiers, sizes, and display sanitization'
 function Register-PFCommand {}
 $script:routed = ''
 $script:routedArguments = @()
-function Show-PmxHelp { param([object[]]$TopicParts); $script:routed = 'help'; $script:routedArguments = @($TopicParts) }
+function Show-PmxHelp { $script:routed = 'help'; $script:routedArguments = @($args) }
+function Show-PmxVmConfig { param([object[]]$Arguments); $script:routed = 'vm-config'; $script:routedArguments = $Arguments }
 function Invoke-PmxVmCpuSet { param([object[]]$Arguments); $script:routed = 'vm-cpu-set'; $script:routedArguments = @($Arguments) }
 function Invoke-PmxVmMemorySet { param([object[]]$Arguments); $script:routed = 'vm-memory-set'; $script:routedArguments = @($Arguments) }
 function Invoke-PmxVmStart { param([object[]]$Arguments); $script:routed = 'vm-start'; $script:routedArguments = @($Arguments) }
@@ -102,7 +103,11 @@ pmx disk grow app-01 scsi1 3TiB
 Assert-PmxEqual @('app-01', 'scsi1', '3TiB') $script:routedArguments 'Router changed explicit positional growth arguments.'
 pmx snapshot create
 Assert-PmxTest ($script:routed -ceq 'snapshot-create') 'Snapshot create route did not reach its handler.'
-pmx help vm clone
+pmx vm config 4102 --current
+Assert-PmxTest ($script:routed -ceq 'vm-config') 'Detailed config route'
+Assert-PmxEqual @('4102','--current') $script:routedArguments 'Config arguments'
+pmx help
 Assert-PmxTest ($script:routed -ceq 'help') 'Help route did not work without a Proxmox connection.'
-Assert-PmxEqual @('vm', 'clone') $script:routedArguments 'Help topic tokens changed during routing.'
+Assert-PmxTest (!$script:routedArguments.Count) 'Help should be global'
+Assert-PmxTest (((pmx help vm clone 6>&1) -join '') -ceq 'Use pmx help') 'Nested topic should fail briefly'
 Write-PmxTestPass 'thin, collision-aware command routing'

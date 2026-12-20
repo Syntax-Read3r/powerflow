@@ -45,11 +45,9 @@ function Invoke-PmxManagementNative {
 }
 
 $overview = (pmx help 6>&1) -join ' '
-$vmHelp = (pmx help vm 6>&1) -join ' '
-$topic = (pmx help vm autostart 6>&1) -join ' '
-Assert-PmxTest ($overview -match 'pmx vm autostart' -and $vmHelp -match 'pmx vm autostart') 'Missing help listing.'
-Assert-PmxTest ($topic -match 'systemctl is-enabled pve-guests.service' -and $topic -match 'Read only') 'Missing topic details.'
-Assert-PmxEqual $topic ((pmx vm autostart 102 --help 6>&1) -join ' ') 'Help with VM must be offline.'
+Assert-PmxTest ($overview -match 'pmx vm autostart') 'Missing help listing.'
+Assert-PmxTest (($overview -replace '\s+',' ') -match 'systemctl is-enabled pve-guests.service' -and $overview -match 'READ') 'Missing topic details.'
+Assert-PmxEqual $overview ((pmx vm autostart 102 --help 6>&1) -join ' ') 'Help with VM must be offline.'
 foreach ($bad in @('102 enable','102 --apply','102 --dry-run','102 --json -j','102 -t --json','102;whoami')) {
     $argv = $bad.Split(' ')
     Assert-PmxTest (((pmx vm autostart @argv 6>&1) -join ' ') -match '❌') "Unexpectedly accepted $bad."

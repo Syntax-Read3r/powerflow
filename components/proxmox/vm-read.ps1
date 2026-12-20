@@ -24,6 +24,8 @@ function Get-PmxManagedVmRows {
             VmId        = [int](Get-PmxObjectProperty $_ 'vmid' 0)
             Name        = ConvertTo-PmxDisplayText (Get-PmxObjectProperty $_ 'name' '')
             Node        = ConvertTo-PmxDisplayText (Get-PmxObjectProperty $_ 'node' '')
+            Pool        = if ($_.pool -is [string] -and $_.pool -cmatch '\A[A-Za-z0-9._/-]+\z') { $_.pool }
+            PoolReported = $null -ne $_.PSObject.Properties['pool']
             Status      = ConvertTo-PmxDisplayText (Get-PmxObjectProperty $_ 'status' 'unknown')
             Template    = ((Get-PmxObjectProperty $_ 'template' 0) -eq 1 -or (Get-PmxObjectProperty $_ 'template' $false) -eq $true)
             CpuUsage    = [double](Get-PmxObjectProperty $_ 'cpu' 0.0)
@@ -175,7 +177,7 @@ function Show-PmxManagedVmList {
 
     $parsed = Get-PmxReadInvocation -Arguments $Arguments
     if (-not $parsed.Success) { Write-Host "❌ $($parsed.Error)" -ForegroundColor Red; return }
-    if ($parsed.Options.Help) { Show-PmxTopicHelp 'vm list'; return }
+    if ($parsed.Options.Help) { Show-PmxHelp; return }
     $session = Get-PmxManagementSession
     if (-not $session.Success) { Write-PmxDisconnectedState -Session $session; return }
     $inventory = Get-PmxManagedVmRows -Session $session
@@ -212,7 +214,7 @@ function Show-PmxManagedVm {
 
     $parsed = Get-PmxReadInvocation -Arguments $Arguments -RequireSelector -PositionalSelectorOnly
     if (-not $parsed.Success) { Write-Host "❌ $($parsed.Error)" -ForegroundColor Red; return }
-    if ($parsed.Options.Help) { Show-PmxTopicHelp $(if ($StatusOnly) { 'vm status' } else { 'vm show' }); return }
+    if ($parsed.Options.Help) { Show-PmxHelp; return }
     $session = Get-PmxManagementSession
     if (-not $session.Success) { Write-PmxDisconnectedState -Session $session; return }
     $resolved = Resolve-PmxManagedVm -Selector $parsed.Options.Selector -Session $session
@@ -222,7 +224,8 @@ function Show-PmxManagedVm {
     $mode = Get-PmxOutputMode -Options $parsed.Options -Config $session.Config
     if (-not $mode.Success) { Write-Host "❌ $($mode.Error)" -ForegroundColor Red; return }
     if ($mode.Mode -eq 'json') {
-        if ($StatusOnly) { Write-PmxJson $details.Status } else { Write-PmxJson $details }
+        $safe = Get-PmxPublicVmData $details.Vm $details.Config $details.Status
+        if ($StatusOnly) { Write-PmxJson $safe.Status } else { Write-PmxJson $safe }
         return
     }
 
@@ -351,10 +354,10 @@ function Show-PmxVmAutostart {
     $parsed = Get-PmxReadInvocation -Arguments $mapped -RequireSelector -PositionalSelectorOnly
     if (!$parsed.Success -or $parsed.Options.DryRun -or $mapped -ccontains '--' -or
         ($parsed.Positionals.Count -and $parsed.Options.Selector -cnotmatch '\A[A-Za-z0-9][A-Za-z0-9._-]*\z')) {
-        Write-Host '❌ Use pmx vm autostart [vm] with read options. See pmx help vm autostart.' -ForegroundColor Red
+        Write-Host '❌ Use pmx vm autostart [vm] with read options. See pmx help.' -ForegroundColor Red
         return
     }
-    if ($parsed.Options.Help) { Show-PmxTopicHelp 'vm autostart'; return }
+    if ($parsed.Options.Help) { Show-PmxHelp; return }
     if ($parsed.Options.Json -and $parsed.Options.Table) { Write-Host '❌ Choose either --json or --table.' -ForegroundColor Red; return }
     $session = Get-PmxManagementSession
     $mode = Get-PmxOutputMode -Options $parsed.Options -Config $session.Config
@@ -406,7 +409,7 @@ function Show-PmxNextVmId {
 
     $parsed = Get-PmxReadInvocation -Arguments $Arguments
     if (-not $parsed.Success) { Write-Host "❌ $($parsed.Error)" -ForegroundColor Red; return }
-    if ($parsed.Options.Help) { Show-PmxTopicHelp 'vm next-id'; return }
+    if ($parsed.Options.Help) { Show-PmxHelp; return }
     $session = Get-PmxManagementSession
     if (-not $session.Success) { Write-PmxDisconnectedState -Session $session; return }
     $result = Invoke-ProxmoxManagementQuery -Operation 'next-id' -Connection $session.Connection
@@ -438,7 +441,7 @@ function Show-PmxManagedVmDisks {
 
     $parsed = Get-PmxReadInvocation -Arguments $Arguments -RequireSelector
     if (-not $parsed.Success) { Write-Host "❌ $($parsed.Error)" -ForegroundColor Red; return }
-    if ($parsed.Options.Help) { Show-PmxTopicHelp 'disk list'; return }
+    if ($parsed.Options.Help) { Show-PmxHelp; return }
     $session = Get-PmxManagementSession
     if (-not $session.Success) { Write-PmxDisconnectedState -Session $session; return }
     $resolved = Resolve-PmxManagedVm -Selector $parsed.Options.Selector -Session $session

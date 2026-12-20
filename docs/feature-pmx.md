@@ -357,83 +357,9 @@ The native Proxmox command always receives the VMID.
 
 ## Educational `pmx help`
 
-The top-level command should be:
+The [current command reference](plan/v5.6.0/verification-help.txt) supersedes the original help proposal. Run `pmx help` for the entire offline inventory. Inline help flags show the same page, including syntax, examples, native equivalents and warnings. Use the [VM guide](proxmox.md) for the configuration and resource pool workflow.
 
-```powershell
-pmx help
-```
-
-Example output:
-
-| Command group        | Purpose                     | Example                        |
-| -------------------- | --------------------------- | ------------------------------ |
-| `pmx vm`             | Manage virtual machines     | `pmx vm list`                  |
-| `pmx disk`           | Inspect or resize VM disks  | `pmx disk list --vmid 101`     |
-| `pmx snapshot`       | Create and manage snapshots | `pmx snapshot list --vmid 101` |
-| `pmx storage`        | Inspect Proxmox storage     | `pmx storage list`             |
-| `pmx node`           | Inspect the Proxmox host    | `pmx node status`              |
-| `pmx help <command>` | Explain one command         | `pmx help vm clone`            |
-
-Then:
-
-```powershell
-pmx help vm clone
-```
-
-should explain:
-
-```text
-PURPOSE
-    Create a new VM from an existing VM or template.
-
-STORY
-    Copy one hotel room into a new room with its own room number.
-
-SYNTAX
-    pmx vm clone --source-vmid <number>
-                 --new-vmid <number|auto>
-                 --name <text>
-                 [--full]
-
-REQUIRED VALUES
-    --source-vmid   Existing Proxmox VMID to copy.
-    --new-vmid      Unique VMID for the new machine.
-    --name          Friendly name for humans.
-
-OPTIONS
-    --full          Create an independent copy.
-    --dry-run       Show the plan without changing Proxmox.
-
-EXAMPLE
-    pmx vm clone --source-vmid 100 --new-vmid 102 \
-                 --name docker-host --full
-
-TRANSLATES TO
-    qm clone 100 102 --name docker-host --full 1
-
-SAFETY
-    Amber: creates a VM and consumes storage.
-```
-
-Also add:
-
-```powershell
-pmx vm next-id
-```
-
-This should ask Proxmox for an available VMID rather than guessing. Proxmox maintains unique numerical VMIDs and supports a configurable next-free VMID range. ([Proxmox VE][1])
-
-So the eventual convenient command could be:
-
-```powershell
-pmx vm clone --source debian13-base --new-vmid auto --name docker-host --full
-```
-
-PowerFlow would resolve both numbers, show the table, and request confirmation before cloning.
-
-[1]: https://pve.proxmox.com/wiki/Migrate_to_Proxmox_VE?trk=public_post_comment-text&utm_source=chatgpt.com "Migrate to Proxmox VE - Proxmox VE"
-
-Tiny lesson: think of the `pmx` module as a **hospital control desk**. Before admitting a new VM-patient, it should know which ward to use, how many resources to allocate, what safety checks to perform, and how to explain every action.
+`pmx vm next-id` asks Proxmox for the next available VMID. To preview the choice within a clone plan, use `pmx vm clone --source lab-base --new-vmid auto --name lab-web --full --dry-run`. A preview reserves no ID. The confirmed command checks availability again before cloning.
 
 I suggest two configuration layers:
 

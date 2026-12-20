@@ -3,7 +3,7 @@ param([string]$EvidencePath)
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 function Register-PFCommand { }
 . (Join-Path $root 'components/proxmox/resource-pool-catalog.ps1')
-foreach ($file in @('shared','vm-read','guest-catalog','guest-operations','guest-connection','guest-change','guest','help','command','vm-change')) {
+foreach ($file in @('shared','vm-read','guest-catalog','guest-operations','guest-connection','guest-change','guest-agent','guest','help','command','vm-change')) {
     . (Join-Path $root "components/proxmox/$file.ps1")
 }
 . (Join-Path $root 'components/proxmox/network-config-model.ps1')
@@ -11,23 +11,23 @@ foreach ($file in @('shared','vm-read','guest-catalog','guest-operations','guest
 $guestFixtures = Join-Path $PSScriptRoot 'fixtures/guest'
 $forms = @(Import-Csv (Join-Path $guestFixtures 'expected-help.csv'))
 $cases = Get-Content (Join-Path $guestFixtures 'guest-cases.json') -Raw | ConvertFrom-Json
-Assert-PmxTest ($forms.Count -eq 43 -and @(Get-PmxGuestCatalog).Count -eq 41) 'Expected independent 43-form inventory.'
+Assert-PmxTest ($forms.Count -eq 44 -and @(Get-PmxGuestCatalog).Count -eq 42) 'Expected independent 44-form inventory.'
 function Get-PmxManagementSession { throw 'Unexpected connection during offline help/validation.' }
 $overview = (pmx help 6>&1) -join "`n"
-$guestHelpEvidence = (pmx help guest 6>&1) -join "`n"
+$flatHelp=$overview -replace '\s+',' '
+# Exercise every inline dispatch without rendering the full reference 132 times.
+function Show-PmxHelp { 'complete reference' }
 foreach ($form in $forms) {
-    Assert-PmxTest ($overview.Contains($form.Syntax)) "Overview missing $($form.Syntax)"
-    $topicWords = @($form.Topic.Split(' ') | Select-Object -Skip 1)
+    Assert-PmxTest ($flatHelp.Contains($form.Syntax)) "Overview missing $($form.Syntax)"
     $inlineWords = @($form.InlineHelp.Split(' ') | Select-Object -Skip 1)
-    $topicHelp = (pmx @topicWords 6>&1) -join "`n"
     foreach ($flag in @('--help','-h','/?')) {
         $inlineWords[-1] = $flag
         $inlineHelp = (pmx @inlineWords 6>&1) -join "`n"
-        Assert-PmxTest ($inlineHelp -ceq $topicHelp) "Inline help differs for $($form.Syntax) ($flag)"
+        Assert-PmxTest ($inlineHelp -ceq 'complete reference') "Inline help differs for $($form.Syntax) ($flag)"
     }
     if ($inlineWords[0] -eq 'guest') {
         $invocation = Get-PmxGuestInvocation @($inlineWords[1..($inlineWords.Count-2)])
-        Assert-PmxTest ($invocation.Success -and $form.Topic.EndsWith($invocation.Route.Id)) "No executable route for $($form.Syntax)"
+        Assert-PmxTest ($invocation.Success -and $form.Action -ceq "guest $($invocation.Route.Id)") "No executable route for $($form.Syntax)"
     }
 }
 foreach ($bad in @(
@@ -47,7 +47,7 @@ pmx guest
 Assert-PmxTest (-not $script:legacySelector) 'Bare guest no longer lists local inventory.'
 pmx guests
 Assert-PmxTest (-not $script:legacySelector) 'Legacy guests no longer lists inventory.'
-Write-PmxTestPass 'all 43 forms, canonical and inline help, private malformed-input rejection, and legacy inventory'
+Write-PmxTestPass 'all 44 forms, canonical and inline help, private malformed-input rejection, and legacy inventory'
 
 foreach ($case in $cases.qmCases) {
     $decoded = ConvertFrom-PmxGuestAgentExec ([pscustomobject]@{ Success = $true; Data = $case.input })
@@ -228,7 +228,7 @@ foreach ($case in $mutationCases) {
 }
 Write-PmxTestPass '15 additional guest mutations through preview, cancellation, execution and action-specific verification'
 
-$readRoutes = @(Get-PmxGuestCatalog | Where-Object { $_.Effect -eq 'Read' -and $_.Id -notin @('access','hostname','hostname check') })
+$readRoutes = @(Get-PmxGuestCatalog | Where-Object { $_.Effect -eq 'Read' -and 'ssh' -in $_.Methods -and $_.Id -notin @('access','hostname','hostname check') })
 foreach ($route in $readRoutes) {
     $operandValue = switch ($route.Operand) { unit { 'docker' } user { 'testuser' } container { 'example' } default { '' } }
     $fixtureState = switch -Regex ($route.Id) {
@@ -319,6 +319,6 @@ Assert-PmxTest ($script:renameWrites -eq 1 -and $script:renameName -eq 'new-lab'
 Write-PmxTestPass 'separate guarded VM rename, stopped VM, cloud-init refusal and no guest SSH'
 
 if ($EvidencePath) {
-    $evidence = @('ACTUAL OFFLINE PMX HELP', $overview, 'ACTUAL GUEST HELP', $guestHelpEvidence, 'ACTUAL MOCKED HOSTNAME MISMATCH', ($read | ConvertTo-Json -Depth 6), 'ACTUAL MOCKED HOSTNAME PREVIEW', $hostnamePreviewEvidence, 'DOCKER DIAGNOSIS FROM THE OBSERVED FIXTURE', ($diagnosis | ConvertTo-Json -Depth 6)) -join "`n`n"
+    $evidence = @('ACTUAL OFFLINE PMX HELP', $overview, 'ACTUAL MOCKED HOSTNAME MISMATCH', ($read | ConvertTo-Json -Depth 6), 'ACTUAL MOCKED HOSTNAME PREVIEW', $hostnamePreviewEvidence, 'DOCKER DIAGNOSIS FROM THE OBSERVED FIXTURE', ($diagnosis | ConvertTo-Json -Depth 6)) -join "`n`n"
     [IO.File]::WriteAllText($EvidencePath, $evidence + "`n", [Text.UTF8Encoding]::new($false))
 }

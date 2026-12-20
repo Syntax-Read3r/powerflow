@@ -15,10 +15,9 @@ hand-written `Write-Host` lines. Nothing compared those lines with the actual co
 
 ## Fix
 
-`Get-PmxHelpOverview` now owns a structured catalog rendered by `Show-PmxHelp`. It contains every
-routed configuration, discovery, VM, disk, snapshot, local host, guest, and update command with
-the values needed to run it. `Get-PmxHelpTopics` now covers command families, actions, aliases,
-named/positional forms, native equivalents, and safety notes.
+`Get-PmxCommandInventory` supplies both the executable routes for typo suggestions and the
+complete offline reference rendered by `Show-PmxHelp`. Use `pmx help` for the syntax,
+examples, aliases, native equivalents and safety notes. Inline help flags show the same page.
 
 The command language was also simplified: operations already below `pmx vm` take the VM name or
 VMID directly. For example, use `pmx vm start debian13-lab` and
@@ -27,6 +26,6 @@ VMID directly. For example, use `pmx vm start debian13-lab` and
 
 ## Regression protection
 
-`tests/proxmox/help-surface.ps1` pins the complete overview inventory, required detailed topics,
+`tests/proxmox/help-surface.ps1` compares an independently maintained inventory with the
 rendered output, VM-first parser behavior, compatibility positionals, and rejection of the old
 redundant flag. It runs inside the existing PMX suite on Windows and Linux CI.

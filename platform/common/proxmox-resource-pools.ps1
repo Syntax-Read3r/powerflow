@@ -1,5 +1,16 @@
 # Shared allow-list for the Linux and Windows Proxmox management adapters.
 # Inputs are independently validated here even when bypassing the PMX router.
+function New-PmxFullCloneTokens {
+    param($SourceVmid,$NewVmid,$Name,[hashtable]$Parameters)
+    $tokens=@('qm','clone',"$SourceVmid","$NewVmid",'--name',$Name,'--full','1')
+    if ($Parameters.ContainsKey('Pool')) {
+        $check=New-PmxPoolManagementTokens 'resource-pool-get' @{PoolId=$Parameters.Pool}
+        if (!$check.Success) { return $check }
+        $tokens+=@('--pool',$Parameters.Pool)
+    }
+    New-PmxManagementTokenResult $true $tokens ''
+}
+
 function New-PmxPoolManagementTokens {
     param([string]$Operation, [hashtable]$Parameters, [switch]$Change)
     $invalid = New-PmxManagementTokenResult $false @() 'Invalid resource pool operation or parameters.'

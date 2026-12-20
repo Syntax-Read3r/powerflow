@@ -274,12 +274,13 @@ dependency, read `components/core/dependencies.ps1` first.**
 - Every route accepted by `components/proxmox/command.ps1` must appear in the overview or be
   identified there as a compatibility alias. Required VM, disk, size, name, and selector values
   must be visible without opening source code.
-- Detailed topics must document every supported canonical named and positional form, and family
-  topics such as `pmx help vm`, `pmx help disk`, and `pmx help snapshot` must resolve.
+- Use one offline reference for all named and positional forms, aliases, flags, examples,
+  native equivalents and safeguards. Only `pmx help` is valid. Reject trailing topics with
+  `Use pmx help`. Route inline help flags to the same page before resolving any target.
 - Commands already nested beneath `pmx vm` take the VM name or VMID positionally and must reject
   redundant `--vm`. Cross-resource commands beneath `pmx disk` and `pmx snapshot` may retain
   `--vm` to identify the owning VM among their other resource arguments.
-- A dependency-free regression must compare the overview/topic catalog with the routed command
+- A dependency-free regression must compare the rendered reference with an independent command
   inventory so future PMX commands cannot silently disappear from help.
 - This file must be updated whenever a new rule is given.
 
@@ -294,7 +295,7 @@ dependency, read `components/core/dependencies.ps1` first.**
 - `pmx disk grow <vm> <size>` may infer a disk only when exactly one trustworthy growable disk
   exists. Multiple disks must be listed and refused until the user supplies a slot.
 - Keep the complete named disk-growth form for scripts, and document every concise and named form
-  in both `pmx help` and `pmx help disk grow` with parser/help regression coverage.
+  in `pmx help` with parser and rendered reference regression coverage.
 - Clone previews and JSON show placement per disk. Label summed configured virtual size as
   provisioned capacity, not allocated data, especially on thin-provisioned storage.
 - This file must be updated whenever a new rule is given.

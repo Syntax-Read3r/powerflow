@@ -60,7 +60,9 @@ Write-PmxTestPass 'the canonical spellings are untouched'
 # ── 2. the catalogue backs the suggestions ───────────────────────────────────
 $routes = @(Get-PmxKnownRoutes)
 Assert-PmxTest ($routes.Count -gt 20) "the catalogue looks empty ($($routes.Count) routes)"
-foreach ($expected in @('list', 'status', 'start', 'shutdown', 'vm', 'node', 'config', 'vm list', 'node status')) {
+Assert-PmxTest (!@($routes | Where-Object { $_ -match '^help|^dashboard|^virtual machines|^disk test' }).Count) 'Suggested headings or retired routes'
+foreach ($expected in @('list', 'status', 'start', 'shutdown', 'vm', 'node', 'config', 'vm list', 'node status',
+    'vm config','vm disks','config discover','guest <vm> ssh fingerprint','guest <vm> hostname sync','disk <device|serial> test')) {
     Assert-PmxTest ($routes -contains $expected) "'$expected' should be a known route"
 }
 Write-PmxTestPass 'the route catalogue includes the convenience routes'

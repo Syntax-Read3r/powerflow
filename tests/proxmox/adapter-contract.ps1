@@ -9,6 +9,10 @@ function Get-PmxAdapterTokenFixture {
     $fixture['version'] = @(New-PmxManagementQueryTokens version @{}).Tokens
     $fixture['node-status'] = @(New-PmxManagementQueryTokens node-status @{ Node = 'pve1' }).Tokens
     $fixture['vm-config'] = @(New-PmxManagementQueryTokens vm-config @{ Vmid = 101; Node = 'pve1'; Current = $false }).Tokens
+    $fixture['current'] = @(New-PmxManagementQueryTokens vm-config @{ Vmid = 101; Node = 'pve1'; Current = $true }).Tokens
+    $fixture['internal-default'] = @(New-PmxManagementQueryTokens vm-config @{ Vmid = 101; Node = 'pve1' }).Tokens
+    $fixture['fingerprint'] = @(New-PmxManagementQueryTokens vm-guest-fingerprint @{ Vmid = 101; Node = 'pve1' }).Tokens
+    $fixture['project'] = @(New-PmxManagementChangeTokens vm-clone @{ SourceVmid = 9000; NewVmid = 101; Name = 'app-01'; Pool = 'Web/Demo' }).Tokens
     $fixture['vm-guest-network'] = @(New-PmxManagementQueryTokens vm-guest-network @{ Vmid = 101; Node = 'pve1' }).Tokens
     foreach ($guestOperation in @('vm-guest-whoami','vm-guest-os','vm-guest-uptime','vm-guest-hostname','vm-guest-static-hostname','vm-guest-kernel','vm-guest-routes','vm-guest-routes6','vm-guest-dns')) {
         $fixture[$guestOperation] = @(New-PmxManagementQueryTokens $guestOperation @{ Vmid = 101; Node = 'pve1' }).Tokens
@@ -35,6 +39,10 @@ Assert-PmxEqual @('qm', 'clone', '9000', '101', '--name', 'app-01', '--full', '1
     'Clone token sequence is incorrect.'
 Assert-PmxEqual @('qm', 'disk', 'resize', '101', 'scsi0', '+16G', '--digest', ('a' * 40)) $linux['disk'] `
     'Disk-growth token sequence is incorrect.'
+Assert-PmxEqual @('pvesh','get','/nodes/pve1/qemu/101/config','--current','1','--output-format','json') $linux.current 'Current mode'
+Assert-PmxEqual $linux.current $linux['internal-default'] 'Internal change checks must use current config'
+Assert-PmxEqual @('qm','clone','9000','101','--name','app-01','--full','1','--pool','Web/Demo') $linux.project 'Pool argument list'
+Assert-PmxEqual '/etc/ssh/ssh_host_ed25519_key.pub' $linux.fingerprint[-1] 'Public key only'
 Assert-PmxEqual @('pvesh', 'get', '/nodes/pve1/qemu/101/config', '--output-format', 'json') $linux['vm-config'] `
     'Desired VM config query should not include --current.'
 Assert-PmxEqual @('qm', 'guest', 'cmd', '101', 'network-get-interfaces') $linux['vm-guest-network'] `

@@ -108,7 +108,7 @@ _🎥 **Full video demo**: Upload `assets/demo-video.mp4` to a GitHub issue to g
 - **Resource pools and startup** — `pmx tree` shows the existing hierarchy, including empty
   groups. Preview new groups and membership changes with `pmx pool`. Check the next boot
   independently with `pmx vm autostart`. See the [operator guide](docs/proxmox-resource-pools.md).
-- **Local ZFS mirrors** — use `pmx help zfs` to inspect a pool, review disk exclusions,
+- **Local ZFS mirrors** — use `pmx help` to inspect a pool, review disk exclusions,
   choose each pair and [save a native preview](docs/proxmox.md#local-zfs-mirrors).
   Live additions are disabled pending lab validation.
 - **Private connection state**: unavailable password-only remote management shows the saved alias
@@ -118,7 +118,7 @@ _🎥 **Full video demo**: Upload `assets/demo-video.mp4` to a GitHub issue to g
   hidden unless you ask for `--show-native`
 - **Guest OS management**: `pmx guest <vm> access`, `hostname check`, `service status`,
   `docker diagnose` and guarded changes over a separate verified SSH association. Use
-  `pmx help guest` for the action inventory and [guest management guide](docs/proxmox-guest.md).
+  `pmx help` for the action inventory and [guest management guide](docs/proxmox-guest.md).
 - **`pmx net status`**: which VMs are running, what addresses their agents report, and which
   have SSH answering — one table instead of `qm list` plus one `qm guest cmd` per VM plus an
   ssh attempt each. It probes **only** addresses the guest agent reported: no ARP, no DNS
@@ -648,10 +648,14 @@ Proxmox node. VM management can run there too, or over SSH from Windows/Linux th
 | `pmx net <vm> status`    | The same for one VM, with every interface listed |
 | `pmx vm next-id`         | The authoritative next free VMID |
 | `pmx vm show <vm>` / `pmx vm status <vm>` | Inspect one VM by name or VMID |
-| `pmx vm autostart 102` / `pmx vm autostart video-demo --explain` | Check start at boot, startup order, timing and the host service. See `pmx help vm autostart`. |
+| `pmx vm config <vm>` / `pmx vm config <vm> --current` | [Inspect the detailed configuration](docs/proxmox.md#inspect-a-vm). The default includes pending edits. |
+| `pmx vm clone 900 lab-web --pool Web/Demo --dry-run` | Preview a stopped, full copy in an existing resource pool, retaining source storage |
+| `pmx vm autostart 102` / `pmx vm autostart video-demo --explain` | Check start at boot, startup order, timing and the host service |
 | `pmx vm rename <vm> <name> --dry-run` | Preview a guarded Proxmox display-name change |
 | `pmx guest <vm> access` / `pmx guest <vm> link <srv-alias> --dry-run` | Inspect the guest connection or preview a verified SSH association |
 | `pmx guest <vm> hostname check` / `pmx guest <vm> hostname sync --dry-run` | Compare the VM and Debian names or preview synchronization |
+| `pmx guest <vm> ssh fingerprint --via agent` | Read the Ed25519 public host fingerprint for manual comparison |
+| `pmx guest <vm> hostname sync --via agent --dry-run` | Preview a [guarded Debian rename before guest SSH](docs/proxmox-guest.md#set-up-a-running-clone-before-guest-ssh) |
 | `pmx guest <vm> service status docker` / `pmx guest <vm> docker diagnose <container>` | Inspect a service or the container's configured and active port bindings |
 | `pmx guest <vm> upgrade --dry-run` | Review a conservative cached Debian upgrade plan |
 | `pmx guest --all hostname check` | Compare names across the selected node without interactive guest prompts |
@@ -682,7 +686,8 @@ Proxmox node. VM management can run there too, or over SSH from Windows/Linux th
 | `pmx zfs verify <plan-id>` | Compare current membership and health with a saved plan, even after expiry |
 | `pmx zfs apply <plan-id>` | Review the saved change locally. Live addition is disabled |
 
-Run `pmx help` for the full surface or a topic such as `pmx help vm network`. Mutations accept
+Run `pmx help` for the complete offline reference. Inline help flags show the same page.
+Subgroup help has been retired. Guarded VM changes accept
 `--dry-run` and `--show-native`; network reads also accept `-j`/`-t` and address-family
 shortcuts `-4`/`-6` where documented.
 Commands already under `pmx vm` take the VM name or VMID directly; `--vm` is reserved for

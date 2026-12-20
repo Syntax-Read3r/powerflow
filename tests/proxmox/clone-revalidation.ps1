@@ -43,6 +43,7 @@ function Confirm-PmxAmberPlan {
     $script:confirmation = @{ Fields = $Fields; Native = $NativeCommand; Warnings = $Warnings; DryRun = $DryRun }
     switch ($script:scenario) {
         'less space' { $script:available = 32GB }
+        'small fluctuation' { $script:available -= 4KB }
         'more space' { $script:available = 100GB }
         'insufficient' { $script:available = 32GB - 1 }
         'config changed' { $script:digest = 'b' * 40 }
@@ -103,6 +104,8 @@ foreach ($case in @(
         $script:audit.Message -match $case.Message) "Revalidation did not refuse safely: $($case.Scenario)"
 }
 
+Invoke-CloneFixture 'small fluctuation' @(850, 'fixture-clone')
+Assert-PmxTest ($script:executed -eq 1 -and $script:audit.Outcome -eq 'verified') 'Small capacity fluctuations must be harmless'
 Invoke-CloneFixture 'declined' @(850, 'fixture-clone')
 Assert-PmxTest ($script:executed -eq 0 -and $script:audit.Outcome -eq 'cancelled') 'Declined clone reached execution.'
 Write-PmxTestPass 'clone shorthand, explicit VMIDs, preview flags, and capacity revalidation'

@@ -1,8 +1,8 @@
-Syntax,Effect,Topic,InlineHelp
-pmx tree,Read,pmx help tree,pmx tree --help
-pmx pool,Help,pmx help pool,pmx pool --help
-pmx pool list,Read,pmx help pool list,pmx pool list --help
-pmx pool status <pool>,Read,pmx help pool status,pmx pool status Web/Demo --help
-pmx pool create <pool>,Change,pmx help pool create,pmx pool create Web/Reports --dry-run --help
-pmx pool move <vm> <pool>,Change,pmx help pool move,pmx pool move 204 Development --dry-run --help
-pmx vm autostart [vmid|name],Read,pmx help vm autostart,pmx vm autostart 102 --help
+Syntax,Effect,Action,InlineHelp
+pmx tree,Read,tree,pmx tree --help
+pmx pool,Help,pool,pmx pool --help
+pmx pool list,Read,pool list,pmx pool list --help
+pmx pool status <pool>,Read,pool status,pmx pool status Web/Demo --help
+pmx pool create <pool>,Change,pool create,pmx pool create Web/Reports --dry-run --help
+pmx pool move <vm> <pool>,Change,pool move,pmx pool move 204 Development --dry-run --help
+pmx vm autostart [vmid|name],Read,vm autostart,pmx vm autostart 102 --help

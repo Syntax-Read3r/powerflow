@@ -1,6 +1,75 @@
-# Local ZFS mirrors
+# Proxmox with PowerFlow
 
-Use `pmx help zfs` anywhere. For inspection, connect using your saved `srv` alias
+Run `pmx help` on Windows or Linux for the complete offline reference. Inline
+`--help`, `-h` and `/?` show that same reference, even on an incomplete command.
+Help subgroups have been retired. Extra words after `pmx help` produce a short
+usage hint. The operating commands and their existing pickers still work.
+
+## Inspect a VM
+
+```powershell
+pmx vm show lab-web
+pmx vm config 4102
+pmx vm config lab-web --current --json
+pmx vm disks 4102
+```
+
+Use `show` for a short summary. Use `config` for processor layout, memory,
+startup, boot order, network interfaces and storage, including empty optical
+drives. Supply a VMID or unique name, or omit it to pick interactively with
+`fzf`. Escape cancels. `pmx config` manages PowerFlow settings.
+
+The default follows `qm config` and includes pending edits. `--current` follows
+`qm config 4102 --current 1`. Both read Proxmox configuration. Neither checks
+the guest OS. An enabled agent may be offline. The firewall flag describes the
+adapter alone. An absent cloud-init IP setting leaves the guest address unknown.
+Host startup depends on more than the boot flag. Use `pmx vm autostart 4102`
+to inspect the policy and service. A missing runtime read leaves the configuration
+visible with a warning. Only confirmed absence of a resource pool shows Unassigned.
+
+`--json` and `--table` override the saved output setting. The configuration JSON
+keeps `Vm`, `Config`, `Status` and `Disks`. The additional `View` includes
+`Current`, `Pool`, `Cpu`, `MemoryBytes`, `Startup`, `BootOrder`, `Interfaces`,
+`Media` and warnings. Disk `SizeBytes` and memory bytes are integers. Device
+collections stay arrays. The config, show and status projections now expose only
+recognised fields and device options. Consumers must tolerate omitted fields,
+including raw arguments, SSH keys, passwords and internal digests. Treat even
+filtered inventory as private.
+
+## Clone into a resource pool
+
+```powershell
+pmx pool list
+pmx vm clone lab-base lab-web --pool Web/Demo --dry-run
+pmx vm clone 900 4102 lab-web --pool Web/Demo --dry-run --show-native
+pmx vm clone --source 900 --name lab-web --new-vmid auto --pool Web/Demo --cores 2 --memory 4G --dry-run
+```
+
+Choose one form. Review the proposed VMID, full copy, storage on each disk,
+capacity and pool. Omit `--dry-run` to request confirmation. The template must
+be stopped. Omitting the new ID selects the next free one. The aliases
+`--source-vmid` and `--vmid` remain available.
+
+The exact, case-sensitive [resource pool](proxmox-resource-pools.md) must
+already exist and be visible. Empty pools work. Membership can affect inherited
+permissions and backup selection. The clone keeps the source storage placement.
+PowerFlow rechecks the target, template, cluster and capacity, then requests the
+pool in the single clone command. Omitting `--pool` requires no pool listing.
+
+Only a stopped VM with the expected identity and direct membership qualifies
+for follow-up settings when a pool was requested. A parent group alone is
+insufficient. After a lost reply or verification problem, inspect the VMID and
+pool before taking further action. PowerFlow will keep any clone and stop.
+Check `plan.target.pool` in JSON, then `result.pool` and `result.membership`
+on verified success. Preview returns a null result. Incomplete operations carry
+observations and step outcomes under `diagnostic`.
+
+After starting the clone separately, use the
+[Debian setup guide](proxmox-guest.md) to check its hostname and public SSH key.
+
+## Local ZFS mirrors
+
+Use `pmx help` anywhere. For inspection, connect using your saved `srv` alias
 and run PowerShell **on the Proxmox node**. Plan, verify and apply require local
 root. Windows cannot relay these commands. Live additions are disabled pending
 validation on a disposable lab node.

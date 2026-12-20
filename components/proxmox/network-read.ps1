@@ -280,7 +280,7 @@ function Show-PmxVmNetwork {
 
     $parsed = Get-PmxNetworkInvocation -Arguments $Arguments -View $View
     if (-not $parsed.Success) { Write-Host "❌ $($parsed.Error)" -ForegroundColor Red; return }
-    if ($parsed.Options.Help) { Show-PmxTopicHelp "vm network$(if ($View -ne 'combined') { " $View" })"; return }
+    if ($parsed.Options.Help) { Show-PmxHelp; return }
     $session = Get-PmxManagementSession
     if (-not $session.Success) { Write-PmxDisconnectedState -Session $session; return }
     $mode = Get-PmxOutputMode -Options $parsed.Options -Config $session.Config
@@ -303,7 +303,7 @@ function Show-PmxVmNetworkList {
 
     $parsed = Get-PmxNetworkInvocation -Arguments $Arguments -View list
     if (-not $parsed.Success) { Write-Host "❌ $($parsed.Error)" -ForegroundColor Red; return }
-    if ($parsed.Options.Help) { Show-PmxTopicHelp 'vm network list'; return }
+    if ($parsed.Options.Help) { Show-PmxHelp; return }
     $session = Get-PmxManagementSession
     if (-not $session.Success) { Write-PmxDisconnectedState -Session $session; return }
     $mode = Get-PmxOutputMode -Options $parsed.Options -Config $session.Config
@@ -588,7 +588,7 @@ function Show-PmxVmNetworkStatus {
         $parsed = Get-PmxNetworkInvocation -Arguments $Arguments -View addresses
         if (-not $parsed.Success) { Write-Host "❌ $($parsed.Error)" -ForegroundColor Red; return }
     }
-    if ($parsed.Options.Help) { Show-PmxTopicHelp 'vm network status'; return }
+    if ($parsed.Options.Help) { Show-PmxHelp; return }
 
     $session = Get-PmxManagementSession
     if (-not $session.Success) { Write-PmxDisconnectedState -Session $session; return }
@@ -645,4 +645,3 @@ function Invoke-PmxVmNetworkCommand {
         }
     }
 }
-

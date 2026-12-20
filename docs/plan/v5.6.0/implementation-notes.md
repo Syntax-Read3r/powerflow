@@ -1,0 +1,16 @@
+# v5.6.0 inspection notes · 20 December 2026
+
+The baseline is v5.5.0 at `41dd37b`. The handoff supplies CLI journeys, a table and JSON. There are no HTML files. This work stays local and uses synthetic examples. The real VM, guest files, SSH trust, active release, unrelated storage work and archived handoffs stay untouched.
+
+## Reproduced before editing
+
+- The Windows PMX suite passed. Its route test specifically required the alias that the new handoff removes. In an isolated session I ran both commands against one stopped synthetic VM. The tables were identical. Neither displayed the CPU model, optical drive nor resource pool. `--current` failed as an unknown option. The existing JSON also returned a test password marker. Both config and summary JSON need a safe projection. Internal mutation callers need their original complete evidence.
+- The VM row projection drops `pool`. The raw inventory and v5.4.0 resource pool readers can supply direct membership. Access may be partial. A pool omitted from limited data is unknown. Separate configuration from status so a failed telemetry read does not discard readable hardware. Disk growth deliberately ignores some media and network boot. Keep that boundary.
+- Clone rejected `--pool` in the parser and both native builders. The shared change helper normally returns at a failed native reply. The clone verification currently checks only ID and name, and follow-up failures can still yield a successful JSON result. Make outcome checks specific to clone. A coincidentally matching VM after a lost reply cannot establish ownership of that change.
+- The main reference omitted configuration and VM disks, printed one clone form and delegated to a separate topic list. Routing also special-cases pool, ZFS, guest and autostart. Typos currently depend on the retired topics. Reuse the executable action catalogue, retain shortcuts and give help flags priority. Versioned documentation for older releases should keep its old syntax.
+- Both proposed agent requests failed the guest parser. Agent dispatch currently assumes every action is a read. Existing SSH identity checks, the QEMU result validator and hostname token replacement can be reused. The old planner returns unchanged before inspecting the hosts mapping and does not count duplicate address lines without the old name. Check both, and recheck inside the guest before creating backups. A fingerprint is evidence for comparison only.
+- The adapters already use a bounded process for guest execution. SSH joins its arguments on the remote side. Use a fixed, reviewed operation and shell-safe encoded data with a closed parameter set. Never expose scripts, file contents, raw responses or endpoints in a preview or audit record.
+
+## Contracts checked
+
+Consulted the [Proxmox command synopsis](https://github.com/proxmox/pve-docs/blob/master/generated/qm.1-synopsis.adoc), [Proxmox VM API](https://github.com/proxmox/qemu-server/blob/f3896e47bef4c01587ecd38656f1ef22d4d40e3e/src/PVE/API2/Qemu.pm), [QEMU guest execution status](https://www.qemu.org/docs/master/interop/qemu-ga-ref.html#command-guest-exec-status) and [OpenSSH public key fingerprint options](https://man.openbsd.org/ssh-keygen). Validate the process inside the guest separately from the host command. A pending PID or truncated reply cannot verify a change.

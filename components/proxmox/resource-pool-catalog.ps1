@@ -1,6 +1,6 @@
 # Domain: Proxmox | File: resource-pool-catalog.ps1
 # Purpose: Define resource-pool routes, validation and offline help.
-# Functions: Get-PmxPoolCatalog, Add-PmxPoolHelpTopics, Test-PmxPoolId, Invoke-PmxPoolCommand
+# Functions: Get-PmxPoolCatalog, Test-PmxPoolId, Invoke-PmxPoolCommand
 # Depends: shared.ps1, resource-pool-read.ps1 and resource-pool-change.ps1
 
 function Get-PmxPoolCatalog {
@@ -47,27 +47,6 @@ function Get-PmxPoolCatalog {
     )
 }
 
-function Add-PmxPoolHelpTopics {
-    param($Topics)
-    $catalog = @(Get-PmxPoolCatalog)
-    foreach ($route in $catalog) {
-        $flags = if ($route.Change) { '[--dry-run]' } else { '[--json|-j|--table|-t]' }
-        $Topics[$route.Topic] = [pscustomobject]@{
-            Purpose=$route.Purpose; Story=$route.Story; Example=$route.Example
-            Syntax="$($route.Syntax) $flags [--explain] [--show-native]"
-            Native=$route.Native; Safety=$route.Safety
-        }
-    }
-    $Topics['pool'] = [pscustomobject]@{
-        Purpose='Inspect resource pools and manage guest membership.'
-        Story='Use pmx tree for the hierarchy. The separate pmx pools command shows storage and ZFS.'
-        Syntax=@($catalog.Syntax)
-        Example=@('pmx pool status Web/Demo','pmx pool move 204 Development --dry-run')
-        Native=@('pveum pool list','pvesh get /pools','pvesh create /pools','pvesh set /pools')
-        Safety='List and status are read only. Create and move require interactive confirmation.'
-    }
-}
-
 function Test-PmxPoolId {
     param($Value,[switch]$New)
     if ($Value -isnot [string]) { return $false }
@@ -79,12 +58,12 @@ function Invoke-PmxPoolCommand {
     param([string]$Group, [object[]]$Arguments)
     $topic = 'tree'
     if ($Group -eq 'pool') {
-        if (!$Arguments.Count) { Show-PmxTopicHelp 'pool'; return }
+        if (!$Arguments.Count) { Show-PmxHelp; return }
         $topic = "pool $($Arguments[0])"
         $Arguments = Get-PmxCommandTail -Arguments $Arguments -Start 1
     }
     $route = Get-PmxPoolCatalog | Where-Object { [string]::Equals($_.Topic,$topic,[StringComparison]::OrdinalIgnoreCase) }
-    if (!$route) { Write-Host 'Unknown pool action. Run pmx help pool.' -ForegroundColor Red; return }
+    if (!$route) { Write-Host 'Unknown pool action. Run pmx help.' -ForegroundColor Red; return }
 
     $switches = @{ 'explain'='Explain'; 'show-native'='ShowNative' }
     if ($route.Change) { $switches['dry-run']='DryRun' }
@@ -95,7 +74,7 @@ function Invoke-PmxPoolCommand {
     $parsed = ConvertFrom-PmxArguments -Arguments $tokens -SwitchOptions $switches -MinPositionals $route.Count -MaxPositionals $route.Count
     $options = $parsed.Options
     if (!$parsed.Success -or ($options.Json -and $options.Table) -or $tokens -ccontains '--') {
-        Write-Host "Check arguments and flags. Usage: $($route.Syntax). Run pmx help $($route.Topic)." -ForegroundColor Red
+        Write-Host "Check arguments and flags. Usage: $($route.Syntax). Run pmx help." -ForegroundColor Red
         return
     }
     $poolId = $parsed.Positionals[-1]

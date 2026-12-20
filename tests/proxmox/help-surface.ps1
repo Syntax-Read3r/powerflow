@@ -1,3 +1,4 @@
+param([string]$EvidencePath)
 . (Join-Path $PSScriptRoot 'test-helpers.ps1')
 function Register-PFCommand {}
 . (Join-Path $PSScriptRoot '..' '..' 'components' 'proxmox' 'shared.ps1')
@@ -9,80 +10,72 @@ function Register-PFCommand {}
 . (Join-Path $PSScriptRoot '..' '..' 'components' 'proxmox' 'disk-grow.ps1')
 . (Join-Path $PSScriptRoot '..' '..' 'components' 'proxmox' 'network-read.ps1')
 
-$overview = @(Get-PmxHelpOverview)
-$syntax = @($overview | ForEach-Object Commands | ForEach-Object Syntax)
-$requiredSyntax = @(
-    'pmx config show [--json|--table]',
-    'pmx config set <setting> <value>',
-    'pmx config reset <setting|all>',
-    'pmx config validate',
-    'pmx discover [--json|--table]',
-    'pmx node status [--json|--table]',
-    'pmx storage list [--json|--table]',
-    'pmx vm [list] [--json|--table]',
-    'pmx vm show <name|vmid> [--json|--table]',
-    'pmx vm status <name|vmid> [--json|--table]',
-    'pmx vm next-id [--json|--table]',
-    'pmx vm network <name|vmid> [--json|--table]',
-    'pmx vm network adapters <name|vmid> [--json|--table]',
-    'pmx vm network addresses <name|vmid> [--json|--table]',
-    'pmx vm network stats <name|vmid> [--json|--table]',
-    'pmx vm network list [--json|--table]',
-    'pmx disk list --vm <name|vmid> [--json|--table]',
-    # v4.3.0: the overview advertises the SHORT form. The flag string still works, but the
-    # VMID is chosen automatically (it was the only policy the tool accepted) and --full was
-    # decorative — registered, never read, with Full = $true hardcoded at the call site.
-    'pmx vm clone <template> <name> [--dry-run]',
-    'pmx vm cpu set <name|vmid> --cores <number> [--dry-run]',
-    'pmx vm memory set <name|vmid> --size <size> [--dry-run]',
-    'pmx disk grow <name|vmid> <size> [--dry-run]',
-    'pmx disk grow <name|vmid> <slot> <size> [--dry-run]',
-    'pmx disk grow --vm <name|vmid> --disk <slot> --to <size> [--dry-run]',
-    'pmx vm start <name|vmid> [--dry-run]',
-    'pmx vm shutdown <name|vmid> [--dry-run]',
-    'pmx snapshot list --vm <name|vmid> [--json|--table]',
-    'pmx snapshot create --vm <name|vmid> --name <snapshot> [--dry-run]',
-    'pmx',
-    'pmx disks',
-    'pmx disk',
-    'pmx disk <device|serial> [smart] [-Full]',
-    'pmx disk <device|serial> test short|long',
-    'pmx disk <device|serial> report [-Write]',
-    'pmx disk <device|serial> capacity-test [-Destroy]',
-    'pmx pools',
-    'pmx guests',
-    'pmx guest [vmid|name]',
-    'pmx updates'
-)
-foreach ($required in $requiredSyntax) {
-    Assert-PmxTest ($syntax -ccontains $required) "PMX overview omitted routed syntax: $required"
-}
+. (Join-Path $PSScriptRoot '../../components/proxmox/command.ps1')
+function Get-PmxManagementSession { throw 'Offline help opened a session' }
+function Invoke-ProxmoxManagementQuery { throw 'Help queried a host' }
+function Invoke-ProxmoxManagementChange { throw 'Help attempted a change' }
+function Read-Host { throw 'Help prompted' }
+function fzf { throw 'Help opened a picker' }
+function Test-ProxmoxSupport { throw 'Help checked native commands' }
+function Get-ReferenceText { param([scriptblock]$Render) (& $Render 6>&1) -join [Environment]::NewLine }
 
-$rendered = (@(& { Show-PmxHelp } 6>&1 | ForEach-Object { "$_" }) -join "`n")
-foreach ($required in $requiredSyntax) {
-    Assert-PmxTest $rendered.Contains($required, [StringComparison]::Ordinal) "Rendered pmx help omitted: $required"
+$expected=[ordered]@{}
+foreach ($line in Get-Content (Join-Path $PSScriptRoot 'fixtures/expected-actions.txt')) {
+    $id,$syntax=$line.Split('=')
+    $expected.Add($id,$syntax)
 }
-
-$topics = Get-PmxHelpTopics
-foreach ($topic in @(
-    'config', 'config discover', 'discover', 'node', 'node status', 'storage', 'storage list',
-    'vm', 'vm list', 'vm show', 'vm status', 'vm next-id', 'vm network', 'vm network adapters',
-    'vm network addresses', 'vm network stats', 'vm network list', 'vm net', 'vm nic', 'vm ip',
-    'vm net stats', 'vm net list', 'vm clone', 'vm cpu', 'vm cpu set',
-    'vm memory', 'vm memory set', 'vm set-cpu', 'vm set-memory', 'vm start', 'vm shutdown', 'disk', 'disks',
-    'disk list', 'disk grow', 'disk smart', 'disk test', 'disk report', 'disk evidence',
-    'disk capacity-test', 'snapshot',
-    'snapshot list', 'snapshot create', 'local', 'pools', 'guests', 'guest', 'updates'
-)) {
-    Assert-PmxTest $topics.Contains($topic) "PMX detailed help topic is missing: $topic"
+foreach ($folder in 'guest','resource-pools') {
+    foreach ($form in Import-Csv (Join-Path $PSScriptRoot "fixtures/$folder/expected-help.csv")) {
+        if ($form.Effect -eq 'Help' -or $form.Syntax -match '--all') { continue }
+        $expected.Add(($form.Action -replace '^guest ','guest <vm> '),$form.Syntax)
+    }
 }
-
-$vmTopicSyntax = @($topics['vm'].Syntax) -join "`n"
-Assert-PmxTest ($vmTopicSyntax -notmatch '(?m)^pmx vm .+--vm\b') `
-    'The VM help family still advertises redundant --vm syntax.'
-$overviewVmSyntax = @($syntax | Where-Object { $_ -match '^pmx vm ' }) -join "`n"
-Assert-PmxTest ($overviewVmSyntax -notmatch '--vm\b') `
-    'The top-level VM overview still advertises redundant --vm syntax.'
+$inventory=@(Get-PmxCommandInventory)
+Assert-PmxEqual @($expected.Keys | Sort-Object) @($inventory.Id | Sort-Object) 'Missing, duplicate or unsupported action'
+$rendered=Get-ReferenceText { pmx help }
+function Test-ReferenceCoverage {
+    param([string]$Page)
+    $blocks=@($Page -split '(?m)^\s*$' | Where-Object { $_ -match '\A[\r\n]*  pmx(?: |[\r\n])' })
+    if ($blocks.Count -ne $expected.Count) { return $false }
+    foreach ($block in $blocks) {
+        $head=(($block.Trim() -split '\r?\n    (?:Also|READ|CHANGE)  ')[0] -replace '\s+',' ')
+        if ($block -notmatch '    (?:READ|CHANGE)  ' -or $block -notmatch '    Native  ' -or $block -notmatch '    Try  ') { return $false }
+        $matchesHead=@($expected.Values | Where-Object { $head -ceq $_ -or $head.StartsWith("$_ ") } | Sort-Object Length -Descending)
+        if (!$matchesHead.Count) { return $false }
+        $matchesHead[0]
+    }
+}
+Assert-PmxEqual @($expected.Values | Sort-Object) @(Test-ReferenceCoverage $rendered | Sort-Object) 'Rendered action coverage'
+$broken=$rendered.Replace('pmx vm disks [vmid|name]','missing')
+Assert-PmxTest (@(Compare-Object @($expected.Values) @(Test-ReferenceCoverage $broken)).Count -gt 0) 'Deleting a route must break coverage'
+$flat=$rendered -replace '\s+',' '
+foreach ($required in @(
+    'pmx vm clone <template-name|vmid> <new-vmid> <dns-name> [--pool <pool>]',
+    'pmx vm clone --source <template-name|vmid> --name <dns-name> [--new-vmid <auto|id>] [--pool <pool>]',
+    '--source-vmid','--vmid','--grow-by','--show','--full','--memory','--cores','pmx vm set-cpu','pmx vm set-memory',
+    'pmx vm nic','pmx vm ip','pmx vm net','pmx net <vm> status','pmx disk grow --vm <vmid|name> --disk <slot> --to <size>',
+    'pmx disk grow <vmid|name> <slot> <size>','pmx guest --all hostname check','pmx guest <vm> hostname sync --via agent --dry-run',
+    'pmx config discover','--ipv4|-4|--ipv6|-6','--include-loopback','capacity-test -Destroy','pmx snapshot create <vmid|name> <snapshot>'
+)) { Assert-PmxTest $flat.Contains($required) "Missing form $required" }
+Assert-PmxTest ($rendered -cnotmatch '(?m)^  pmx vm .+--vm\b|pmx help [a-z]') 'Advertised retired or redundant syntax'
+foreach ($bad in 'vm','disk grow','guest docker','not-real') {
+    $parts=$bad.Split(' ')
+    Assert-PmxEqual 'Use pmx help' (Get-ReferenceText { pmx help @parts }) 'Retired topic'
+}
+foreach ($case in 'vm show /?','vm clone --bad -h','disk grow --help','vm rename -h','--help','/?') {
+    $parts=$case.Split(' ')
+    Assert-PmxEqual $rendered (Get-ReferenceText { pmx @parts }) "Full help for $case"
+}
+Assert-PmxEqual $rendered (Get-ReferenceText { Invoke-PmxGuestShortcut 4102 hostname sync --via agent --help }) 'Guest shortcut'
+$narrow=Get-ReferenceText { Show-PmxHelp -Width 36 }
+Assert-PmxTest (!@($narrow -split '\r?\n' | Where-Object Length -gt 36).Count -and
+    ($narrow -replace '\s','') -ceq ($rendered -replace '\s','')) 'Width lost or clipped content'
+if ($EvidencePath) {
+    Set-Content -LiteralPath (Join-Path $EvidencePath 'verification-help.txt') -Value $rendered -Encoding utf8
+    @("PASS $($expected.Count) primary actions. No missing, unexpected or duplicate actions.",'',
+        $expected.Keys.ForEach({ "PASS  $_    $($expected[$_])" })) | Set-Content -LiteralPath (Join-Path $EvidencePath 'verification-coverage.txt')
+}
+Write-PmxTestPass "H1-H6 complete reference, $($expected.Count) independent actions, removal check, inline flags and narrow output"
 
 $read = Get-PmxReadInvocation -Arguments @('debian13-lab') -RequireSelector -PositionalSelectorOnly
 Assert-PmxTest ($read.Success -and $read.Options.Selector -ceq 'debian13-lab') `

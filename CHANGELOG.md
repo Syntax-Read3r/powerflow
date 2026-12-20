@@ -2,6 +2,32 @@
 
 All notable changes to PowerFlow will be documented in this file.
 
+## [5.6.0] - 2026-12-20
+
+### Proxmox VM configuration, cloning and Debian setup
+
+- `pmx vm config` shows CPU layout, memory, startup, boot devices, networking,
+  storage and resource pool membership. It includes pending edits by default.
+  Use `--current` to exclude them or `pmx vm show` for the brief summary.
+- `pmx vm clone` accepts `--pool` on all three forms. It keeps source storage,
+  creates one full clone and checks direct membership before further changes.
+  Uncertain replies trigger inspection without automatic retries.
+- `pmx guest <vm> ssh fingerprint --via agent` reads the public Ed25519 fingerprint.
+  `pmx guest <vm> hostname sync --via agent --dry-run` previews Debian setup
+  before SSH. Confirmed changes back up both files and check the result.
+  Bare sync still requires a verified guest SSH association.
+
+### Compatibility
+
+- `pmx help` and inline help flags now display one complete offline reference.
+  Help subgroups are retired. Operational shortcuts and pickers remain available.
+- VM config, show and status JSON filter sensitive fields and nested options.
+  See the [operator guide](https://github.com/Syntax-Read3r/powerflow/blob/v5.6.0/docs/proxmox.md) for output fields and examples.
+
+The [guest setup guide](https://github.com/Syntax-Read3r/powerflow/blob/v5.6.0/docs/proxmox-guest.md)
+explains permissions, preview, recovery and host key checks. Testing used
+simulated Proxmox and guest responses. No live VM or storage operations were performed.
+
 ## [5.5.0] - 2026-12-20
 
 ### Local ZFS mirror planning

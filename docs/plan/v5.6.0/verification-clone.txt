@@ -1,0 +1,13 @@
+windows  ["qm","clone","900","4102","--name","lab-web","--full","1","--pool","Web/Demo"]
+linux  ["qm","clone","900","4102","--name","lab-web","--full","1","--pool","Web/Demo"]
+Preview, rejection, cancellation, changed source or pool, changed cluster and collisions each submitted zero writes.
+missing  clones=1  pool writes=0  verified=False  created but pool unverified  follow-ups=0
+wrong  clones=1  pool writes=0  verified=False  wrong pool observed  follow-ups=0
+running  clones=1  pool writes=0  verified=False  outcome unknown  follow-ups=0
+moving  clones=1  pool writes=0  verified=False  outcome unknown  follow-ups=0
+stale  clones=1  pool writes=0  verified=False  outcome unknown  follow-ups=0
+lost  clones=1  pool writes=0  verified=False  outcome unknown  follow-ups=0
+interrupted  clones=1  pool writes=0  verified=False  outcome unknown  follow-ups=0
+fallback  clones=1  pool writes=0  verified=True    follow-ups=2
+partial  clones=1  pool writes=0  verified=False  partially configured  follow-ups=2
+ok  clones=1  pool writes=0  verified=True    follow-ups=2

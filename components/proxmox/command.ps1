@@ -134,9 +134,7 @@ function Invoke-PmxVmCommand {
     switch ($action) {
         'list'       { Show-PmxManagedVmList -Arguments $rest }
         'show'       { Show-PmxManagedVm -Arguments $rest }
-        # `qm config <vmid>` is native muscle memory, so `pmx vm config` opens the same view.
-        # `show` remains canonical internally — this is another door, not a second room.
-        'config'     { Show-PmxManagedVm -Arguments $rest }
+        'config'     { Show-PmxVmConfig -Arguments $rest }
         # `pmx vm disks [vm]` — the operator workflow is "show VMs, choose one, show its disks",
         # and this is the third step. `pmx disk list --vm <id>` remains the canonical script
         # form; both reach the same function, so there is no second implementation to drift.
@@ -174,7 +172,7 @@ function Invoke-PmxSnapshotCommand {
     switch ($action) {
         'list'   { Show-PmxSnapshots -Arguments $rest }
         'create' { Invoke-PmxSnapshotCreate -Arguments $rest }
-        default  { Write-Host "❌ Unknown snapshot action '$action'. Run: pmx help snapshot list" -ForegroundColor Red }
+        default  { Write-Host "❌ Unknown snapshot action '$action'. Run: pmx help" -ForegroundColor Red }
     }
 }
 
@@ -192,44 +190,19 @@ function pmx {
         if (Test-ProxmoxSupport) { Show-PmxDashboard } else { Show-PmxManagedNodeStatus }
         return
     }
-    if ($argv[0] -match '[\x00-\x1F\x7F\u00AD\u200B-\u200D\u2060\uFEFF]') {
+    if (@($argv | Where-Object { $_ -in '--help','-h','/?' }).Count) { Show-PmxHelp; return }
+    if ($argv[0] -eq 'help') {
+        if ($argv.Count -ne 1) { Write-Host 'Use pmx help' -ForegroundColor Yellow; return }
+        Show-PmxHelp
+        return
+    }
+    if ($argv[0] -match '[\p{C}]') {
         Write-Host '❌ PMX command names may not contain control or invisible format characters.' -ForegroundColor Red
         return
     }
-
     $group = $argv[0].ToLowerInvariant()
     $tail = Get-PmxCommandTail -Arguments $argv -Start 1
-    if ($group -eq 'pool' -and !$tail.Count) { Show-PmxTopicHelp 'pool'; return }
-
-    # `--help` ANYWHERE means "explain this command", never "run it". Previously it was
-    # honoured only at token zero, so `pmx vm show --help` fell through to the command, whose
-    # own help check sits BELOW its parse-failure gate (vm-read.ps1) — meaning asking for help
-    # failed arity validation first and answered "❌ supply one VM name or VMID after the
-    # action". Nine to ten advertised paths behaved that way, each with a different unrelated
-    # error. Hoisting it here makes `pmx vm show --help` ≡ `pmx help vm show` for every path,
-    # including ones with no per-function scan at all (`pmx disks --help`, `pmx vm --help`).
-    # Only literal help tokens trigger this; -Full/-Write/-Destroy are untouched.
-    if ($group -eq 'help' -or @($argv | Where-Object { "$_".ToLowerInvariant() -in @('--help', '-h', '/?') }).Count) {
-        $words = @($argv | Where-Object { $_ -notin @('--help','-h','/?') })
-        if ($group -eq 'help') { $words = Get-PmxCommandTail $words 1 }
-        if ($words[0] -eq 'tree') { Show-PmxTopicHelp 'tree'; return }
-        if ($words[0] -eq 'zfs') {
-            if ($words[1] -in @('status','candidates','plan','apply','verify')) { Show-PmxHelp -TopicParts @('zfs',$words[1]) }
-            else { Show-PmxTopicHelp 'zfs' }
-            return
-        }
-        if ($words[0] -eq 'pool') {
-            if ($words[1] -in @('list','status','create','move')) { Show-PmxHelp -TopicParts @('pool',$words[1]) }
-            else { Show-PmxTopicHelp 'pool' }
-            return
-        }
-        if ($words[0] -eq 'vm' -and $words[1] -in @('rename','autostart')) { Show-PmxHelp -TopicParts @('vm',$words[1]); return }
-        if ($group -in @('help', '-h', '--help', '/?')) { Show-PmxHelp -TopicParts $tail; return }
-        if ($group -eq 'guest') { Show-PmxHelp -TopicParts (Get-PmxGuestInlineTopic -Arguments $tail); return }
-        $topic = @($argv | Where-Object { -not "$_".StartsWith('-', [StringComparison]::Ordinal) -and "$_" -ne '/?' })
-        Show-PmxHelp -TopicParts $topic
-        return
-    }
+    if ($group -eq 'pool' -and !$tail.Count) { Show-PmxHelp; return }
 
     switch ($group) {
         'tree'     { Invoke-PmxPoolCommand -Group tree -Arguments $tail }
@@ -316,7 +289,7 @@ function pmx {
 # ONE entry, not eleven. The ten sub-route registrations (pmx config / discover / vm / disk /
 # snapshot / vm network / …) were listed in pwsh-h on EVERY machine, including boxes with no
 # Proxmox at all — where each one answers "not connected". That is a menu of things that error.
-# `pmx help` already owns the full 31-topic catalogue and works everywhere (it is reachable
+# `pmx help` owns the complete reference and works everywhere (it is reachable
 # before the Proxmox gate), so pwsh-h names the family once and hands off. pwsh-h is a command
 # reference, not a mirror of every route.
 function Invoke-PmxGuestShortcut { pmx guest @args }
@@ -326,4 +299,4 @@ if (-not $existingGuestCommand -or ($existingGuestCommand.CommandType -eq 'Alias
     Set-Alias -Name guest -Value Invoke-PmxGuestShortcut
     $guestAliases = @('guest')
 }
-Register-PFCommand -Name 'pmx' -Aliases $guestAliases -Section '⚡ PROXMOX VE' -Platform 'Both' -Synopsis 'Manage Proxmox hosts, ZFS, resource pools, VMs, disks and guests' -Example 'pmx help · pmx help zfs · pmx tree · pmx vm autostart 102 · pmx guest <vm> access'
+Register-PFCommand -Name 'pmx' -Aliases $guestAliases -Section '⚡ PROXMOX VE' -Platform 'Both' -Synopsis 'Manage Proxmox hosts, ZFS, resource pools, VMs, disks and guests' -Example 'pmx help · pmx tree · pmx vm autostart 102 · pmx guest <vm> access'

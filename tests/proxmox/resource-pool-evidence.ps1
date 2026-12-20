@@ -6,7 +6,7 @@ $lines = @(
     'POWERFLOW v5.4.0 DEVELOPMENT CHECKOUT'
     'Offline help and simulated Proxmox replies. No live server or guest.'
     ''
-    foreach ($cmd in @('pmx help','pmx help vm') + @((Import-Csv (Join-Path $fixtureDir 'expected-help.csv')).Topic)) {
+    foreach ($cmd in @('pmx help')) {
         $cmd
         $tokens=@($cmd.Split(' ') | Select-Object -Skip 1)
         Get-PoolText {pmx @tokens}

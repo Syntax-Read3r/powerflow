@@ -61,7 +61,7 @@ function Get-PmxSnapshotInvocation {
 function Show-PmxSnapshots {
     param([object[]]$Arguments = @())
 
-    if (@($Arguments | Where-Object { "$_" -eq '--help' }).Count) { Show-PmxTopicHelp 'snapshot list'; return }
+    if (@($Arguments | Where-Object { "$_" -eq '--help' }).Count) { Show-PmxHelp; return }
     $parsed = Get-PmxSnapshotInvocation -Arguments $Arguments
     if (-not $parsed.Success) { Write-Host "❌ $($parsed.Error)" -ForegroundColor Red; return }
     $session = Get-PmxManagementSession
@@ -90,7 +90,7 @@ function Show-PmxSnapshots {
 function Invoke-PmxSnapshotCreate {
     param([object[]]$Arguments = @())
 
-    if (@($Arguments | Where-Object { "$_" -eq '--help' }).Count) { Show-PmxTopicHelp 'snapshot create'; return }
+    if (@($Arguments | Where-Object { "$_" -eq '--help' }).Count) { Show-PmxHelp; return }
     $parsed = Get-PmxSnapshotInvocation -Arguments $Arguments -RequireName
     if (-not $parsed.Success) { Write-Host "❌ $($parsed.Error)" -ForegroundColor Red; return }
     $name = "$($parsed.Options.Name)"

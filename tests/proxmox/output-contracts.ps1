@@ -82,4 +82,7 @@ Assert-PmxTest ($ambiguous -match 'more than one eligible growable disk' -and
     $ambiguous -match 'pmx disk grow 102 <disk> 3TiB' -and
     $ambiguous -match 'pmx disk grow --vm 102 --disk <disk> --to 3TiB') `
     'Ambiguous automatic disk selection did not fail with both explicit retry forms.'
+$clone.Plan.Target.Pool='Web/Demo'
+$mismatch=ConvertTo-PmxCloneContract -Plan $clone.Plan -Mutation $verifiedMutation -VerifiedTarget ([pscustomobject]@{Pool='Web'})
+Assert-PmxTest (!$mismatch.verified -and !$mismatch.result -and $mismatch.plan.target.pool -ceq 'Web/Demo') 'Wrong direct pool reported as verified'
 Write-PmxTestPass 'exact disk units, growth planning, clone placement, and JSON contracts'

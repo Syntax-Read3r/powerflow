@@ -1,0 +1,23 @@
+  VM 4102  lab-web  ·  Configured, including pending edits
+  Node            lab-node
+  State           stopped
+  Uptime          0m
+  Resource pool   Web/Demo
+  Template        No · virtual machine
+  Protection      Disabled by default
+  PROCESSOR AND MEMORY
+  CPU layout      1 socket × 2 cores = 2 configured vCPUs
+  CPU model       x86-64-v2-AES
+  Memory          4 GiB (4096 MiB)
+  Balloon         No explicit target set
+  STARTUP AND INTEGRATION
+  Host boot       Disabled by default
+  Startup         No custom startup setting
+  Boot order      scsi0 → ide2 → net0
+  Guest agent     Enabled in configuration · runtime unchecked
+  NETWORK
+  net0            virtio · 02:00:00:00:00:01 · bridge vmbr0 · firewall flag on · link configured-up
+  ipconfig0       No cloud-init IP setting supplied · guest address unknown
+  STORAGE
+  ide2            CD/DVD · empty
+  scsi0           Disk · 32 GiB · local-zfs:vm-4102-disk-1 · discard on · I/O thread on

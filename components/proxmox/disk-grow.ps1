@@ -120,7 +120,7 @@ function Show-PmxGrowableDiskChoices {
 function Invoke-PmxVmDiskGrow {
     param([object[]]$Arguments = @())
 
-    if (@($Arguments | Where-Object { "$_" -eq '--help' }).Count) { Show-PmxTopicHelp 'disk grow'; return }
+    if (@($Arguments | Where-Object { "$_" -eq '--help' }).Count) { Show-PmxHelp; return }
     $parsed = Get-PmxDiskGrowInvocation -Arguments $Arguments
     if (-not $parsed.Success) { Write-Host "❌ $($parsed.Error)" -ForegroundColor Red; return }
     if ($parsed.Options.Disk -and "$($parsed.Options.Disk)" -cnotmatch '^(ide|sata|scsi|virtio)[0-9]+$') {
