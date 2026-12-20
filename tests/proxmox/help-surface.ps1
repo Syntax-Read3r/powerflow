@@ -50,6 +50,7 @@ $broken=$rendered.Replace('pmx vm disks [vmid|name]','missing')
 Assert-PmxTest (@(Compare-Object @($expected.Values) @(Test-ReferenceCoverage $broken)).Count -gt 0) 'Deleting a route must break coverage'
 $flat=$rendered -replace '\s+',' '
 foreach ($required in @(
+    '--start --first-boot-setup --dry-run --show-native','pending first boot','without changing autostart',
     'pmx vm clone <template-name|vmid> <new-vmid> <dns-name> [--pool <pool>]',
     'pmx vm clone --source <template-name|vmid> --name <dns-name> [--new-vmid <auto|id>] [--pool <pool>]',
     '--source-vmid','--vmid','--grow-by','--show','--full','--memory','--cores','pmx vm set-cpu','pmx vm set-memory',

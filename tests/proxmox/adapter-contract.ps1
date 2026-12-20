@@ -24,6 +24,16 @@ function Get-PmxAdapterTokenFixture {
     $fixture['memory'] = @(New-PmxManagementChangeTokens vm-set-memory @{ Vmid = 101; MemoryMiB = 4096; Digest = $digest }).Tokens
     $fixture['disk'] = @(New-PmxManagementChangeTokens vm-disk-grow @{ Vmid = 101; Disk = 'scsi0'; Size = '+16G'; Digest = $digest }).Tokens
     $fixture['start'] = @(New-PmxManagementChangeTokens vm-start @{ Vmid = 101 }).Tokens
+    $owner=@{Vmid=4102;Node='lab-node'}
+    $job=$owner+@{JobId='b'*32;Uuid='10000000-2222-3333-4444-555555555555';Digest=$digest}
+    $fixture.check=(New-PmxManagementQueryTokens first-boot-check $owner).Tokens
+    $fixture.status=(New-PmxManagementQueryTokens first-boot-status $owner).Tokens
+    $fixture.cancel=(New-PmxManagementChangeTokens first-boot-cancel $job).Tokens
+    $fixture.register=(New-PmxManagementChangeTokens first-boot-register ($job+@{Name='lab-web';Pool='Web/Demo'})).Tokens
+    Assert-PmxTest (!(New-PmxManagementChangeTokens first-boot-register ($job+@{Name='lab-web';Pool='A;id'})).Success) 'Unsafe job pool'
+    Assert-PmxTest (!(New-PmxManagementQueryTokens first-boot-worker $owner).Success) 'Client dispatched worker'
+    Assert-PmxTest (!(New-PmxManagementQueryTokens first-boot-cancel $job).Success) 'Read issued cancellation'
+    Assert-PmxTest (!(New-PmxManagementChangeTokens vm-start @{Vmid=4102;Setup=$true}).Success) 'Setup reached qm start'
     $fixture['shutdown'] = @(New-PmxManagementChangeTokens vm-shutdown @{ Vmid = 101 }).Tokens
     $fixture['snapshot'] = @(New-PmxManagementChangeTokens snapshot-create @{ Vmid = 101; Name = 'before_upgrade' }).Tokens
     return $fixture
@@ -35,6 +45,8 @@ $windows = Get-PmxAdapterTokenFixture $windowsPath
 $linux = Get-PmxAdapterTokenFixture $linuxPath
 
 Assert-PmxEqual $windows $linux 'Windows and Linux Proxmox management adapters produce different allow-listed tokens.'
+Assert-PmxEqual @('qm','start','101') $linux.start 'Start tokens'
+Assert-PmxEqual @('/usr/local/lib/powerflow-first-boot/control','register','4102','lab-node',('b'*32),'10000000-2222-3333-4444-555555555555',('a'*40),'lab-web','Web/Demo') $linux.register 'Registration arguments'
 Assert-PmxEqual @('qm', 'clone', '9000', '101', '--name', 'app-01', '--full', '1') $linux['clone'] `
     'Clone token sequence is incorrect.'
 Assert-PmxEqual @('qm', 'disk', 'resize', '101', 'scsi0', '+16G', '--digest', ('a' * 40)) $linux['disk'] `

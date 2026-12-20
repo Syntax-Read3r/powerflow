@@ -39,7 +39,7 @@ function Get-PmxSetupState {
             43 { 'Unsafe file type, ownership, size or permissions.' }
             default { "Guest inspection failed ($($reply.Kind)). Check agent access and file permissions." }
         }
-        return @{ Error=$reason }
+        return @{ Error=$reason; Retryable=($reply.Kind -in 'agent-unavailable','timeout','pending') }
     }
     $invalid = @{ Error='Incomplete or invalid guest identity or file evidence.' }
     $lines = $reply.Output -split '\r?\n'
@@ -60,7 +60,7 @@ function Get-PmxSetupState {
         }
     }
     if ($f.Hostname -cne ($f.Static + [char]10) -and $f.Hostname -cne $f.Static) { return $invalid }
-    $f.Plan = Get-PmxGuestHostnamePlan $f.Static $Target.Vm.Name $f.Hosts
+    $f.Plan = Get-PmxGuestHostnamePlan $f.Static $Target.Vm.Name $f.Hosts -PreserveDomain:([bool]$Session.FirstBoot)
     if ($f.Plan.State -eq 'review') { return @{ Error='Review conflicting or missing 127.0.1.1 hostname mappings.' } }
     $f.Fingerprint = (Get-PmxSetupFingerprint $Session $Target).Fingerprint
     return $f
@@ -114,6 +114,13 @@ function Invoke-PmxGuestSetup {
     if ($Invocation.Options.DryRun) { return New-PmxGuestOutcome 'preview' 'No change or backup made.' }
     if (!$confirmed) { return New-PmxGuestOutcome 'cancelled' 'No change or backup made.' }
 
+    Invoke-PmxReviewedHostnameChange $Session $Target $before
+}
+
+function Invoke-PmxReviewedHostnameChange {
+    param($Session,$Target,$Before,[scriptblock]$BeforeWrite)
+    $vm=$Target.Vm
+    $key=if ($Before.Fingerprint) { $Before.Fingerprint } else { 'unavailable' }
     $check = Get-PmxFreshSetupState $Session $Target
     if ($check.Error) { return New-PmxGuestOutcome 'refused' $check.Error }
     if ($check.Fingerprint -cne $before.Fingerprint) { return New-PmxGuestOutcome 'refused' 'Host key evidence changed. Verify the guest independently.' }
@@ -122,9 +129,10 @@ function Invoke-PmxGuestSetup {
     }
     $p = @{
         Vmid=$vm.VmId; Node=$vm.Node; Old=$before.Static; Next=$vm.Name; Seal=$before.Seal
-        Reviewed=(Get-PmxGuestHash $before.Plan.Hosts); Nonce=[guid]::NewGuid().ToString('N'); Fingerprint=$key
+        Reviewed=(Get-PmxGuestHash $before.Plan.Hosts); Nonce=$(if ($Session.FirstBoot) { $Session.FirstBoot.JobId } else { [guid]::NewGuid().ToString('N') }); Fingerprint=$key
     }
     $backup = "/var/backups/powerflow-hostname-$($p.Nonce)"
+    if ($BeforeWrite) { & $BeforeWrite }
     try {
         $change = Invoke-ProxmoxManagementChange -Operation vm-guest-hostname-sync -Connection $Session.Connection -Parameters $p
         $reply = ConvertFrom-PmxGuestAgentExec $change
@@ -136,6 +144,10 @@ function Invoke-PmxGuestSetup {
     try { $after = Get-PmxFreshSetupState $Session $Target }
     catch { $after = @{ Error='Verification read failed.' } }
     $verified = !$after.Error -and $after.Static -ceq $vm.Name -and $after.Resolved -eq '1' -and $after.Hosts -ceq $before.Plan.Hosts
+    if ($Session.FirstBoot) {
+        $result.NameVerified=$verified
+        $result.ObservedKey=$after.Fingerprint
+    }
     $result.Hostname = if ($verified) { "$($vm.Name) verified, including files and local resolution" } elseif ($after.Error) { $after.Error } else { 'Not verified' }
     $result.Fingerprint = 'Unverified (public key unavailable)'
     if ($before.Fingerprint -and $after.Fingerprint) {

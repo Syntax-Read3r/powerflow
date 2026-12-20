@@ -125,15 +125,31 @@ function Get-PmxCommandInventory {
         Safety = 'Green. Read only; one unavailable VM agent does not abort the inventory.'
     }
     $entries['vm clone'] = [pscustomobject]@{
-        Purpose='Create a stopped independent copy. Choose an existing resource pool by exact ID.'
+        Purpose='Create a full independent copy. Leave it stopped by default. Choose an existing resource pool by exact ID.'
         Syntax=@('pmx vm clone <template-name|vmid> <dns-name> [--pool <pool>]',
             'pmx vm clone <template-name|vmid> <new-vmid> <dns-name> [--pool <pool>]',
             'pmx vm clone --source <template-name|vmid> --name <dns-name> [--new-vmid <auto|id>] [--pool <pool>]',
-            'All forms accept [--full] [--cores N] [--memory <size>] [--grow-by <size>] [--show] [--dry-run] [--explain] [--show-native] [--json|--table]',
+            'All forms accept [--full] [--cores N] [--memory <size>] [--grow-by <size>] [--start] [--first-boot-setup] [--show] [--dry-run] [--explain] [--show-native] [--json|--table]',
             'Aliases --source-vmid for --source and --vmid for --new-vmid. Omit the target ID to use the next free one.')
-        Example=@('pmx vm clone 900 4102 lab-web --pool Web/Demo --dry-run --show-native','pmx vm clone lab-base lab-web --cores 2 --memory 4G --dry-run')
-        Native='qm clone <source-vmid> <new-vmid> --name <name> --full 1 [--pool <pool>]'
-        Safety='Confirm once. Rechecks VMID, template, disk placement and capacity. Direct membership can affect inherited access and backups. A failed follow-up retains the clone.'
+        Example=@('pmx vm clone 900 4102 lab-web --pool Web/Demo --dry-run --show-native','pmx vm clone lab-base lab-web --cores 2 --memory 4G --dry-run',
+            'pmx vm clone 900 lab-web --pool Web/Demo --start --first-boot-setup --dry-run --show-native')
+        Native=@('qm clone <source-vmid> <new-vmid> --name <name> --full 1 [--pool <pool>]','Only after verification with --start, qm start <new-vmid>')
+        Safety='Confirm once. Rechecks VMID, template, disk placement and capacity. Direct membership can affect inherited access and backups. A failed follow-up retains the clone. --start alone powers on now without changing autostart. --first-boot-setup alone leaves a stopped VM pending first boot. Setup requires the installed owner helper and guest agent. Both switches start and wait for the Debian hostname and Ed25519 fingerprint.'
+    }
+    $entries['vm first-boot status'] = [pscustomobject]@{
+        Purpose='Read the recorded setup outcome on the VM owner, including any backup location.'
+        Syntax='pmx vm first-boot status <vmid> [--json]'
+        Example='pmx vm first-boot status 4102'
+        Native='Owner helper status'
+        Safety='Read only. A later boot never repeats setup.'
+    }
+    $entries['vm first-boot cancel'] = [pscustomobject]@{
+        Change=$true
+        Purpose='Disarm a pending job on a stopped VM and detach its hook.'
+        Syntax='pmx vm first-boot cancel <vmid> [--dry-run] [--json]'
+        Example='pmx vm first-boot cancel 4102 --dry-run'
+        Native='Owner helper cancel, then qm set <vmid> --delete hookscript --digest <digest>'
+        Safety='Requires confirmation. The VM and any backups remain intact.'
     }
     $entries['vm cpu set'] = [pscustomobject]@{
         Purpose = 'Set cores per socket for one VM.'

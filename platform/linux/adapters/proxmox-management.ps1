@@ -11,6 +11,7 @@
 
 . (Join-Path $PSScriptRoot '../../common/proxmox-resource-pools.ps1')
 . (Join-Path $PSScriptRoot '../../common/proxmox-agent.ps1')
+. (Join-Path $PSScriptRoot '../../common/proxmox-first-boot.ps1')
 
 function New-PmxManagementResult {
     param(
@@ -203,6 +204,7 @@ function New-PmxManagementTokenResult {
 function New-PmxManagementQueryTokens {
     param([string]$Operation, [hashtable]$Parameters)
 
+    if ($Operation -like 'first-boot-*') { return New-PmxFirstBootTokens $Operation $Parameters }
     if ($Operation -in 'vm-guest-fingerprint','vm-guest-hostname-state') { return New-PmxAgentSetupTokens $Operation $Parameters }
     if ($Operation -like 'resource-pool-*') { return New-PmxPoolManagementTokens $Operation $Parameters }
     $name = "$Operation".ToLowerInvariant()
@@ -346,6 +348,7 @@ function Get-PmxManagementDigestTokens {
 function New-PmxManagementChangeTokens {
     param([string]$Operation, [hashtable]$Parameters)
 
+    if ($Operation -like 'first-boot-*') { return New-PmxFirstBootTokens $Operation $Parameters -Change }
     if ($Operation -eq 'vm-guest-hostname-sync') { return New-PmxAgentSetupTokens $Operation $Parameters -Change }
     if ($Operation -like 'resource-pool-*') { return New-PmxPoolManagementTokens $Operation $Parameters -Change }
     $name = "$Operation".ToLowerInvariant()
@@ -498,6 +501,7 @@ $script:PF_PmxPayloadMaxLength = 1048576
 function Format-PmxManagementNativeCommand {
     param($Connection, [string[]]$Tokens)
 
+    if ($Tokens[0] -ceq '/usr/local/lib/powerflow-first-boot/control') { $Tokens=@($Tokens[0..2]) }
     if ($Tokens.Count -gt 12 -and $Tokens[7] -ceq '/bin/bash' -and $Tokens[12] -ceq 'powerflow') {
         $description = if ($Tokens.Count -gt 13) { '[guarded hostname sync]' } else { '[hostname inspection]' }
         $Tokens = @($Tokens[0..6]) + $description
@@ -548,6 +552,7 @@ function Invoke-PmxManagementNative {
         $executable = switch ($Tokens[0]) {
             'pvesh'     { $Connection.PveshPath }
             'systemctl' { '/usr/bin/systemctl' }
+            '/usr/local/lib/powerflow-first-boot/control' { $Tokens[0] }
             default     { $Connection.QmPath }
         }
         $arguments = @($Tokens | Select-Object -Skip 1)
@@ -559,7 +564,8 @@ function Invoke-PmxManagementNative {
         ) + @(Get-PmxAgentRemoteTokens $Tokens)
     }
 
-    if ($Tokens.Count -ge 3 -and ($Tokens[0..2] -join ' ') -eq 'qm guest exec') {
+    if ($Tokens[0] -ceq '/usr/local/lib/powerflow-first-boot/control' -or
+        ($Tokens.Count -ge 3 -and ($Tokens[0..2] -join ' ') -eq 'qm guest exec')) {
         # The guest operation has a timeout, but the SSH process itself must also
         # finish within a bound. Use the shared platform process capture for this path.
         if (-not (Get-Command Invoke-PmxGuestProcess -ErrorAction SilentlyContinue)) {
@@ -638,6 +644,7 @@ function Invoke-ProxmoxManagementQuery {
     if (-not $resolved.Success) { return New-PmxManagementResult $false $null $resolved.Error $null '' }
 
     $run = Invoke-PmxManagementNative $resolved.Data $tokens.Tokens
+    if ($Operation -like 'first-boot-*') { return ConvertFrom-PmxFirstBootReply $run }
     if ($Operation -in 'vm-guest-fingerprint','vm-guest-hostname-state') { return ConvertFrom-PmxAgentSetupReply $run }
     if ($Operation -eq 'guests-service') {
         # is-enabled reports a single word, even for a disabled or masked service.
@@ -716,6 +723,7 @@ function Invoke-ProxmoxManagementChange {
     }
 
     $run = Invoke-PmxManagementNative $resolved.Data $tokens.Tokens
+    if ($Operation -like 'first-boot-*') { return ConvertFrom-PmxFirstBootReply $run }
     if ($Operation -eq 'vm-guest-hostname-sync') { return ConvertFrom-PmxAgentSetupReply $run }
     if (-not $run.Success) {
         if ($Operation -like 'resource-pool-*') {

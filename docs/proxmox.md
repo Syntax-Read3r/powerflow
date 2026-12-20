@@ -64,8 +64,99 @@ Check `plan.target.pool` in JSON, then `result.pool` and `result.membership`
 on verified success. Preview returns a null result. Incomplete operations carry
 observations and step outcomes under `diagnostic`.
 
-After starting the clone separately, use the
-[Debian setup guide](proxmox-guest.md) to check its hostname and public SSH key.
+## Start a clone and verify first boot
+
+**First-boot setup is experimental in v5.7.0.** Offline verification used
+simulated Proxmox operations. Validate the combined workflow and a second
+boot on a disposable lab VM before enabling setup for a workload. The
+separate helper is only required for `--first-boot-setup`.
+
+Choose how far one confirmation should take the clone. These options work
+with every form above, with or without a pool. Both switches take no values.
+
+| Options | Expected power | What the command verifies |
+| --- | --- | --- |
+| Neither | Stopped | Full clone and requested configuration |
+| `--start` | Running | Owner power, with no agent or first-boot dependency |
+| `--first-boot-setup` | Stopped | Registered job and hook, **Pending first boot** |
+| Both | Running | Owner power, Debian hostname and Ed25519 fingerprint |
+
+```powershell
+pmx vm clone 900 lab-web --pool Web/Demo --start --first-boot-setup --dry-run --show-native
+pmx vm clone lab-base 4102 lab-web --cores 4 --memory 8G --grow-by 8G --first-boot-setup --dry-run
+pmx vm clone --source-vmid 900 --vmid auto --name lab-web --start --dry-run --json
+```
+
+Review the resolved ID, node, exact pool and disk sizes before removing
+`--dry-run`. A VM started now may immediately join the network. The options
+leave `onboot` and `startup` untouched. PowerFlow checks the stopped clone's
+fresh SMBIOS UUID, placement, membership and configuration before each
+follow-up. CPU, memory and growth run in that order. An 8 GiB increase on a
+32 GiB disk sends `+8G` and checks for 40 GiB. Any requested registration
+must verify before a single `qm start`. Use `--show` for a final VM view.
+
+### Prepare the owning node for one-time setup
+
+Setup is opt-in and requires an administrator. The normal PowerFlow installer
+and clone command leave the node installation alone. This first implementation
+supports one owner with PowerShell 7 at `/usr/bin/pwsh`, systemd, local root
+management and active directory storage named `local` with snippets enabled
+under `/var/lib/vz/snippets`. Use a trusted checkout on that node. As root,
+review [the installer](../platform/linux/first-boot/install.sh) and run it once
+from the checkout root.
+
+```bash
+bash platform/linux/first-boot/install.sh
+```
+
+The installer refuses an existing installation, job directory or conflicting
+snippet. It copies a private runtime under `/usr/local/lib/powerflow-first-boot`
+and installs `local:snippets/powerflow-first-boot`. Keep that hook available
+while any VM references it. Retain the protected records and consumption
+markers under `/var/lib/powerflow/first-boot`. They prevent replay and block
+reusing a recorded VMID for another setup. Keep the VM on its owner. The
+records and snippet are node-local and do not follow migration.
+
+Use an unlocked Debian template with the QEMU guest agent installed and
+enabled, a valid short hostname, independently generated SSH host keys,
+no existing hook and no cloud-init management. The clone's management
+connection must be able to run the root-only helper. The post-start hook
+consumes the first event before dispatching a transient service. The
+worker checks the UUID and boot, waits up to 180 seconds for agent readiness,
+and reads the public Ed25519 fingerprint even for an already matching name.
+Only an unambiguous `127.0.1.1` mapping is eligible. A rename backs up
+`/etc/hostname` and `/etc/hosts` under `/var/backups/powerflow-hostname-*`,
+preserves a matching domain suffix, aliases and comments, then verifies
+local resolution and compares the key again. Duplicate detection covers
+retained jobs on this owner. A missing, changed or known duplicate key
+requires independent review. No key rotation or SSH trust changes occur.
+
+### Recover an interrupted operation
+
+Use the ID printed by the command. Closing the terminal after start leaves
+the worker on the node. A later status read retrieves the recorded result.
+Another boot cannot repeat the guest edit. **Complete** covers requested
+power and setup only. Check SSH access and application health separately.
+
+```powershell
+pmx vm status 4102
+pmx vm first-boot status 4102
+pmx vm first-boot cancel 4102 --dry-run
+```
+
+If power is stopped and setup is armed, the next deliberate start can
+trigger it. To disarm, review the cancellation preview and repeat the
+cancel command without `--dry-run`. Only a matching pending job on a stopped
+VM can be cancelled. A failed or uncertain change keeps the VM and backups.
+Inspect both before intervening. Avoid repeating the clone, start or rename.
+For manual checks see the [Debian setup guide](proxmox-guest.md).
+
+For automation read `workflow_state` and `workflow_verified`. A verified
+clone can still have a partial, uncertain or in-progress workflow.
+`start_attempted`, `power_state`, `start_verified`, `setup_registered`,
+`job_armed`, `hostname_state` and `fingerprint_state` report separate stages.
+`--json` emits a single document. A dry run has a null `result`. Redirected
+input or output cannot approve a change.
 
 ## Local ZFS mirrors
 

@@ -182,6 +182,8 @@ $_pf_components = @(
     "components\proxmox\network-read.ps1"
     "components\proxmox\clone-plan.ps1"
     "components\proxmox\vm-change.ps1"
+    "components\proxmox\clone-deployment.ps1"
+    "components\proxmox\first-boot.ps1"
     "components\proxmox\disk-grow.ps1"
     "components\proxmox\snapshots.ps1"
     "components\proxmox\guest-catalog.ps1"

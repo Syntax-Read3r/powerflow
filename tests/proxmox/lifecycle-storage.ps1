@@ -52,6 +52,7 @@ function Start-Sleep { param($Seconds) }
 foreach ($case in @(
     @{ Action = 'start'; Before = 'stopped'; Runtime = @('running'); Outcome = 'verified'; Message = 'is running' },
     @{ Action = 'start'; Before = 'stopped'; Runtime = @('stopped', $null, 'running'); Outcome = 'verified'; Message = 'is running' },
+    @{ Action = 'start'; Before = 'stopped'; Runtime = @('stopped','stopped','stopped'); Outcome = 'unverified'; Message = 'pmx vm status 250' },
     @{ Action = 'shutdown'; Before = 'running'; Runtime = @('running', 'stopped'); Outcome = 'verified'; Message = 'is stopped' },
     @{ Action = 'shutdown'; Before = 'running'; Runtime = @('running', 'running', 'running'); Outcome = 'unverified'; Message = "last reported state was 'running'" },
     @{ Action = 'start'; Before = 'stopped'; Runtime = @($null, $null, $null); Outcome = 'unverified'; Message = 'current state could not be read' }

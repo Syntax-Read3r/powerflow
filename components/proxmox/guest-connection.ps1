@@ -19,6 +19,16 @@ function Get-PmxGuestInstanceKey {
     return Get-PmxGuestHash "$($Session.Connection.Transport)|$($Session.Connection.Target)|$($Session.Connection.Port)|$($Session.Node)"
 }
 
+function Get-PmxVmUuid {
+    param($Config)
+    $uuid = ''
+    $smbios = "$(Get-PmxObjectProperty $Config 'smbios1' '')"
+    if ($smbios -match '(?:^|,)uuid=([a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12})(?:,|$)') { $uuid = $matches[1].ToLowerInvariant() }
+    if ($uuid -in @('00000000-0000-0000-0000-000000000000','ffffffff-ffff-ffff-ffff-ffffffffffff')) { $uuid = '' }
+    if ([regex]::Matches($smbios,'(?:^|,)uuid=').Count -ne 1) { return '' }
+    $uuid
+}
+
 function Get-PmxGuestTarget {
     param($Session, [string]$Selector)
     $resolved = Resolve-PmxManagedVm -Session $Session -Selector $Selector
@@ -27,11 +37,9 @@ function Get-PmxGuestTarget {
     if ($vm.Node -cne $Session.Node) { return [pscustomobject]@{ Success = $false; Error = 'VM belongs to another node. Select its owning Proxmox node first.' } }
     $details = Get-PmxManagedVmDetails -Session $Session -Vm $vm
     if (-not $details.Success) { return [pscustomobject]@{ Success = $false; Error = 'Could not inspect the selected VM configuration and current status.' } }
-    $uuid = ''
-    $smbios = "$(Get-PmxObjectProperty $details.Config 'smbios1' '')"
-    if ($smbios -match '(?:^|,)uuid=([a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12})(?:,|$)') { $uuid = $matches[1].ToLowerInvariant() }
-    if ($uuid -in @('00000000-0000-0000-0000-000000000000','ffffffff-ffff-ffff-ffff-ffffffffffff')) { $uuid = '' }
+    $uuid = Get-PmxVmUuid $details.Config
     $running = (Get-PmxObjectProperty $details.Status 'status' '') -eq 'running'
+    if ($Session.FirstBoot -and $running) { $vm.Status='running' }
     $locked = [bool](Get-PmxObjectProperty $details.Config 'lock' '')
     $instance = Get-PmxGuestInstanceKey $Session
     return [pscustomobject]@{ Success = $true; Vm = $vm; Details = $details; Uuid = $uuid; Running = $running; Locked = $locked; Instance = $instance; Key = "$instance/$($vm.VmId)" }

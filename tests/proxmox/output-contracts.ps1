@@ -42,6 +42,12 @@ Assert-PmxTest (Test-PmxClonePlanIdentity -Expected $clone.Plan -Actual $changed
 
 $dryMutation = [pscustomobject]@{ Success = $true; Executed = $false; DryRun = $true }
 $contract = ConvertTo-PmxCloneContract -Plan $clone.Plan -Mutation $dryMutation
+Assert-PmxTest ($contract.workflow_state -ceq 'preview' -and !$contract.start_requested -and !$contract.workflow_verified) 'Legacy clone preview'
+foreach ($field in 'Start','Setup','Actions','Steps') {
+    $other=$clone.Plan.PSObject.Copy()
+    $other.$field=if ($field -in 'Start','Setup') { $true } else { @('unreviewed') }
+    Assert-PmxTest (!(Test-PmxClonePlanIdentity $clone.Plan $other)) "Changed $field accepted"
+}
 $json = $contract | ConvertTo-Json -Depth 12 -Compress
 Assert-PmxTest ($json -match '"operation":"clone"' -and $json -match '"dry_run":true' -and $json -match '"result":null') `
     'Clone dry-run JSON did not separate plan and result.'

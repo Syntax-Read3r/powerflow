@@ -1,0 +1,50 @@
+Dry run with optional hardware edits
+
+  SOURCE DISK  ROLE   SOURCE STORAGE  TARGET STORAGE  PROVISIONED  AVAILABLE
+  scsi0        data   local-zfs       local-zfs            32 GiB       41 GiB
+
+
+⚠️  CLONE VM
+──────────────────────────────────────────────────────────────
+  Source VMID   900
+  Source name   lab-base
+  Source type   Template
+  Node          lab-node
+  New VMID      4102
+  New name      lab-web
+  Clone type    Full, independent copy
+  Placement     same-as-source
+  Initial size  32 GiB
+  Resource pool Web/Demo
+  Set CPU       4 cores
+  Set memory    8 GiB
+  Grow disk     scsi0: 32 GiB -> 40 GiB  (+8 GiB)
+  First boot    Register one job on the stopped clone before any start.
+  Guest setup   Back up and sync Debian hostname and 127.0.1.1 to lab-web via agent.
+  SSH host key  Verify Ed25519 before and after a rename. SSH trust stays unchanged.
+  Power         Start VM 4102 once after verification. Autostart stays unchanged.
+  Wait          Follow the job through its 180-second readiness window.
+  Clone command qm clone 900 4102 --name lab-web --full 1 --pool Web/Demo
+  After checks  qm start 4102
+  ⚠ Direct pool membership can change inherited access and backup selection.
+  ⚠ Review missing, changed or duplicate keys independently.
+  ⚠ This VM may come online immediately.
+  ⚠ If a later step fails, the clone is kept and remaining changes stop.
+  ⚠ Placement is same-as-source for every disk; no target-storage override is requested.
+  ⚠ Provisioned capacity is configured virtual capacity, not allocated thin-pool blocks.
+  ✅ Dry run complete — no Proxmox state was changed.
+
+Combined mock run with default hardware and simulated approval
+
+  SOURCE DISK  ROLE   SOURCE STORAGE  TARGET STORAGE  PROVISIONED  AVAILABLE
+  scsi0        data   local-zfs       local-zfs            32 GiB       41 GiB
+
+✅ Cloned template 900 to VM 4102 (lab-web). Verified direct membership in Web/Demo.
+  First-boot setup registered and verified while stopped.
+  VM 4102 running on lab-node.
+  Following first-boot setup on the owner…
+  First boot for VM 4102 (lab-web) · complete
+  Hostname · lab-base → lab-web · verified
+  Ed25519 · SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA · verified unchanged
+  Check guest backups in /var/backups/powerflow-hostname-<job-id>
+  Complete

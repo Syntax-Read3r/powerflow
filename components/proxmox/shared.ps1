@@ -332,9 +332,21 @@ function Confirm-PmxAmberPlan {
         # native command is deliberate PowerFlow behaviour and must stay.
         [AllowEmptyString()][string]$NativeCommand = '',
         [string[]]$Warnings = @(),
+        [switch]$Json,
         [switch]$DryRun
     )
 
+    if ($Json) {
+        # Keep stdout a single document. Never prompt in an unattended pipeline.
+        if ($DryRun -or [Console]::IsInputRedirected -or [Console]::IsOutputRedirected) { return $false }
+        [Console]::Error.WriteLine((ConvertTo-PmxDisplayText $Title))
+        foreach ($key in $Fields.Keys) {
+            [Console]::Error.WriteLine((ConvertTo-PmxDisplayText "$key  $($Fields[$key])"))
+        }
+        if ($NativeCommand) { [Console]::Error.WriteLine((ConvertTo-PmxDisplayText $NativeCommand)) }
+        foreach ($warning in $Warnings) { [Console]::Error.WriteLine((ConvertTo-PmxDisplayText $warning)) }
+        return [string]::Equals((Read-Host 'Proceed? [y/N]'), 'y', [StringComparison]::OrdinalIgnoreCase)
+    }
     Write-Host ''
     Write-Host "⚠️  $Title" -ForegroundColor Yellow
     Write-Host '──────────────────────────────────────────────────────────────' -ForegroundColor DarkGray

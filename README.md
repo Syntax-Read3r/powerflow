@@ -105,6 +105,9 @@ _🎥 **Full video demo**: Upload `assets/demo-video.mp4` to a GitHub issue to g
 - **VM management from either side**: use local transport on Proxmox or a saved `srv` SSH
   alias from Windows/Linux for VM discovery, full clones, CPU/memory changes, disk growth,
   lifecycle actions, and snapshots
+- **Clone and start** — add `--start` to power on a verified clone. Optionally
+  [register Debian first-boot setup](docs/proxmox.md#start-a-clone-and-verify-first-boot)
+  using the experimental helper installed separately on the owning node.
 - **Resource pools and startup** — `pmx tree` shows the existing hierarchy, including empty
   groups. Preview new groups and membership changes with `pmx pool`. Check the next boot
   independently with `pmx vm autostart`. See the [operator guide](docs/proxmox-resource-pools.md).
@@ -650,6 +653,9 @@ Proxmox node. VM management can run there too, or over SSH from Windows/Linux th
 | `pmx vm show <vm>` / `pmx vm status <vm>` | Inspect one VM by name or VMID |
 | `pmx vm config <vm>` / `pmx vm config <vm> --current` | [Inspect the detailed configuration](docs/proxmox.md#inspect-a-vm). The default includes pending edits. |
 | `pmx vm clone 900 lab-web --pool Web/Demo --dry-run` | Preview a stopped, full copy in an existing resource pool, retaining source storage |
+| `pmx vm clone 900 lab-web --start --dry-run` | Preview an immediate start after clone verification. Host autostart stays unchanged. |
+| `pmx vm clone 900 lab-web --start --first-boot-setup --dry-run` | Preview the [one-time Debian setup](docs/proxmox.md#start-a-clone-and-verify-first-boot) with the optional owner helper. Omit `--start` to leave setup pending. |
+| `pmx vm first-boot status 4102` | Read the recorded hostname and Ed25519 result after reconnecting. |
 | `pmx vm autostart 102` / `pmx vm autostart video-demo --explain` | Check start at boot, startup order, timing and the host service |
 | `pmx vm rename <vm> <name> --dry-run` | Preview a guarded Proxmox display-name change |
 | `pmx guest <vm> access` / `pmx guest <vm> link <srv-alias> --dry-run` | Inspect the guest connection or preview a verified SSH association |

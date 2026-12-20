@@ -54,36 +54,48 @@ function Invoke-PmxAmberMutation {
         [string]$VmId = ''
     )
 
+    $jsonChange=$Options.Json -and $Operation -in 'vm-clone','first-boot-cancel'
     $preview = Invoke-ProxmoxManagementChange -Operation $Operation -Connection $Session.Connection `
         -Parameters $Parameters -Preview
     if (-not $preview.Success) {
-        Write-Host "❌ Could not build the change plan: $($preview.Error)" -ForegroundColor Red
+        if (!$jsonChange) { Write-Host "❌ Could not build the change plan: $($preview.Error)" -ForegroundColor Red }
         return [pscustomobject]@{ Success = $false; Executed = $false; Error = $preview.Error }
     }
 
     $showNative = $Session.Config.ShowNative -or $Options.ContainsKey('ShowNative')
     $native = if ($showNative) { "$($preview.NativeCommand)" } else { '' }
+    if ($native -and $Operation -eq 'vm-clone' -and $Options.Start -and !($Options.Json -and $Options.DryRun)) {
+        $Fields['Clone command']=$native
+        $Fields['After checks']="qm start $VmId"
+        $native=''
+    }
     $dryRun = $Options.ContainsKey('DryRun')
     $confirmed = $false
-    if (!($dryRun -and $Options.Json -and $Operation -eq 'vm-clone')) {
+    if (!($dryRun -and $jsonChange)) {
+        $promptOptions=@{}
+        if ($jsonChange) { $promptOptions.Json=$true }
         $confirmed = Confirm-PmxAmberPlan -Title $Title -Fields $Fields -NativeCommand $native `
-            -Warnings $Warnings -DryRun:$dryRun
+            -Warnings $Warnings -DryRun:$dryRun @promptOptions
     }
     if ($dryRun) {
         Write-PmxAuditRecord -Operation $Operation -Target $Session.Connection.Label -Outcome 'dry-run' `
             -Message 'validated preview only' -VmId $VmId -DryRun -Config $Session.Config
-        return [pscustomobject]@{ Success = $true; Executed = $false; DryRun = $true; Error = ''; Verification = $null }
+        return [pscustomobject]@{ Success = $true; Executed = $false; DryRun = $true; Error = ''; Verification = $null; NativeCommand=$native }
     }
     if (-not $confirmed) {
-        Write-Host '  ⛔ Cancelled — no Proxmox state was changed.' -ForegroundColor Yellow
+        if (!$jsonChange) { Write-Host '  ⛔ Cancelled — no Proxmox state was changed.' -ForegroundColor Yellow }
         Write-PmxAuditRecord -Operation $Operation -Target $Session.Connection.Label -Outcome 'cancelled' `
             -Message 'confirmation declined or unavailable' -VmId $VmId -Config $Session.Config
         return [pscustomobject]@{ Success = $false; Executed = $false; Cancelled = $true; Error = 'cancelled' }
     }
 
-    $fresh = & $Revalidate
+    try { $fresh = & $Revalidate }
+    catch {
+        if ($Operation -notin 'vm-clone','first-boot-cancel') { throw }
+        $fresh=@{Success=$false;Error='Revalidation could not be completed. No change submitted.'}
+    }
     if (-not $fresh.Success) {
-        Write-Host "❌ Refused after revalidation: $($fresh.Error)" -ForegroundColor Red
+        if (!$jsonChange) { Write-Host "❌ Refused after revalidation: $($fresh.Error)" -ForegroundColor Red }
         Write-PmxAuditRecord -Operation $Operation -Target $Session.Connection.Label -Outcome 'refused' `
             -Message $fresh.Error -VmId $VmId -Config $Session.Config
         return [pscustomobject]@{ Success = $false; Executed = $false; Error = $fresh.Error }
@@ -96,8 +108,8 @@ function Invoke-PmxAmberMutation {
         $result = Invoke-ProxmoxManagementChange -Operation $Operation -Connection $Session.Connection `
             -Parameters $executionParameters
     } catch {
-        if ($Operation -ne 'vm-clone') { throw }
-        $result = @{ Success=$false; Error='Clone reply unavailable.' }
+        if ($Operation -notin 'vm-clone','first-boot-cancel') { throw }
+        $result = @{ Success=$false; Error='Change reply unavailable.' }
     }
     if ($Operation -eq 'vm-clone' -and !$result.Success) {
         $rejected=$result.FailureKind -in 'permission-denied','authentication-required','auth-required','host-key' -or
@@ -106,12 +118,12 @@ function Invoke-PmxAmberMutation {
         $reason=if ($rejected) { 'Clone rejected. Check permissions.' }
             elseif ($observed.Success) { 'Clone outcome unknown. Expected VM observed after a lost reply. No follow-up changes submitted.' }
             else { "Clone outcome unknown. $($observed.Error)" }
-        Write-Host "⚠️  $reason Inspect VM $VmId before any retry." -ForegroundColor Yellow
+        if (!$jsonChange) { Write-Host "⚠️  $reason Inspect VM $VmId before any retry." -ForegroundColor Yellow }
         Write-PmxAuditRecord -Operation $Operation -Target $Session.Connection.Label -Outcome 'unverified' -Message 'Clone response not verified' -VmId $VmId -Config $Session.Config
         return [pscustomobject]@{Success=$false;Executed=$true;Error=$reason;Verification=$observed;Rejected=$rejected}
     }
     if (-not $result.Success) {
-        Write-Host "❌ Proxmox rejected the change: $($result.Error)" -ForegroundColor Red
+        if (!$jsonChange) { Write-Host "❌ Proxmox rejected the change: $($result.Error)" -ForegroundColor Red }
         Write-PmxAuditRecord -Operation $Operation -Target $Session.Connection.Label -Outcome 'failed' `
             -Message $result.Error -VmId $VmId -Config $Session.Config
         return [pscustomobject]@{ Success = $false; Executed = $true; Error = $result.Error; Result = $result }
@@ -120,13 +132,13 @@ function Invoke-PmxAmberMutation {
     $verified = & $Verify
     if (-not $verified.Success) {
         $message = "Proxmox accepted the change, but verification failed: $($verified.Error)"
-        Write-Host "⚠️  $message" -ForegroundColor Yellow
+        if (!$jsonChange) { Write-Host "⚠️  $message" -ForegroundColor Yellow }
         Write-PmxAuditRecord -Operation $Operation -Target $Session.Connection.Label -Outcome 'unverified' `
             -Message $message -VmId $VmId -Config $Session.Config
         return [pscustomobject]@{ Success = $false; Executed = $true; Error = $message; Result = $result; Verification=$verified }
     }
 
-    Write-Host "✅ $($verified.Message)" -ForegroundColor Green
+    if (!$jsonChange) { Write-Host "✅ $($verified.Message)" -ForegroundColor Green }
     Write-PmxAuditRecord -Operation $Operation -Target $Session.Connection.Label -Outcome 'verified' `
         -Message $verified.Message -VmId $VmId -Config $Session.Config
     return [pscustomobject]@{ Success = $true; Executed = $true; Error = ''; Result = $result; Verification = $verified }
@@ -180,7 +192,7 @@ function Get-PmxCloneConfigurePlan {
         # The disk is resolved from the SOURCE layout, because the clone does not exist yet.
         # A single eligible disk is inferred; anything else is refused rather than guessed at,
         # since growing the wrong disk is not something a preview can take back.
-        $eligible = @($SourceDetails.Disks | Where-Object { $_.Growable })
+        $eligible = @(Get-PmxGrowableVirtualDisks -Config $SourceDetails.Config)
         if (-not $eligible.Count) {
             return [pscustomobject]@{ Success = $false; Error = 'the source has no growable disk, so --grow-by cannot be planned'; Steps = @() }
         }
@@ -193,6 +205,8 @@ function Get-PmxCloneConfigurePlan {
         $final = [int64]$disk.SizeBytes + [int64]$delta.Bytes
         $steps += [pscustomobject]@{ Kind = 'disk'; Operation = 'vm-disk-grow'; Value = $final
             Display = "$($disk.Disk): $(Format-PmxBytes $disk.SizeBytes) -> $(Format-PmxBytes $final)  (+$(Format-PmxBytes $delta.Bytes))"
+            DeltaBytes = $delta.Bytes
+            NativeDelta = $(if ($delta.Bytes % 1GB) { "+$($delta.MiB)M" } else { "+$([long]($delta.Bytes/1GB))G" })
             Field = 'Size'; Disk = "$($disk.Disk)" }
     }
 
@@ -217,21 +231,38 @@ function Invoke-PmxCloneConfigureSteps {
         [Parameter(Mandatory)]$Session,
         [Parameter(Mandatory)][int]$VmId,
         [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Steps,
-        $Plan=$null
+        $Plan=$null,
+        $Deployment=$null
     )
 
     $outcomes = @()
     foreach ($step in $Steps) {
-        if ($Plan.Target.Pool -and !(Get-PmxCloneObservation $Session $Plan).Success) {
+        if ($step.Kind -eq 'disk') {
+            $disk=$Plan.Disks | Where-Object Slot -CEQ $step.Disk
+            $storage=Invoke-ProxmoxManagementQuery -Operation storage-list -Connection $Session.Connection -Parameters @{Node=$Plan.Target.Node}
+            $active=@($storage.Data | Where-Object { $_.storage -ceq $disk.TargetStorage -and $_.enabled -eq 1 -and $_.active -eq 1 })
+            if (!$storage.Success -or $active.Count -ne 1 -or [long]$active[0].avail -lt $step.DeltaBytes) {
+                $outcomes += [pscustomobject]@{Step=$step;Success=$false;Error='Cannot confirm enough available space for disk growth.'}
+                break
+            }
+        }
+        if ($Deployment) {
+            $guard=Get-PmxDeploymentTarget $Session $Plan $Deployment
+            if (!$guard.Success) {
+                $outcomes += [pscustomobject]@{Step=$step;Success=$false;Error=$guard.Error}
+                break
+            }
+        }
+        elseif ($Plan.Target.Pool -and !(Get-PmxCloneObservation $Session $Plan).Success) {
             $outcomes += [pscustomobject]@{Step=$step;Success=$false;Error='Target identity, power or project changed. Step skipped.'}
             break
         }
         $parameters = @{ Vmid = $VmId }
         $parameters[$step.Field] = $step.Value
-        if ($step.Kind -eq 'disk') { $parameters['Disk'] = $step.Disk }
-
-        $result = Invoke-ProxmoxManagementChange -Operation $step.Operation `
-            -Connection $Session.Connection -Parameters $parameters
+        if ($step.Kind -eq 'disk') { $parameters.Disk=$step.Disk; $parameters.Size=$step.NativeDelta }
+        if ($Deployment) { $parameters.Digest=$Deployment.Digest }
+        try { $result=Invoke-ProxmoxManagementChange -Operation $step.Operation -Connection $Session.Connection -Parameters $parameters }
+        catch { $result=@{Success=$false;Error='Configuration reply unavailable. Inspect the VM.'} }
         if (-not $result.Success) {
             $outcomes += [pscustomobject]@{ Step = $step; Success = $false; Error = $result.Error
                 Diagnostics = $result.Diagnostics }
@@ -243,6 +274,12 @@ function Invoke-PmxCloneConfigureSteps {
         # Verify rather than trust the exit code.
         $verified = $true
         $detail = ''
+        if ($Deployment) {
+            $guard=Get-PmxDeploymentTarget $Session $Plan $Deployment -Edit $step
+            $outcomes += [pscustomobject]@{Step=$step;Success=$guard.Success;Error=$guard.Error}
+            if (!$guard.Success) { break }
+            continue
+        }
         $target = Resolve-PmxManagedVm -Selector "$VmId" -Session $Session
         if (-not $target.Success) { $verified = $false; $detail = 'the VM could not be re-read after the change' }
         else {
@@ -319,6 +356,27 @@ function Show-PmxCloneConfigureOutcome {
     Write-Host ''
     return $false
 }
+function Write-PmxCloneRefusal {
+    param($Reason,$JsonMode,$Arguments)
+    if (!$JsonMode) { Write-Host $Reason -ForegroundColor Red; return }
+    Write-PmxJson ([ordered]@{
+        operation='clone'; dry_run=($Arguments -contains '--dry-run'); executed=$false; verified=$false
+        start_requested=($Arguments -contains '--start'); setup_requested=($Arguments -contains '--first-boot-setup')
+        start_attempted=$false; start_verified=$false; power_state='unknown'; workflow_state='refused'
+        hostname_state='not-attempted'; fingerprint_state='not-attempted'; result=$null; plan=$null
+        diagnostic=@{state='refused';reason=(ConvertTo-PmxDisplayText $Reason)}
+    })
+}
+
+function Get-PmxOwnerPower {
+    param($Session,$Target)
+    try {
+        $query=Invoke-ProxmoxManagementQuery -Operation vm-status -Connection $Session.Connection -Parameters @{Vmid=[int]$Target.VmId;Node=$Target.Node}
+        if ($query.Success -and $query.Data.status -cin 'stopped','running') { return $query.Data.status }
+    } catch {}
+    'unknown'
+}
+
 function Invoke-PmxVmClone {
     param([object[]]$Arguments = @())
 
@@ -326,6 +384,9 @@ function Invoke-PmxVmClone {
     # --full is accepted so nobody's existing command breaks, but it has never DONE anything:
     # Options.Full is read nowhere, and the clone parameters below hardcode Full = $true. It is
     # gone from the help text rather than advertised as a choice the user does not have.
+    $jsonMode=$Arguments -contains '--json'
+    $switches['start'] = 'Start'
+    $switches['first-boot-setup'] = 'Setup'
     $switches['full'] = 'Full'
     # --show prints the final managed config after every requested change verifies.
     $switches['show'] = 'Show'
@@ -343,8 +404,8 @@ function Invoke-PmxVmClone {
         # The shared parser's message is accurate but generic ("expected at most 3 positional
         # value(s)"). Append what to type instead — an error that only says what was wrong
         # leaves the user to guess the shape.
-        Write-Host "❌ $($parsed.Error)" -ForegroundColor Red
-        Write-Host '   Use: pmx vm clone <template> <name>' -ForegroundColor DarkGray
+        Write-PmxCloneRefusal "❌ $($parsed.Error)" $jsonMode $Arguments
+        if (!$jsonMode) { Write-Host '   Use: pmx vm clone <template> <name>' -ForegroundColor DarkGray }
         return
     }
     if ($parsed.Options.Help) { Show-PmxHelp; return }
@@ -358,15 +419,21 @@ function Invoke-PmxVmClone {
     # preview prints the resolved VMID before you confirm, so nothing becomes invisible.
     #
     # `pmx disk grow 101 50G` in the same file already reads this way. Clone was the outlier.
+    for ($index=0; $index -lt $Arguments.Count-1; $index++) {
+        if ($Arguments[$index] -in '--start','--first-boot-setup' -and "$($Arguments[$index+1])" -notlike '--*') {
+            Write-PmxCloneRefusal '❌ Start and setup switches take no values. Put positional arguments first.' $jsonMode $Arguments
+            return
+        }
+    }
     if ($parsed.Positionals.Count) {
         # Only the IDENTITY options conflict with positionals. --cores/--memory/--grow-by are
         # modifiers that combine with the positional form, which is the whole point of
         # `pmx vm clone 100 web-prod --cores 2`.
         $named = $parsed.Options.ContainsKey('Source') -or $parsed.Options.ContainsKey('Name')
-        if ($named -or $parsed.Positionals.Count -notin @(2, 3)) {
-            Write-Host '❌ Use: pmx vm clone <template> <name>' -ForegroundColor Red
-            Write-Host '       pmx vm clone <template> <new-vmid> <name>      (to choose the VMID)' -ForegroundColor DarkGray
-            Write-Host '       pmx vm clone --source <t> --name <n>           (script-friendly)' -ForegroundColor DarkGray
+        if ($named -or ($parsed.Positionals.Count -eq 3 -and $parsed.Options.ContainsKey('NewVmid')) -or $parsed.Positionals.Count -notin @(2, 3)) {
+            Write-PmxCloneRefusal '❌ Use: pmx vm clone <template> <name>' $jsonMode $Arguments
+            if (!$jsonMode) { Write-Host '       pmx vm clone <template> <new-vmid> <name>      (to choose the VMID)' -ForegroundColor DarkGray }
+            if (!$jsonMode) { Write-Host '       pmx vm clone --source <t> --name <n>           (script-friendly)' -ForegroundColor DarkGray }
             return
         }
         $parsed.Options.Source = $parsed.Positionals[0]
@@ -383,59 +450,72 @@ function Invoke-PmxVmClone {
     if (-not $parsed.Options.ContainsKey('NewVmid')) { $parsed.Options.NewVmid = 'auto' }
     foreach ($required in @('Source', 'Name')) {
         if (-not $parsed.Options.ContainsKey($required)) {
-            Write-Host "❌ Missing required clone option: $required." -ForegroundColor Red
-            Write-Host '   Use: pmx vm clone <template> <name>' -ForegroundColor DarkGray
+            Write-PmxCloneRefusal "❌ Missing required clone option: $required." $jsonMode $Arguments
+            if (!$jsonMode) { Write-Host '   Use: pmx vm clone <template> <name>' -ForegroundColor DarkGray }
             return
         }
     }
     if (-not (Test-PmxGuestName $parsed.Options.Name)) {
-        Write-Host '❌ VM names must be lowercase DNS-style names without spaces.' -ForegroundColor Red
+        Write-PmxCloneRefusal '❌ VM names must be lowercase DNS-style names without spaces.' $jsonMode $Arguments
         return
     }
 
     $session = Get-PmxManagementSession
-    if (-not $session.Success) { Write-PmxDisconnectedState -Session $session; return }
+    if (-not $session.Success) {
+        if ($jsonMode) { Write-PmxCloneRefusal 'Proxmox connection unavailable.' $true $Arguments }
+        else { Write-PmxDisconnectedState -Session $session }
+        return
+    }
     $mode = Get-PmxOutputMode -Options $parsed.Options -Config $session.Config
-    if (-not $mode.Success) { Write-Host "❌ $($mode.Error)" -ForegroundColor Red; return }
+    if (-not $mode.Success) { Write-PmxCloneRefusal "❌ $($mode.Error)" $jsonMode $Arguments; return }
     $jsonMode = $mode.Mode -eq 'json'
     if ($jsonMode) { $parsed.Options.Json=$true }
     $source = Resolve-PmxManagedVm -Selector "$($parsed.Options.Source)" -Session $session
-    if (-not $source.Success) { Write-Host "❌ $($source.Error)" -ForegroundColor Red; return }
-    if (-not $source.Vm.Template) { Write-Host '❌ Clone source must be a Proxmox template.' -ForegroundColor Red; return }
-    if ($source.Vm.Status -ne 'stopped') { Write-Host '❌ Clone source must be stopped.' -ForegroundColor Red; return }
+    if (-not $source.Success) { Write-PmxCloneRefusal "❌ $($source.Error)" $jsonMode $Arguments; return }
+    if (-not $source.Vm.Template) { Write-PmxCloneRefusal '❌ Clone source must be a Proxmox template.' $jsonMode $Arguments; return }
+    if ($source.Vm.Status -ne 'stopped') { Write-PmxCloneRefusal '❌ Clone source must be stopped.' $jsonMode $Arguments; return }
     $pool=$parsed.Options.Pool
     if ($parsed.Options.ContainsKey('Pool') -and !(Test-PmxPoolId $pool)) {
-        Write-Host '❌ Invalid pool path. Supply one exact visible resource pool ID.' -ForegroundColor Red
+        Write-PmxCloneRefusal '❌ Invalid pool path. Supply one exact visible resource pool ID.' $jsonMode $Arguments
         return
     }
 
     $newVmid = 0
     if ("$($parsed.Options.NewVmid)" -eq 'auto') {
         $next = Invoke-ProxmoxManagementQuery -Operation 'next-id' -Connection $session.Connection
-        if (-not $next.Success -or -not (Test-PmxVmId $next.Data)) { Write-Host "❌ Could not obtain the next VMID: $($next.Error)" -ForegroundColor Red; return }
+        if (-not $next.Success -or -not (Test-PmxVmId $next.Data)) { Write-PmxCloneRefusal "❌ Could not obtain the next VMID: $($next.Error)" $jsonMode $Arguments; return }
         $newVmid = [int]$next.Data
     }
     elseif (Test-PmxVmId $parsed.Options.NewVmid) {
         $newVmid = [int]$parsed.Options.NewVmid
         $free = Invoke-ProxmoxManagementQuery -Operation 'next-id' -Connection $session.Connection -Parameters @{ Vmid = $newVmid }
-        if (-not $free.Success) { Write-Host "❌ VMID $newVmid is not available: $($free.Error)" -ForegroundColor Red; return }
+        if (-not $free.Success) { Write-PmxCloneRefusal "❌ VMID $newVmid is not available: $($free.Error)" $jsonMode $Arguments; return }
     }
-    else { Write-Host '❌ --new-vmid must be auto or an integer from 100 to 999999999.' -ForegroundColor Red; return }
+    else { Write-PmxCloneRefusal '❌ --new-vmid must be auto or an integer from 100 to 999999999.' $jsonMode $Arguments; return }
 
     $inventory = Get-PmxManagedVmRows -Session $session
-    if (-not $inventory.Success) { Write-Host "❌ $($inventory.Error)" -ForegroundColor Red; return }
-    if (@($inventory.Vms | Where-Object VmId -eq $newVmid).Count) { Write-Host "❌ VMID $newVmid is already in use." -ForegroundColor Red; return }
+    if (-not $inventory.Success) { Write-PmxCloneRefusal "❌ $($inventory.Error)" $jsonMode $Arguments; return }
+    if (@($inventory.Vms | Where-Object VmId -eq $newVmid).Count) { Write-PmxCloneRefusal "❌ VMID $newVmid is already in use." $jsonMode $Arguments; return }
     if (@($inventory.Vms | Where-Object { [string]::Equals($_.Name, "$($parsed.Options.Name)", [StringComparison]::OrdinalIgnoreCase) }).Count) {
-        Write-Host "❌ A VM already uses the name '$($parsed.Options.Name)'." -ForegroundColor Red; return
+        Write-PmxCloneRefusal "❌ A VM already uses the name '$($parsed.Options.Name)'." $jsonMode $Arguments; return
     }
 
     $sourceDetails = Get-PmxManagedVmDetails -Session $session -Vm $source.Vm
-    if (-not $sourceDetails.Success) { Write-Host "❌ $($sourceDetails.Error)" -ForegroundColor Red; return }
+    if (-not $sourceDetails.Success) { Write-PmxCloneRefusal "❌ $($sourceDetails.Error)" $jsonMode $Arguments; return }
     if ($pool -and (!(Get-PmxConfigDigest $sourceDetails.Config) -or $sourceDetails.Config.lock -or $sourceDetails.Status.status -cne 'stopped')) {
-        Write-Host '❌ A stopped, unlocked template with a configuration digest is required.' -ForegroundColor Red; return
+        Write-PmxCloneRefusal '❌ A stopped, unlocked template with a configuration digest is required.' $jsonMode $Arguments; return
     }
-    $planned = New-PmxClonePlan -Session $session -SourceDetails $sourceDetails -TargetVmId $newVmid -TargetName "$($parsed.Options.Name)" -Pool $pool
-    if (-not $planned.Success) { Write-Host "❌ $($planned.Error)" -ForegroundColor Red; return }
+    $configure = Get-PmxCloneConfigurePlan -Options $parsed.Options -SourceDetails $sourceDetails
+    if (-not $configure.Success) {
+        Write-PmxCloneRefusal "❌ $($configure.Error)" $jsonMode $Arguments
+        if (!$jsonMode) { Write-Host '   Nothing was created; the whole plan is validated before the clone starts.' -ForegroundColor DarkGray }
+        return
+    }
+    $configureSteps = @($configure.Steps)
+    $deploy=$parsed.Options.Start -or $parsed.Options.Setup
+    $guarded=$deploy -or $parsed.Options.GrowBy
+    $planned = New-PmxClonePlan -Session $session -SourceDetails $sourceDetails -TargetVmId $newVmid -TargetName "$($parsed.Options.Name)" -Pool $pool -Options $parsed.Options -Steps $configureSteps
+    if (-not $planned.Success) { Write-PmxCloneRefusal "❌ $($planned.Error)" $jsonMode $Arguments; return }
     $clonePlan = $planned.Plan
 
     $parameters = @{ SourceVmid = $source.Vm.VmId; NewVmid = $newVmid; Name = "$($parsed.Options.Name)"; Full = $true }
@@ -443,7 +523,7 @@ function Invoke-PmxVmClone {
     $sourceSnapshot = $source.Vm
     $sourceDigest = Get-PmxConfigDigest $sourceDetails.Config
     $revalidate = {
-        if ($pool) {
+        if ($pool -or $guarded) {
             $selected=Get-PmxManagementSession
             if (!$selected.Success -or $selected.Node -cne $session.Node -or
                 $selected.Connection.Transport -cne $session.Connection.Transport -or
@@ -474,28 +554,26 @@ function Invoke-PmxVmClone {
             $parameters.Pool -cne $pool -or $freshSource.Vm.Pool -cne $sourceSnapshot.Pool)) {
             return @{Success=$false;Error='Source lock, power or resource pool changed.'}
         }
-        $freshPlanResult = New-PmxClonePlan -Session $session -SourceDetails $freshDetails -TargetVmId $newVmid -TargetName "$($parsed.Options.Name)" -Pool $pool
+        $freshSteps=Get-PmxCloneConfigurePlan -Options $parsed.Options -SourceDetails $freshDetails
+        if (!$freshSteps.Success) { return $freshSteps }
+        $freshPlanResult = New-PmxClonePlan -Session $session -SourceDetails $freshDetails -TargetVmId $newVmid -TargetName "$($parsed.Options.Name)" -Pool $pool -Options $parsed.Options -Steps $freshSteps.Steps
         if (-not $freshPlanResult.Success) { return $freshPlanResult }
         if (-not (Test-PmxClonePlanIdentity -Expected $clonePlan -Actual $freshPlanResult.Plan)) {
             return [pscustomobject]@{ Success = $false; Error = 'clone disk placement or size changed after confirmation, or cluster or pool identity changed' }
         }
         return [pscustomobject]@{ Success = $true; Error = ''; Parameters = $parameters }
     }.GetNewClosure()
+    $deployment=if ($guarded) { New-PmxDeployment $clonePlan }
     $verify = {
-        try { Get-PmxCloneObservation $session $clonePlan }
+        try {
+            if ($guarded) { return Get-PmxDeploymentTarget $session $clonePlan $deployment -Initial }
+            Get-PmxCloneObservation $session $clonePlan
+        }
         catch { @{ Success=$false; State='outcome unknown'; Error='Could not confirm VM identity and placement.' } }
     }.GetNewClosure()
     # PF-FEAT-003: the optional configure steps are validated and planned BEFORE anything is
     # created, and folded into the single preview — so one confirmation covers the whole
     # transaction rather than asking again per setting.
-    $configure = Get-PmxCloneConfigurePlan -Options $parsed.Options -SourceDetails $sourceDetails
-    if (-not $configure.Success) {
-        Write-Host "❌ $($configure.Error)" -ForegroundColor Red
-        Write-Host '   Nothing was created; the whole plan is validated before the clone starts.' -ForegroundColor DarkGray
-        return
-    }
-    $configureSteps = @($configure.Steps)
-    Add-Member -InputObject $clonePlan -NotePropertyName Steps -NotePropertyValue $configureSteps
 
     $fields = [ordered]@{
         'Source VMID' = $source.Vm.VmId
@@ -506,23 +584,36 @@ function Invoke-PmxVmClone {
         'New name'    = $parsed.Options.Name
         'Clone type'  = 'Full, independent copy'
         'Placement'   = $clonePlan.PlacementPolicy
-        'Provisioned capacity' = $clonePlan.ProvisionedDisplay
-    }
-    # Every requested change appears in the plan the user confirms. A step that is not previewed
-    # is a step nobody agreed to.
-    foreach ($step in $configureSteps) {
-        $label = switch ($step.Kind) { 'cpu' { 'Then set CPU' } 'memory' { 'Then set memory' } 'disk' { 'Then grow disk' } }
-        $fields[$label] = $step.Display
+        'Initial size' = $clonePlan.ProvisionedDisplay
     }
     $warnings = @()
     if ($pool) {
         $fields['Resource pool']=$pool
         $warnings+='Direct pool membership can change inherited access and backup selection.'
     }
+    # Every requested change appears in the plan the user confirms.
+    foreach ($step in $configureSteps) {
+        $label = switch ($step.Kind) { 'cpu' { 'Set CPU' } 'memory' { 'Set memory' } 'disk' { 'Grow disk' } }
+        $fields[$label] = $step.Display
+    }
+    if ($clonePlan.Setup) {
+        $fields['First boot']='Register one job on the stopped clone before any start.'
+        $fields['Guest setup']="Back up and sync Debian hostname and 127.0.1.1 to $($clonePlan.Target.Name) via agent."
+        $fields['SSH host key']='Verify Ed25519 before and after a rename. SSH trust stays unchanged.'
+        $warnings+='Review missing, changed or duplicate keys independently.'
+    }
+    if ($clonePlan.Start) {
+        $fields['Power']="Start VM $newVmid once after verification. Autostart stays unchanged."
+        $warnings+='This VM may come online immediately.'
+        if ($clonePlan.Setup) { $fields['Wait']='Follow the job through its 180-second readiness window.' }
+    } elseif ($clonePlan.Setup) {
+        $fields['Power']='Leave stopped, pending first boot.'
+    }
     if ($configureSteps.Count) {
         # Said before confirmation, not after a failure. The operator should know the shape of
         # the risk while declining is still free.
-        $warnings += 'This is a sequence, not an atomic transaction: if a later step fails the clone is KEPT and the remaining commands are printed.'
+        # This is not an atomic transaction. Keep the VM after a partial outcome.
+        $warnings += 'If a later step fails, the clone is kept and remaining changes stop.'
     }
     if ($session.Config.Explain -or $parsed.Options.ContainsKey('Explain')) {
         $warnings += 'Placement is same-as-source for every disk; no target-storage override is requested.'
@@ -537,7 +628,7 @@ function Invoke-PmxVmClone {
     $configureOk = $true
     $outcomes=@()
     if ($configureSteps.Count -and $mutation -and $mutation.Success -and $mutation.Executed) {
-        $outcomes = @(Invoke-PmxCloneConfigureSteps -Session $session -VmId $newVmid -Steps $configureSteps -Plan $clonePlan)
+        $outcomes = @(Invoke-PmxCloneConfigureSteps -Session $session -VmId $newVmid -Steps $configureSteps -Plan $clonePlan -Deployment $deployment)
         if (-not $jsonMode) {
             $configureOk = Show-PmxCloneConfigureOutcome -VmId $newVmid -Planned $configureSteps -Outcomes $outcomes
         }
@@ -545,17 +636,24 @@ function Invoke-PmxVmClone {
             $configureOk = -not @($outcomes | Where-Object { -not $_.Success }).Count
         }
     }
-    elseif (!$jsonMode -and $configureSteps.Count -and $mutation -and $mutation.DryRun) {
-        Write-Host '  Dry run: the configure steps above were validated and planned, and nothing ran.' -ForegroundColor DarkGray
-    }
 
     # --show prints the final config, but only once everything verified: showing a
     # half-configured VM as the result of a successful command would be misleading.
-    if (-not $jsonMode -and $mutation -and $mutation.Success -and $mutation.Executed) {
+    if ($guarded -and $mutation.Executed) {
+        if ($mutation.Success -and $configureOk) {
+            try { Invoke-PmxDeployment $session $clonePlan $deployment -Json:$jsonMode }
+            catch { $deployment.Error='Could not confirm the last stage. Check current status.'; $deployment.Power='unknown' }
+        } else {
+            $deployment.Error=if (!$configureOk) { 'Configuration incomplete.' } else { $mutation.Error }
+            $deployment.Power=Get-PmxOwnerPower $session $clonePlan.Target
+        }
+        if (!$jsonMode -and ($deploy -or !$deployment.Complete)) { Show-PmxDeployment $clonePlan $deployment }
+    }
+    if (-not $jsonMode -and $mutation -and $mutation.Success -and $mutation.Executed -and (!$deploy -or $deployment.Complete)) {
         if ($parsed.Options.ContainsKey('Show') -and $configureOk) {
             Show-PmxManagedVm -Arguments @("$newVmid")
         }
-        elseif ($configureOk) {
+        elseif ($configureOk -and !$deploy) {
             Write-Host "  Next:  pmx vm show $newVmid" -ForegroundColor DarkGray
         }
     }
@@ -578,7 +676,7 @@ function Invoke-PmxVmClone {
             Add-Member -InputObject $mutation -NotePropertyName Diagnostic -NotePropertyValue $diagnostic
         }
         $verifiedTarget = if ($mutation.Verification -and $mutation.Verification.Data) { $mutation.Verification.Data } else { $null }
-        Write-PmxJson (ConvertTo-PmxCloneContract -Plan $clonePlan -Mutation $mutation -VerifiedTarget $verifiedTarget)
+        Write-PmxJson (ConvertTo-PmxCloneContract -Plan $clonePlan -Mutation $mutation -VerifiedTarget $verifiedTarget -Deployment $deployment)
     }
 }
 
@@ -740,13 +838,11 @@ function Invoke-PmxVmLifecycleChange {
     }.GetNewClosure()
     $verify = {
         # Cluster inventory can lag behind the node's current VM power state.
-        $queryParameters = @{ Vmid = [int]$snapshot.VmId; Node = "$($snapshot.Node)" }
         $lastStatus = ''
         for ($attempt = 0; $attempt -lt 3; $attempt++) {
             if ($attempt -gt 0) { Start-Sleep -Seconds 1 }
-            $current = Invoke-ProxmoxManagementQuery -Operation 'vm-status' -Connection $session.Connection -Parameters $queryParameters
-            if (-not $current.Success) { continue }
-            $status = ConvertTo-PmxDisplayText (Get-PmxObjectProperty $current.Data 'status' '')
+            $status = Get-PmxOwnerPower $session $snapshot
+            if ($status -eq 'unknown') { continue }
             if ($status -eq $wanted) {
                 return [pscustomobject]@{ Success = $true; Error = ''; Message = "VM $($snapshot.VmId) is $wanted." }
             }

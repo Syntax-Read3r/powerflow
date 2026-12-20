@@ -21,6 +21,7 @@
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..' '..')).Path
 function Register-PFCommand { }
 . (Join-Path $root 'components/proxmox/shared.ps1')
+. (Join-Path $root 'components/proxmox/disk-model.ps1')
 
 $text = Get-Content -LiteralPath (Join-Path $root 'components/proxmox/vm-change.ps1') -Raw
 $ast = [System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$null)
@@ -35,10 +36,7 @@ foreach ($name in @('Get-PmxCloneConfigurePlan', 'Show-PmxCloneConfigureOutcome'
 # A source with exactly one growable 32 GiB disk.
 $sourceDetails = [pscustomobject]@{
     Success = $true
-    Disks = @(
-        [pscustomobject]@{ Disk = 'scsi0'; SizeBytes = 32GB; Growable = $true }
-        [pscustomobject]@{ Disk = 'ide2';  SizeBytes = 0;    Growable = $false }
-    )
+    Config = [pscustomobject]@{scsi0='local:base-900-disk-0,size=32G';ide2='none,media=cdrom'}
 }
 
 # ---- validation happens up front, and refuses rather than guesses --------------------
@@ -77,6 +75,7 @@ $diskStep = $plan.Steps | Where-Object { $_.Kind -eq 'disk' }
 Assert-PmxTest ($diskStep.Value -eq (32GB + 8GB)) `
     "grow-by 8G on a 32 GiB disk should target 40 GiB, got $($diskStep.Value)"
 Assert-PmxTest ($diskStep.Disk -ceq 'scsi0') 'the growable disk should be resolved from the source layout'
+Assert-PmxEqual '+8G' $diskStep.NativeDelta 'Use the delta for qm, verify the absolute size separately'
 Assert-PmxTest ($diskStep.Display -match '32') 'the preview should show the size it starts from'
 Assert-PmxTest ($diskStep.Display -match '40') 'the preview should show the size it ends at'
 
@@ -87,17 +86,15 @@ foreach ($step in $plan.Steps) {
 }
 
 # ---- ambiguity is refused, never guessed --------------------------------------------
-$twoDisks = [pscustomobject]@{ Success = $true; Disks = @(
-    [pscustomobject]@{ Disk = 'scsi0'; SizeBytes = 32GB; Growable = $true }
-    [pscustomobject]@{ Disk = 'scsi1'; SizeBytes = 64GB; Growable = $true }
-) }
+$twoDisks = [pscustomobject]@{ Success = $true; Config = [pscustomobject]@{
+    scsi0='local:base-900-disk-0,size=32G';scsi1='local:base-900-disk-1,size=64G'
+} }
 $ambiguous = Get-PmxCloneConfigurePlan -Options @{ GrowBy = '8G' } -SourceDetails $twoDisks
 Assert-PmxTest (-not $ambiguous.Success) 'two growable disks must not be guessed between'
 Assert-PmxTest ($ambiguous.Error -match 'several growable') 'the refusal should say why'
 Assert-PmxTest ($ambiguous.Error -match 'scsi0') 'the refusal should name the candidates'
 
-$noDisk = [pscustomobject]@{ Success = $true; Disks = @(
-    [pscustomobject]@{ Disk = 'ide2'; SizeBytes = 0; Growable = $false }) }
+$noDisk = [pscustomobject]@{ Success = $true; Config = [pscustomobject]@{ide2='none,media=cdrom'} }
 $none = Get-PmxCloneConfigurePlan -Options @{ GrowBy = '8G' } -SourceDetails $noDisk
 Assert-PmxTest (-not $none.Success) 'no growable disk must be refused, not silently skipped'
 
@@ -154,7 +151,7 @@ $confirmIdx = $clone.IndexOf('Invoke-PmxAmberMutation')
 Assert-PmxTest ($previewIdx -ge 0) 'the clone must build a configure plan'
 Assert-PmxTest ($previewIdx -lt $confirmIdx) `
     'the configure plan must be built BEFORE the confirmation, so one prompt covers everything'
-Assert-PmxTest ($clone -match 'not an atomic transaction') `
+Assert-PmxTest ($clone -match 'If a later step fails, the clone is kept') `
     'the preview must warn that this is a sequence, while declining is still free'
 
 # Every planned step must reach the previewed fields, or the user confirms less than happens.

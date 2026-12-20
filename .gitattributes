@@ -6,3 +6,4 @@
 # linguist-generated  keep them out of GitHub's language statistics and collapse them by
 #              default in pull requests.
 docs/log/**/session-raw.jsonl   -diff -merge linguist-generated
+platform/linux/first-boot/*.sh text eol=lf

@@ -1,0 +1,44 @@
+normal | 900 lab-web | success | prompts=1 clones=1 registrations=0 starts=0 workers=0 guest-writes=0 | vm-clone
+normal | 900 lab-web --first-boot-setup | success | prompts=1 clones=1 registrations=1 starts=0 workers=0 guest-writes=0 | vm-clone > first-boot-register
+no-agent | 900 lab-web --start | success | prompts=1 clones=1 registrations=0 starts=1 workers=0 guest-writes=0 | vm-clone > vm-start
+normal | 900 lab-web --pool Web/Demo --start --first-boot-setup | success | prompts=1 clones=1 registrations=1 starts=1 workers=1 guest-writes=1 | vm-clone > first-boot-register > vm-start > dispatch > vm-guest-hostname-sync
+normal | lab-base 4102 lab-web --first-boot-setup --start | success | prompts=1 clones=1 registrations=1 starts=1 workers=1 guest-writes=1 | vm-clone > first-boot-register > vm-start > dispatch > vm-guest-hostname-sync
+normal | --source 900 --new-vmid auto --name lab-web --start --first-boot-setup | success | prompts=1 clones=1 registrations=1 starts=1 workers=1 guest-writes=1 | vm-clone > first-boot-register > vm-start > dispatch > vm-guest-hostname-sync
+normal | --source-vmid 900 --name lab-web --vmid 4102 --first-boot-setup --start | success | prompts=1 clones=1 registrations=1 starts=1 workers=1 guest-writes=1 | vm-clone > first-boot-register > vm-start > dispatch > vm-guest-hostname-sync
+normal | 900 lab-web --pool Web/Demo --start --first-boot-setup --cores 4 --memory 8GiB --grow-by 8G | success | prompts=1 clones=1 registrations=1 starts=1 workers=1 guest-writes=1 | vm-clone > vm-set-cpu > vm-set-memory > vm-disk-grow > first-boot-register > vm-start > dispatch > vm-guest-hostname-sync
+normal | 900 lab-web --pool Web/Demo --start --first-boot-setup --start | refused | prompts=0 clones=0 registrations=0 starts=0 workers=0 guest-writes=0 | none
+normal | 900 lab-web --pool Web/Demo --start --first-boot-setup --first-boot-setup | refused | prompts=0 clones=0 registrations=0 starts=0 workers=0 guest-writes=0 | none
+normal | 900 lab-web --pool Web/Demo --start --first-boot-setup false | refused | prompts=0 clones=0 registrations=0 starts=0 workers=0 guest-writes=0 | none
+normal | 900 lab-web --start=1 | refused | prompts=0 clones=0 registrations=0 starts=0 workers=0 guest-writes=0 | none
+normal | 900 4102 lab-web --vmid 5000 --start | refused | prompts=0 clones=0 registrations=0 starts=0 workers=0 guest-writes=0 | none
+normal | 900 --start false | refused | prompts=0 clones=0 registrations=0 starts=0 workers=0 guest-writes=0 | none
+normal | 900 lab-web --vmid 4102 --new-vmid 5000 --start | refused | prompts=0 clones=0 registrations=0 starts=0 workers=0 guest-writes=0 | none
+normal | 900 lab-web --pool Web/Demo --start --first-boot-setup --cores 4 --memory 8GiB --grow-by 8G --dry-run --explain --show-native | preview | prompts=0 clones=0 registrations=0 starts=0 workers=0 guest-writes=0 | none
+occupied | 900 lab-web --pool Web/Demo --start --first-boot-setup --cores 4 --memory 8GiB --grow-by 8G | refused | prompts=0 clones=0 registrations=0 starts=0 workers=0 guest-writes=0 | none
+declined | 900 lab-web --pool Web/Demo --start --first-boot-setup --cores 4 --memory 8GiB --grow-by 8G | cancelled | prompts=1 clones=0 registrations=0 starts=0 workers=0 guest-writes=0 | none
+unavailable | 900 lab-web --pool Web/Demo --start --first-boot-setup --cores 4 --memory 8GiB --grow-by 8G | cancelled | prompts=1 clones=0 registrations=0 starts=0 workers=0 guest-writes=0 | none
+no-agent | 900 lab-web --pool Web/Demo --start --first-boot-setup --cores 4 --memory 8GiB --grow-by 8G | refused | prompts=0 clones=0 registrations=0 starts=0 workers=0 guest-writes=0 | none
+missing | 900 lab-web --pool Web/Demo --start --first-boot-setup --cores 4 --memory 8GiB --grow-by 8G | refused | prompts=0 clones=0 registrations=0 starts=0 workers=0 guest-writes=0 | none
+capacity | 900 lab-web --pool Web/Demo --start --first-boot-setup --cores 4 --memory 8GiB --grow-by 8G | refused | prompts=1 clones=0 registrations=0 starts=0 workers=0 guest-writes=0 | none
+hook | 900 lab-web --pool Web/Demo --start --first-boot-setup --cores 4 --memory 8GiB --grow-by 8G | refused | prompts=0 clones=0 registrations=0 starts=0 workers=0 guest-writes=0 | none
+hardware | 900 lab-web --pool Web/Demo --start --first-boot-setup --cores 4 --memory 8GiB --grow-by 8G | partial | prompts=1 clones=1 registrations=0 starts=0 workers=0 guest-writes=0 | vm-clone > vm-set-cpu > vm-set-memory
+growth-space | 900 lab-web --pool Web/Demo --start --first-boot-setup --cores 4 --memory 8GiB --grow-by 8G | partial | prompts=1 clones=1 registrations=0 starts=0 workers=0 guest-writes=0 | vm-clone > vm-set-cpu > vm-set-memory
+pool | 900 lab-web --pool Web/Demo --start --first-boot-setup --cores 4 --memory 8GiB --grow-by 8G | partial | prompts=1 clones=1 registrations=0 starts=0 workers=0 guest-writes=0 | vm-clone
+registration | 900 lab-web --pool Web/Demo --start --first-boot-setup --cores 4 --memory 8GiB --grow-by 8G | uncertain | prompts=1 clones=1 registrations=1 starts=0 workers=0 guest-writes=0 | vm-clone > vm-set-cpu > vm-set-memory > vm-disk-grow > first-boot-register
+reuse | 900 lab-web --pool Web/Demo --start --first-boot-setup --cores 4 --memory 8GiB --grow-by 8G | uncertain | prompts=1 clones=1 registrations=1 starts=0 workers=0 guest-writes=0 | vm-clone > vm-set-cpu > vm-set-memory > vm-disk-grow > first-boot-register
+drift | 900 lab-web --pool Web/Demo --start --first-boot-setup --cores 4 --memory 8GiB --grow-by 8G | partial | prompts=1 clones=1 registrations=1 starts=0 workers=0 guest-writes=0 | vm-clone > vm-set-cpu > vm-set-memory > vm-disk-grow > first-boot-register
+lock | 900 lab-web --pool Web/Demo --start --first-boot-setup --cores 4 --memory 8GiB --grow-by 8G | uncertain | prompts=1 clones=1 registrations=1 starts=0 workers=0 guest-writes=0 | vm-clone > vm-set-cpu > vm-set-memory > vm-disk-grow > first-boot-register
+external | 900 lab-web --pool Web/Demo --start --first-boot-setup --cores 4 --memory 8GiB --grow-by 8G | in-progress | prompts=1 clones=1 registrations=1 starts=0 workers=1 guest-writes=0 | vm-clone > vm-set-cpu > vm-set-memory > vm-disk-grow > first-boot-register > dispatch
+wrongjob | 900 lab-web --pool Web/Demo --start --first-boot-setup --cores 4 --memory 8GiB --grow-by 8G | uncertain | prompts=1 clones=1 registrations=1 starts=0 workers=0 guest-writes=0 | vm-clone > vm-set-cpu > vm-set-memory > vm-disk-grow > first-boot-register
+delayed | 900 lab-web --pool Web/Demo --start --first-boot-setup | success | prompts=1 clones=1 registrations=1 starts=1 workers=1 guest-writes=1 | vm-clone > first-boot-register > vm-start > dispatch > vm-guest-hostname-sync
+disconnect | 900 lab-web --pool Web/Demo --start --first-boot-setup | uncertain | prompts=1 clones=1 registrations=1 starts=1 workers=1 guest-writes=0 | vm-clone > first-boot-register > vm-start > dispatch
+lost | 900 lab-web --pool Web/Demo --start --first-boot-setup | uncertain | prompts=1 clones=1 registrations=1 starts=1 workers=1 guest-writes=1 | vm-clone > first-boot-register > vm-start > dispatch > vm-guest-hostname-sync
+rejected | 900 lab-web --pool Web/Demo --start --first-boot-setup | partial | prompts=1 clones=1 registrations=1 starts=1 workers=0 guest-writes=0 | vm-clone > first-boot-register > vm-start
+unknown | 900 lab-web --pool Web/Demo --start --first-boot-setup | uncertain | prompts=1 clones=1 registrations=1 starts=1 workers=1 guest-writes=0 | vm-clone > first-boot-register > vm-start > dispatch
+timeout | 900 lab-web --pool Web/Demo --start --first-boot-setup | partial | prompts=1 clones=1 registrations=1 starts=1 workers=1 guest-writes=0 | vm-clone > first-boot-register > vm-start > dispatch
+changed | 900 lab-web --pool Web/Demo --start --first-boot-setup | partial | prompts=1 clones=1 registrations=1 starts=1 workers=1 guest-writes=1 | vm-clone > first-boot-register > vm-start > dispatch > vm-guest-hostname-sync
+missing-key | 900 lab-web --pool Web/Demo --start --first-boot-setup | partial | prompts=1 clones=1 registrations=1 starts=1 workers=1 guest-writes=0 | vm-clone > first-boot-register > vm-start > dispatch
+duplicate | 900 lab-web --pool Web/Demo --start --first-boot-setup | partial | prompts=1 clones=1 registrations=1 starts=1 workers=1 guest-writes=0 | vm-clone > first-boot-register > vm-start > dispatch
+matching | 900 lab-web --pool Web/Demo --start --first-boot-setup | success | prompts=1 clones=1 registrations=1 starts=1 workers=1 guest-writes=0 | vm-clone > first-boot-register > vm-start > dispatch
+normal | 900 lab-web --grow-by 8G | success | prompts=1 clones=1 registrations=0 starts=0 workers=0 guest-writes=0 | vm-clone > vm-disk-grow
+normal | 900 lab-web --pool Web/Demo --start --first-boot-setup | cancelled | prompts=0 clones=0 registrations=0 starts=0 workers=0 guest-writes=0 | none

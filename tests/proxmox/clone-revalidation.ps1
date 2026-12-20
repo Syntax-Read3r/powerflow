@@ -108,4 +108,6 @@ Invoke-CloneFixture 'small fluctuation' @(850, 'fixture-clone')
 Assert-PmxTest ($script:executed -eq 1 -and $script:audit.Outcome -eq 'verified') 'Small capacity fluctuations must be harmless'
 Invoke-CloneFixture 'declined' @(850, 'fixture-clone')
 Assert-PmxTest ($script:executed -eq 0 -and $script:audit.Outcome -eq 'cancelled') 'Declined clone reached execution.'
+Invoke-CloneFixture 'conflicting' @(850, 110, 'fixture-clone', '--vmid', 111, '--start')
+Assert-PmxTest (!$script:confirmation -and !$script:executed) 'Positional ID overrode named ID'
 Write-PmxTestPass 'clone shorthand, explicit VMIDs, preview flags, and capacity revalidation'

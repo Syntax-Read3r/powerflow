@@ -150,6 +150,7 @@ function Invoke-PmxVmCommand {
         'nic'        { Show-PmxVmNetwork -Arguments $rest -View adapters }
         'ip'         { Show-PmxVmNetwork -Arguments $rest -View addresses }
         'clone'      { Invoke-PmxVmClone -Arguments $rest }
+        'first-boot' { Invoke-PmxFirstBoot -Arguments $rest }
         'rename'     { Invoke-PmxVmRename -Arguments $rest }
         'start'      { Invoke-PmxVmStart -Arguments $rest }
         'shutdown'   { Invoke-PmxVmShutdown -Arguments $rest }

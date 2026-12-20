@@ -10,10 +10,10 @@ touch fixture/etc/debian_version
 echo ID=debian >fixture/etc/os-release
 echo lab-base >fixture/etc/hostname
 echo 10000000-2222-3333-4444-555555555555 >fixture/sys/product_uuid
-printf '127.0.0.1 localhost\n  127.0.1.1\tlab-base  alias # lab-base\n::1 localhost\n' >fixture/etc/hosts
+printf '127.0.0.1 localhost\n  127.0.1.1\tlab-base.demo.test lab-base  alias # lab-base\n::1 localhost\n' >fixture/etc/hosts
 cp fixture/etc/hosts /tmp/initial
 chmod 640 fixture/etc/hosts
-sed 's/\tlab-base/\tlab-web/' /tmp/initial >/tmp/expected
+sed 's/\tlab-base.demo.test lab-base/\tlab-web.demo.test lab-web/' /tmp/initial >/tmp/expected
 function hostname() { cat /tmp/fixture/etc/hostname; }
 function hostnamectl() {
   if [[ "$1" == '--static' ]]; then hostname; else

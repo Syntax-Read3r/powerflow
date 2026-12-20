@@ -2,6 +2,36 @@
 
 All notable changes to PowerFlow will be documented in this file.
 
+## [5.7.0] - 2026-12-20
+
+### Clone and start a Proxmox VM with one confirmation
+
+Use `--start` with any `pmx vm clone` form to start the newly verified VM.
+Clones stay stopped by default. Neither option changes host autostart.
+
+```powershell
+pmx vm clone 900 lab-web --pool Web/Demo --start --dry-run --show-native
+```
+
+- Review placement, hardware and power together. PowerFlow verifies the
+  owner, UUID, configuration and requested pool before starting the clone.
+- Conflicting target IDs are rejected. `--grow-by` now selects an eligible
+  disk, checks available capacity and sends the correct size increase.
+- Terminal and JSON output separate clone, power and guest outcomes. If a
+  reply is lost, PowerFlow checks the VM without repeating the write.
+
+### Experimental Debian first-boot setup
+
+`--first-boot-setup` registers a one-time job on the stopped clone. Combine
+it with `--start` to wait for hostname and Ed25519 host key verification.
+Use `pmx vm first-boot status <vmid>` after reconnecting. A pending job can
+be cancelled with confirmation.
+
+Setup requires a [separate administrator installation on the owning node](https://github.com/Syntax-Read3r/powerflow/blob/v5.7.0/docs/proxmox.md#start-a-clone-and-verify-first-boot).
+The [offline tests](https://github.com/Syntax-Read3r/powerflow/blob/v5.7.0/docs/plan/v5.7.0/verification.md)
+used simulated Proxmox operations. A live deployment and second boot remain
+unverified. Test on a disposable lab VM before using this feature on a workload.
+
 ## [5.6.0] - 2026-12-20
 
 ### Proxmox VM configuration, cloning and Debian setup

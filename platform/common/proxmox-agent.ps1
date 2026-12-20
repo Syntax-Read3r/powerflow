@@ -58,7 +58,8 @@ cmp -s /etc/hosts "$backup/hosts"
 cmp -s /etc/hostname "$backup/hostname"
 tmp=$(mktemp /etc/.powerflow-hosts.XXXXXXXX)
 trap "rm -f -- \"$tmp\"" EXIT
-sed -E "s/^([[:blank:]]*127[.]0[.]1[.]1[[:blank:]]+([^#[:blank:]]+[[:blank:]]+)*)$old([[:blank:]]|#|$)/\\1$next\\3/" "$backup/hosts" >"$tmp"
+sed -E "s/^([[:blank:]]*127[.]0[.]1[.]1[[:blank:]]+([^#[:blank:]]+[[:blank:]]+)*)$old([[:blank:]]|#|$)/\\1$next\\3/" "$backup/hosts" |
+  sed -E "s/^([[:blank:]]*127[.]0[.]1[.]1[[:blank:]]+([^#[:blank:]]+[[:blank:]]+)*)$old[.]/\\1$next./" >"$tmp"
 hash=$(sha256sum "$tmp")
 [[ "${hash%% *}" == "$reviewed" ]] || exit 46
 chown --reference="$backup/hosts" "$tmp"
