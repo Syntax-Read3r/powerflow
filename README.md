@@ -122,6 +122,9 @@ before considering a destructive reset.
 - **Resource pools and startup** — `pmx tree` connects pools and guests, including empty
   groups. Preview new groups and membership changes with `pmx pool`. Check the next boot
   independently with `pmx vm autostart`. See the [operator guide](docs/proxmox-resource-pools.md).
+- **VM consoles** — on the owning Proxmox host, run `pmx console --check` to see current
+  and pending sockets. Use `pmx console` to pick a running VM, or open it by ID or full name.
+  The guest handles login. [Opening and leaving a console](docs/proxmox.md#vm-consoles).
 - **Local ZFS mirrors** — use `pmx help` to inspect a pool, review disk exclusions,
   choose each pair and [save a native preview](docs/proxmox.md#local-zfs-mirrors).
   Live additions are disabled pending lab validation.
@@ -667,6 +670,8 @@ Proxmox node. VM management can run there too, or over SSH from Windows/Linux th
 | `pmx config set host <srv-alias>` | Select a saved SSH target; use `pmx config validate` to test it |
 | `pmx discover` / `pmx node status` / `pmx storage list` | Discover nodes, bridges, VM storage, templates and capacity |
 | `pmx tree` | Connect pools, guests and states in a tree. Add `--explain` for counts, owners and raw states |
+| `pmx console --check` | Inspect current and pending serial sockets on local VMs and templates. Guest logins stay untested |
+| `pmx console` / `pmx console 102` / `pmx console lab-web` | As root on the owner, pick a running VM or supply its ID or unique name. Sign out of your own guest shell before Ctrl+O |
 | `pmx id` / `pmx id add` | Browse or enter private VMID ranges, guests, moves and holds offline |
 | `pmx id 4101` / `pmx id 4100-4199` / `pmx id Web/Example` | Look up a number, interval or project. Add `--live` to compare with Proxmox |
 | `pmx id next Web/Example` | Check a candidate in an active range without reserving it |

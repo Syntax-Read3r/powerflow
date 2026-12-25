@@ -103,7 +103,10 @@ Shared domain logic, loaded in dependency order:
     Load `vm-config` after `vm-read`. Network and membership helpers resolve at call time.
     After `guest`, load `resource-pool-catalog`,
     `resource-pool-model`, `resource-pool-read` and `resource-pool-tree`. The renderer
-    receives the in-memory model. Load `id-catalog`, `id-model`, `id-change`, `id-live`,
+    receives the in-memory model. Load `console-inventory` and `console` next so they
+    can reuse the tree renderer, VM resolver, digest and guest UUID helpers. The
+    `proxmox-console` platform adapter performs no discovery at import time.
+    Load `id-catalog`, `id-model`, `id-change`, `id-live`,
     `id-read` and then `resource-pool-change`. The platform adapters load
     `platform/common/proxmox-register.ps1` before these modules. Only explicit register
     use or completion reads private data. The tree and help work without a register.

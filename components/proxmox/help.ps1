@@ -234,6 +234,18 @@ function Get-PmxCommandInventory {
             Syntax="$($item.Syntax) $flags [--explain] [--show-native]";Safety=$item.Safety}
     }
     foreach ($item in Get-PmxIdCatalog) { $entries[$item.Id]=$item }
+    foreach ($form in @(
+        @('console','Pick a running local VM with fzf. Enter selects and Esc cancels.','console'),
+        @('console <vmid>','Open a running local VM by ID. Choose a port if several are configured.','console 102'),
+        @('console <name>','Open a unique full VM name. Use the ID if names match more than once.','console lab-web')
+    )) {
+        $entries[$form[0]]=[pscustomobject]@{Syntax="pmx $($form[0])";Purpose=$form[1];Example="pmx $($form[2])"
+            Native='qm terminal <vmid> --iface <serialN>';Safety='In your own shell, type exit until the login prompt returns, then press Ctrl+O.'}
+    }
+    $entries['console --check']=[pscustomobject]@{Syntax='pmx console --check';Example='pmx console --check'
+        Purpose='Inspect local VMs and templates. Configured means a current socket. Pending changes apply after a full VM restart. Missing means no socket. Unknown means the read failed.'
+        Native='pvesh --noproxy get /nodes/<node>/qemu/<vmid>/pending'
+        Safety='Review additions, replacements and removals. Pending-only sockets cannot open. No VM is started, restarted or changed.'}
     foreach ($route in Get-PmxZfsHelpRows) {
         $entries["zfs $($route.Verb)"]=[pscustomobject]@{Purpose=$route.Description;Syntax=$route.Syntax;Example=$route.Example;Native=$route.Native;Safety=$route.Safety}
     }
@@ -313,6 +325,7 @@ function Get-PmxCommandInventory {
             '^(snapshot|disk (list|grow))' { 'VIRTUAL DISKS AND SNAPSHOTS'; break }
             '^(tree|pool )' { 'RESOURCE POOLS'; break }
             '^id(?: |$)' { 'Infrastructure register'; break }
+            '^console(?: |$)' { 'VM CONSOLES'; break }
             '^zfs ' { 'LOCAL ZFS MIRRORS'; break }
             '^guest <vm>' { 'GUEST OPERATING SYSTEM'; break }
             default { 'HOST AND PHYSICAL DISKS' }
@@ -449,7 +462,7 @@ function Show-PmxHelp {
     Write-Host '⚡ PMX HELP · PowerFlow' -ForegroundColor Cyan
     foreach ($line in @(
         '<value> required · [value] optional · | alternatives. VM selectors accept a VMID or unique name.',
-        'READ inspects. CHANGE can write. --dry-run previews without applying. --show-native describes the native operation.',
+        'READ inspects. SESSION opens a terminal. CHANGE can write. --dry-run previews without applying. --show-native describes the native operation.',
         '--json or --table overrides the saved output. --explain adds guidance where supported. -h, --help and /? always show this page.',
         'Use srv to connect to the owning node first for local commands. Saved targets never imply guest SSH access.'
     )) { foreach ($part in Format-PmxWrappedLine $line $Width) { Write-Host $part } }
@@ -458,6 +471,7 @@ function Show-PmxHelp {
         Write-Host ''
         Write-Host $group.Name -ForegroundColor Yellow
         $hint=switch ($group.Name) {
+            'VM CONSOLES' { 'Run as root on the owning Proxmox node. Opening requires an interactive terminal. The guest handles authentication. A socket does not verify a login prompt. If blank or already signed in, press Ctrl+O without typing. Detaching can leave a session signed in. Try the private web Console tab if the VM has a display.' }
             'GUEST OPERATING SYSTEM' { 'Use guest <vm> as a shortcut when available. Guest actions support --explain and --show-native. SSH needs a verified guest link. Explicit agent operations can run as root. Never supply passwords as arguments.' }
             'LOCAL ZFS MIRRORS' { 'Run locally on Proxmox. Plan, apply and verify need root. Pick two disks per pair. U undoes, Q cancels, Enter reviews complete pairs and Y saves. Losing one entire mirror can lose the pool. Check independent backups. New disks do not become bootable. Live additions are disabled.' }
             'HOST AND PHYSICAL DISKS' { 'Local Proxmox only except the dashboard and storage shortcuts. Check the physical disk identity carefully.' }
@@ -467,7 +481,7 @@ function Show-PmxHelp {
         }
         if ($hint) { foreach ($part in Format-PmxWrappedLine $hint $Width) { Write-Host $part } }
         foreach ($item in $group.Group) {
-            $effect=if ($item.Change) { 'CHANGE' } else { 'READ' }
+            $effect=if ($item.Id -in 'console','console <vmid>','console <name>') { 'SESSION' } elseif ($item.Change) { 'CHANGE' } else { 'READ' }
             $lines=@(
                 foreach ($form in $item.Syntax) { Format-PmxWrappedLine $form $Width }
                 if ($item.Aliases.Count) { Format-PmxWrappedLine ('Also  '+(($item.Aliases | ForEach-Object { "pmx $_" }) -join ' · ')) $Width '    ' '      ' }

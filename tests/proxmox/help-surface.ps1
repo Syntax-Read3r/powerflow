@@ -48,8 +48,8 @@ function Test-ReferenceCoverage {
     $blocks=@($Page -split '(?m)^\s*$' | Where-Object { $_ -match '\A[\r\n]*  pmx(?: |[\r\n])' })
     if ($blocks.Count -ne $expected.Count) { return $false }
     foreach ($block in $blocks) {
-        $head=(($block.Trim() -split '\r?\n    (?:Also|READ|CHANGE)  ')[0] -replace '\s+',' ')
-        if ($block -notmatch '    (?:READ|CHANGE)  ' -or $block -notmatch '    Native  ' -or $block -notmatch '    Try  ') { return $false }
+        $head=(($block.Trim() -split '\r?\n    (?:Also|READ|CHANGE|SESSION)  ')[0] -replace '\s+',' ')
+        if ($block -notmatch '    (?:READ|CHANGE|SESSION)  ' -or $block -notmatch '    Native  ' -or $block -notmatch '    Try  ') { return $false }
         $matchesHead=@($expected.Values | Where-Object { $head -ceq $_ -or $head.StartsWith("$_ ") } | Sort-Object Length -Descending)
         if (!$matchesHead.Count) { return $false }
         $matchesHead[0]

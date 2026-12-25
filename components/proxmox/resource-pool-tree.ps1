@@ -60,7 +60,7 @@ function Write-PmxTreeLine {
     $line=$Prefix
     $used=Get-PmxCells $Prefix
     $base=Get-PmxCells $Guide
-    foreach ($token in [regex]::Matches($Text.Trim(),'[◆●○·@] +\S+|[0-9]+ +(?:guests?|running|stopped|templates?|other|unknown)\b|\S+')) {
+    foreach ($token in [regex]::Matches($Text.Trim(),'[◆●○◷·@] +\S+|\? +Unknown|[0-9]+ +(?:guests?|running|stopped|templates?|other|unknown)\b|\S+')) {
         $word=$token.Value
         $size=Get-PmxCells $word
         if ($used -gt $base -and $used+1+$size -gt $width) {

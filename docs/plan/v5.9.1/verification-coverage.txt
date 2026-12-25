@@ -1,0 +1,130 @@
+PASS 113 primary actions. No missing, unexpected or duplicate actions.
+
+PASS  config show    pmx config show [--json|--table]
+PASS  config set    pmx config set <setting> <value>
+PASS  config reset    pmx config reset <setting|all>
+PASS  config validate    pmx config validate
+PASS  discover    pmx discover [--json|--table]
+PASS  node status    pmx node status [--json|--table]
+PASS  storage list    pmx storage list [--json|--table]
+PASS  console    pmx console
+PASS  console <vmid>    pmx console <vmid>
+PASS  console <name>    pmx console <name>
+PASS  console --check    pmx console --check
+PASS  vm list    pmx vm list [--json|--table]
+PASS  vm show    pmx vm show <vmid|name>
+PASS  vm status    pmx vm status <vmid|name>
+PASS  vm disks    pmx vm disks [vmid|name] [--json|--table]
+PASS  vm config    pmx vm config [vmid|name] [--current] [--json|--table] [--explain] [--show-native]
+PASS  vm next-id    pmx vm next-id
+PASS  vm network    pmx vm network <vmid|name>
+PASS  vm network adapters    pmx vm network adapters <vmid|name>
+PASS  vm network addresses    pmx vm network addresses <vmid|name>
+PASS  vm network stats    pmx vm network stats <vmid|name>
+PASS  vm network list    pmx vm network list [--table|-t|--json|-j]
+PASS  vm network status    pmx net status [--json|--table] [--no-probe]
+PASS  vm clone    pmx vm clone <template-name|vmid> <dns-name> [--pool <pool>]
+PASS  vm first-boot status    pmx vm first-boot status <vmid> [--json]
+PASS  vm first-boot cancel    pmx vm first-boot cancel <vmid> [--dry-run] [--json]
+PASS  vm cpu set    pmx vm cpu set <vmid|name> --cores <number>
+PASS  vm memory set    pmx vm memory set <vmid|name> --size <MiB|GiB|TiB>
+PASS  vm start    pmx vm start <vmid|name>
+PASS  vm shutdown    pmx vm shutdown <vmid|name>
+PASS  snapshot list    pmx snapshot list --vm <vmid|name>
+PASS  snapshot create    pmx snapshot create --vm <vmid|name> --name <snapshot>
+PASS  disk list    pmx disk list --vm <vmid|name>
+PASS  disk grow    pmx disk grow <vmid|name> <size>
+PASS  dashboard    pmx
+PASS  guest    pmx guest [vmid|name]
+PASS  guests    pmx guests
+PASS  pools    pmx pools
+PASS  storage    pmx storage
+PASS  updates    pmx updates
+PASS  disks    pmx disks
+PASS  disk    pmx disk [device|serial] [-Full]
+PASS  disk test    pmx disk <device|serial> test short|long
+PASS  disk report    pmx disk <device|serial> report [-Write]
+PASS  disk capacity-test    pmx disk <device|serial> capacity-test
+PASS  zfs status    pmx zfs status <pool>
+PASS  zfs candidates    pmx zfs candidates <pool>
+PASS  zfs plan    pmx zfs plan <pool>
+PASS  zfs apply    pmx zfs apply <plan-id>
+PASS  zfs verify    pmx zfs verify <plan-id>
+PASS  guest <vm> access    pmx guest <vm> access
+PASS  guest <vm> link    pmx guest <vm> link <srv-alias>
+PASS  guest <vm> unlink    pmx guest <vm> unlink
+PASS  guest <vm> whoami    pmx guest <vm> whoami
+PASS  guest <vm> os    pmx guest <vm> os
+PASS  guest <vm> uptime    pmx guest <vm> uptime
+PASS  guest <vm> health    pmx guest <vm> health
+PASS  guest <vm> storage    pmx guest <vm> storage
+PASS  guest <vm> network    pmx guest <vm> network
+PASS  guest <vm> ports    pmx guest <vm> ports
+PASS  guest <vm> failed    pmx guest <vm> failed
+PASS  guest <vm> hostname    pmx guest <vm> hostname
+PASS  guest <vm> hostname check    pmx guest <vm> hostname check
+PASS  guest <vm> hostname set    pmx guest <vm> hostname set <name>
+PASS  guest <vm> ssh fingerprint    pmx guest <vm> ssh fingerprint --via agent
+PASS  guest <vm> hostname sync    pmx guest <vm> hostname sync
+PASS  guest <vm> service list    pmx guest <vm> service list
+PASS  guest <vm> service status    pmx guest <vm> service status <unit>
+PASS  guest <vm> service logs    pmx guest <vm> service logs <unit> [--lines N]
+PASS  guest <vm> service start    pmx guest <vm> service start <unit>
+PASS  guest <vm> service stop    pmx guest <vm> service stop <unit>
+PASS  guest <vm> service restart    pmx guest <vm> service restart <unit>
+PASS  guest <vm> service reload    pmx guest <vm> service reload <unit>
+PASS  guest <vm> service enable    pmx guest <vm> service enable <unit>
+PASS  guest <vm> service disable    pmx guest <vm> service disable <unit>
+PASS  guest <vm> user list    pmx guest <vm> user list
+PASS  guest <vm> user show    pmx guest <vm> user show <user>
+PASS  guest <vm> user add    pmx guest <vm> user add <user>
+PASS  guest <vm> user password    pmx guest <vm> user password [user]
+PASS  guest <vm> user reset-password    pmx guest <vm> user reset-password <user>
+PASS  guest <vm> user lock    pmx guest <vm> user lock <user>
+PASS  guest <vm> user unlock    pmx guest <vm> user unlock <user>
+PASS  guest <vm> docker list    pmx guest <vm> docker list
+PASS  guest <vm> docker status    pmx guest <vm> docker status <container>
+PASS  guest <vm> docker ports    pmx guest <vm> docker ports <container>
+PASS  guest <vm> docker diagnose    pmx guest <vm> docker diagnose <container>
+PASS  guest <vm> docker logs    pmx guest <vm> docker logs <container> [--lines N]
+PASS  guest <vm> docker start    pmx guest <vm> docker start <container>
+PASS  guest <vm> docker stop    pmx guest <vm> docker stop <container>
+PASS  guest <vm> docker restart    pmx guest <vm> docker restart <container>
+PASS  guest <vm> updates    pmx guest <vm> updates
+PASS  guest <vm> upgrade    pmx guest <vm> upgrade
+PASS  vm rename    pmx vm rename <vm> <name>
+PASS  tree    pmx tree
+PASS  pool list    pmx pool list
+PASS  pool status    pmx pool status <pool>
+PASS  pool create    pmx pool create <pool>
+PASS  pool move    pmx pool move <vm> <pool>
+PASS  vm autostart    pmx vm autostart [vmid|name]
+PASS  id    pmx id
+PASS  id <number>    pmx id <number>
+PASS  id <first>-<last>    pmx id <first>-<last>
+PASS  id <project>    pmx id <project>
+PASS  id add    pmx id add
+PASS  id add <first>-<last> <project>    pmx id add <first>-<last> <project>
+PASS  id add <number> <name>    pmx id add <number> <name>
+PASS  id edit <number>    pmx id edit <number>
+PASS  id edit <first>-<last>    pmx id edit <first>-<last>
+PASS  id remove <number>    pmx id remove <number>
+PASS  id remove <first>-<last>    pmx id remove <first>-<last>
+PASS  id next <project>    pmx id next <project>
+PASS  id export <file>    pmx id export <file>
+PASS  id import <file>    pmx id import <file>
+
+PASS  pmx id [--live] [--json|-j|--table|-t] [--register <name>]   |   pmx id --register 'Example lab'   |   purpose, options, examples and inline help
+PASS  pmx id <number> [--live] [--json|-j|--table|-t] [--register <name>]   |   pmx id 4101   |   purpose, options, examples and inline help
+PASS  pmx id <first>-<last> [--live] [--json|-j|--table|-t] [--register <name>]   |   pmx id 4100-4199 --live   |   purpose, options, examples and inline help
+PASS  pmx id <project> [--live] [--json|-j|--table|-t] [--register <name>]   |   pmx id Web/Example --live --json   |   purpose, options, examples and inline help
+PASS  pmx id add [--register <name>]   |   pmx id add   |   purpose, options, examples and inline help
+PASS  pmx id add <first>-<last> <project> [--register <name>]   |   pmx id add 4100-4199 Web/Example   |   purpose, options, examples and inline help
+PASS  pmx id add <number> <name> [--register <name>]   |   pmx id add 4101 example-api   |   purpose, options, examples and inline help
+PASS  pmx id edit <number> [--register <name>]   |   pmx id edit 4101   |   purpose, options, examples and inline help
+PASS  pmx id edit <first>-<last> [--register <name>]   |   pmx id edit 4100-4199   |   purpose, options, examples and inline help
+PASS  pmx id remove <number> [--register <name>]   |   pmx id remove 4102   |   purpose, options, examples and inline help
+PASS  pmx id remove <first>-<last> [--register <name>]   |   pmx id remove 4100-4199   |   purpose, options, examples and inline help
+PASS  pmx id next <project> [--json|-j|--table|-t] [--register <name>]   |   pmx id next Web/Example --json   |   purpose, options, examples and inline help
+PASS  pmx id export <file> [--register <name>]   |   pmx id export './Example lab.json'   |   purpose, options, examples and inline help
+PASS  pmx id import <file> [--register <name>]   |   pmx id import './Example lab.json'   |   purpose, options, examples and inline help

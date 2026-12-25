@@ -18,6 +18,8 @@ try {
     $paths += @('catalog','model','read','change','tree' | ForEach-Object { "components/proxmox/resource-pool-$_.ps1" })
     $paths += @('catalog','model','read','change','live' | ForEach-Object { "components/proxmox/id-$_.ps1" })
     $paths += @('platform/common/proxmox-register.ps1','platform/linux/adapters/proxmox-register.ps1','platform/windows/adapters/proxmox-register.ps1')
+    $paths += @('components/proxmox/console.ps1','components/proxmox/console-inventory.ps1',
+        'platform/linux/adapters/proxmox-console.ps1','platform/windows/adapters/proxmox-console.ps1')
     $paths += @('components/proxmox/zfs-model.ps1','components/proxmox/zfs.ps1','platform/linux/adapters/proxmox-zfs.ps1',
         'platform/linux/adapters/proxmox-zfs-store.ps1','platform/windows/adapters/proxmox-zfs.ps1')
     foreach ($file in $paths) {
@@ -64,6 +66,12 @@ try {
             Assert-PmxTest ([bool](Get-Command $cmd -ErrorAction SilentlyContinue)) "Missing installed handler $cmd"
         }
         Write-PmxTestPass 'Installed VMID register, private storage adapter, tree renderer and 14 forms'
+        foreach ($cmd in 'Invoke-PmxConsoleCommand','Get-PmxConsoleInventory','Get-PmxConsoleBlocker','Invoke-PmxConsoleQuery',
+            'Invoke-PmxConsoleTerminal','Get-PmxConsoleTerminalResult') {
+            Assert-PmxTest ([bool](Get-Command $cmd -ErrorAction SilentlyContinue)) "Missing installed console handler $cmd"
+        }
+        Assert-PmxTest ($rendered.Contains('pmx console --check') -and $rendered.Contains('pmx console <name>')) 'Missing installed console reference'
+        Write-PmxTestPass 'Installed console inventory, session adapter and unified reference'
         foreach ($form in Import-Csv (Join-Path $PSScriptRoot 'fixtures/resource-pools/expected-help.csv')) {
             Assert-PmxTest ($rendered.Contains($form.Syntax) -and $rendered -match 'Native  *') "Missing installed action $($form.Action)"
         }

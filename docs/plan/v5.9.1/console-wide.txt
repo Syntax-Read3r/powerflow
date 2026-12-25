@@ -1,0 +1,18 @@
+lab-a  ·  VM consoles
+├── VM   101  demo-101   running    ● Configured  serial0, serial1, serial3
+│       ◷ Pending  serial1 replacement by a device, serial2 addition, serial3 removal
+├── VM   202  demo-202   running    ● Configured  serial0
+│       ◷ Pending  serial0 removal
+├── VM   203  demo-203   running    ● Configured  serial0
+├── VM   204  demo-204   running    ○ Missing
+├── VM   205  demo-205   running    ? Unknown
+├── VM   206  demo-206   running    ◷ Pending  serial0 replaces a device
+├── VM   307  demo-307   stopped    ? Unknown
+├── VM   408  demo-408   running    ? Unknown
+└── VM  1001  demo-1001  template   ◷ Pending  serial0 addition
+9 guests  ·  3 configured  ·  2 pending only  ·  1 missing  ·  3 unknown
+Serial sockets  ·  5 configured  ·  3 awaiting activation
+Plan a restart (full VM shutdown and start) with the owner. Then rerun pmx console --check.
+Incomplete inventory. Check VM configuration and permissions, then retry pmx console --check.
+For missing sockets, try the private Proxmox web Console tab if a display is available.
+Guest logins were not tested.

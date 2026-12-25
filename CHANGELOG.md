@@ -2,6 +2,23 @@
 
 All notable changes to PowerFlow will be documented in this file.
 
+## [5.9.1] - 2026-12-25
+
+### Proxmox VM console access
+
+- From an existing root session on the owning Proxmox node, use `pmx console` to
+  pick a running VM, `pmx console 102` to open by ID, or `pmx console lab-web`
+  to open by full name. PowerFlow rechecks the VM and current port before opening
+  the native terminal. The guest handles authentication. Sign out of your own
+  session before pressing Ctrl+O.
+- Use `pmx console --check` to see configured, pending, missing and unknown serial
+  sockets, including scheduled replacements and removals. A configured socket alone
+  cannot confirm a login prompt. The check includes stopped VMs and templates.
+  Pending-only sockets stay unavailable until the VM restarts.
+- Read both configuration states in one request per guest with up to three simultaneous
+  local reads. The check never starts a VM, opens a console or changes a setting.
+- Find all four forms and recovery guidance on the single `pmx help` page.
+
 ## [5.9.0] - 2026-12-20
 
 ### Plan VMIDs offline and compare them with Proxmox

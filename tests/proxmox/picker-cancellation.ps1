@@ -158,6 +158,10 @@ Assert-PmxTest ([bool]$vmCancel.Cancelled) 'Escape from the VM picker is a cance
 Assert-PmxTest ($vmCancel.Error -eq '') 'and carries no error text'
 Assert-PmxTest ((Get-Rendered $vmCancel) -notmatch '❌') 'and renders with no red marker'
 Write-PmxTestPass 'Escape from the VM picker cancels'
+$global:LASTEXITCODE=130
+$consoleCancel=Resolve-PmxManagedVm -Selector '' -ConsoleRows @($script:Vms[0])
+Assert-PmxTest ($consoleCancel.Cancelled -and !(Get-Rendered $consoleCancel).Contains('❌')) 'Escape from a prepared console selection'
+$global:LASTEXITCODE=0
 
 $script:FzfMode = 'first'
 $vmPicked = Resolve-PmxManagedVm -Selector '' -Session 'fake'

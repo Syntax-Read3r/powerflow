@@ -42,14 +42,16 @@ function Get-PmxManagedVmRows {
 
 function Resolve-PmxManagedVm {
     param(
-        [Parameter(Mandatory)][AllowEmptyString()][string]$Selector,
-        [Parameter(Mandatory)]$Session
+        [Parameter(Mandatory,Position=0)][AllowEmptyString()][string]$Selector,
+        [Parameter(Mandatory,ParameterSetName='Managed',Position=1)]$Session,
+        [Parameter(Mandatory,ParameterSetName='Local')][AllowEmptyCollection()][object[]]$ConsoleRows
     )
 
     if ($Selector -match '[\x00-\x1F\x7F\u00AD\u200B-\u200D\u2060\uFEFF]') {
         return [pscustomobject]@{ Success = $false; Vm = $null; Error = 'VM selector contains a control or invisible format character' }
     }
-    $inventory = Get-PmxManagedVmRows -Session $Session
+    $console=$PSCmdlet.ParameterSetName -eq 'Local'
+    $inventory = if ($console) { @{Success=$true;Vms=$ConsoleRows} } else { Get-PmxManagedVmRows -Session $Session }
     if (-not $inventory.Success) {
         return [pscustomobject]@{ Success = $false; Vm = $null; Error = $inventory.Error }
     }
@@ -64,7 +66,11 @@ function Resolve-PmxManagedVm {
     # confirm \u2192 revalidate \u2192 verify chain, and Confirm-PmxAmberPlan already refuses
     # non-interactive sessions outright.
     if (-not $Selector) {
+        if ($console -and !$ConsoleRows.Count) {
+            return @{Success=$false;Error='No eligible running local VMs. Check pmx console --check for templates and VM states.'}
+        }
         if (-not (Test-PmxCanPick)) {
+            if ($console) { return @{Success=$false;Error='The picker needs fzf. Supply a VMID directly, for example pmx console 102.'} }
             return [pscustomobject]@{ Success = $false; Cancelled = $false; Vm = $null
                 Error = 'name a VM, or run this in a terminal with fzf to pick one' }
         }
@@ -75,12 +81,25 @@ function Resolve-PmxManagedVm {
         $tab = [char]9
         $lines = $rows | ForEach-Object {
             $mark = if ($_.Template) { 'template' } else { "$($_.Status)" }
+            if ($console -and $_.Pool) { $mark+="  $($_.Pool)" }
             '{0}{1}{2}{1}{3}{1}{4}' -f $_.VmId, $tab, (ConvertTo-PmxDisplayText $_.Name), $mark, $_.Node
         }
+        $prompt='\uD83D\uDDA5\uFE0F  VM: '
+        $header="$($rows.Count) VMs \u00B7 type to filter \u00B7 Enter selects \u00B7 Esc cancels"
+        $options=@()
+        if ($console) {
+            $prompt='Console > '
+            $header="$($rows[0].Node)  ·  $($rows.Count) running  ·  Search ID or name  ·  Enter selects  ·  Esc cancels"
+            $options=@('--no-multi','--no-select-1','--nth=1,2')
+            $PSNativeCommandUseErrorActionPreference=$false # Esc and no match have distinct native statuses.
+        }
         $picked = $lines | fzf --height=60% --layout=reverse --border=rounded --delimiter="$tab" `
-            --with-nth=1.. --prompt='\uD83D\uDDA5\uFE0F  VM: ' `
-            --header="$($rows.Count) VMs \u00B7 type to filter \u00B7 Enter selects \u00B7 Esc cancels" --header-first
+            --with-nth=1.. --prompt="$prompt" --header="$header" --header-first @options
         $fzfExit = $LASTEXITCODE
+        if ($console -and ($fzfExit -notin 0,1,130 -or ($picked -and
+            ($fzfExit -ne 0 -or $picked -isnot [string] -or $lines -cnotcontains $picked)))) {
+            return @{Success=$false;Error='Cannot verify the picker result. Retry with an exact VMID.'}
+        }
         if (-not $picked) {
             if ($fzfExit -ne 1) { return (New-PmxCancelledResult -Kind 'Vm') }
             return [pscustomobject]@{ Success = $false; Cancelled = $false; Vm = $null; Error = 'no VM matched what you typed' }
@@ -99,9 +118,10 @@ function Resolve-PmxManagedVm {
         return [pscustomobject]@{ Success = $true; Cancelled = $false; Vm = $hits[0]; Error = '' }
     }
     if ($hits.Count -gt 1) {
+        if ($console) { return @{Success=$false;Error="Ambiguous name '$Selector'. Use a VMID from $($hits.VmId -join ', ')."} }
         return [pscustomobject]@{ Success = $false; Cancelled = $false; Vm = $null; Error = "VM name '$Selector' is ambiguous; use a VMID" }
     }
-    return [pscustomobject]@{ Success = $false; Cancelled = $false; Vm = $null; Error = "VM '$Selector' was not found" }
+    return [pscustomobject]@{ Success = $false; Cancelled = $false; Vm = $null; NotFound = $true; Error = "VM '$Selector' was not found" }
 }
 
 function Get-PmxManagedVmDetails {

@@ -5,6 +5,84 @@ Run `pmx help` on Windows or Linux for the complete offline reference. Inline
 Help subgroups have been retired. Extra words after `pmx help` produce a short
 usage hint. The operating commands and their existing pickers still work.
 
+## VM consoles
+
+Use PowerShell in an existing root session on the Proxmox node that owns the VM.
+On a workstation, sign in to that host first. These commands ignore saved PMX
+targets and need no guest IP, SSH credentials or guest agent.
+
+| Command | What happens |
+| --- | --- |
+| `pmx console --check` | Inspect every local QEMU VM and template in VMID order, including stopped guests. Works with redirected input and without fzf. |
+| `pmx console` | Search running, unlocked local VMs by number or name with fzf. Enter selects one. Esc cancels. |
+| `pmx console 102` | Open the current socket of an eligible VM by exact ID. Use this form without fzf. |
+| `pmx console lab-web` | Match one full local VM name, ignoring case. For duplicate names, choose a listed ID. |
+
+### Reading the check
+
+```text
+lab-a  ·  VM consoles
+├── VM  102  lab-web    running    ● Configured  serial0
+│       ◷ Pending  serial0 removal, serial1 addition
+├── VM  103  lab-mail   running    ◷ Pending  serial0 replaces a device
+├── VM  104  lab-cache  stopped    ○ Missing
+└── VM  900  lab-base   template   ? Unknown
+```
+
+- **● Configured** means Proxmox currently lists a `socket` on one or more of
+  `serial0` through `serial3`. A template or stopped VM can have a configured
+  socket. **Guest logins were not tested.**
+- **◷ Pending** shows what will change on the next full VM start. A pending-only
+  socket cannot be opened. A current socket scheduled for removal or replacement
+  remains listed until the change takes effect. Review all pending changes with
+  the owner, arrange an orderly shutdown and start during planned downtime if
+  appropriate, then rerun `pmx console --check`. PowerFlow never restarts a VM.
+- **○ Missing** means no supported serial socket was found. A physical device or
+  a serial display setting alone does not provide one. Try the Console tab in the
+  private Proxmox web interface if the VM has a display.
+- **? Unknown** means PowerFlow could not verify the configuration. Check the
+  owner, permissions and Proxmox VM configuration, then retry. Other rows remain
+  useful. Totals omit unverified ports.
+
+The first summary counts each guest once. A guest with a current socket and
+pending changes counts as configured. The second counts **ports**, including
+new sockets awaiting activation on guests that already have a current port.
+Removing a socket adds no new port to that count.
+
+### Opening and leaving a session
+
+Use an interactive terminal without pipes or redirection. If several current
+sockets are listed, choose a number or an exact port name. Enter or Q cancels
+the port prompt. A change in host, guest identity, running process, configuration
+or selected socket can stop the handoff. Refresh the inventory and select again.
+Locked, paused or suspended VMs, templates and containers cannot be opened.
+
+The native terminal connects to the VM's existing serial session. **The guest
+operating system handles login.** A guest may have no serial login service.
+If the screen is blank or someone is already signed in, press **Ctrl+O** without
+typing into the guest. For a busy console, wait for its user to detach. Ask the
+guest administrator to check the serial login service through an approved
+alternative console if needed.
+
+In your own guest shell, type `exit` until the guest login prompt returns.
+Then press **Ctrl+O** to return to the original host. Detaching alone can leave
+your account signed in. After an interruption, reconnect to the same VM and port
+to check your session. The return message and native exit code cannot verify
+login or logout.
+
+### How the check stays local
+
+PowerFlow uses `pvesh --noproxy get` for node discovery, the local QEMU index and
+one [current and pending configuration read](https://github.com/proxmox/qemu-server/blob/master/src/PVE/API2/Qemu.pm#L1937-L1998)
+per guest. Up to three reads run concurrently. A stalled read times out and
+leaves that row unknown. Nothing is cached across runs. No raw configuration
+or guest traffic is included in diagnostic messages.
+
+Opening reads only the selected VM's configuration. PowerFlow rechecks its
+identity and current port with `--current 1` before handing the terminal to
+`qm terminal <vmid> --iface <serialN>`. It never sends keystrokes, enables
+serial hardware, changes SSH settings, starts guests or edits their configuration.
+
 ## Private VMID register
 
 Use `pmx id` to see the ranges, guests and holds you recorded for an environment.
