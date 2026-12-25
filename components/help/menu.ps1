@@ -174,6 +174,22 @@ function Show-PFManualChapter {
         if ($aliasStr) { Write-Host $aliasStr -NoNewline -ForegroundColor DarkGray }
         Write-Host (' ' * [Math]::Max(1, $w - $labelLen)) -NoNewline
         Write-Host $c.Synopsis -ForegroundColor Gray
+        if ($c.Name -in 'pfw','powerflow') {
+            foreach ($spelling in $script:PFShortNames) {
+                $line=''
+                $width=Get-PFNoticeWidth
+                foreach ($form in Get-PFShortForms) {
+                    $label="$spelling $form"
+                    if ($line -and $line.Length+11+$label.Length -gt $width) {
+                        Write-PFNoticeLine "      $line" -Color Cyan
+                        $line=''
+                    }
+                    if ($line) { $line+='  ·  ' }
+                    $line+=$label
+                }
+                Write-PFNoticeLine "      $line" -Color Cyan
+            }
+        }
     }
 }
 
@@ -202,6 +218,7 @@ function Show-PFHelpSections {
 # ── the detail view (also the fzf preview content) ────────────────────────────
 function Show-PFCommandDetail {
     param($Command)
+    if ($Command.Name -in 'pfw','powerflow') { Show-PFShortHelp; return }
     if ($Command.Section -eq '🔑 YubiKey') { Show-PFYubiReference; return }
 
     Write-Host ""
@@ -226,6 +243,13 @@ function Show-PFCommandDetail {
 # ── the fzf browser ───────────────────────────────────────────────────────────
 function Get-PFHelpBrowserRows {
     foreach ($entry in Get-PFCommandRegistry) {
+        if ($entry.Name -in 'pfw','powerflow') {
+            $terms=@(foreach ($spelling in $script:PFShortNames) {
+                foreach ($form in Get-PFShortForms) { "$spelling $form" }
+            }) -join ' '
+            $entry | Select-Object *, @{n='Id';e={$_.Name}}, @{n='Search';e={$terms}}
+            continue
+        }
         if ($entry.Name -eq 'yubi') { Get-PFYubiCatalog; continue }
         $entry | Select-Object *, @{n='Id';e={$_.Name}}, @{n='Search';e={''}}
     }

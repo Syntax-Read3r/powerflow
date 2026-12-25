@@ -53,10 +53,25 @@ elseif ($script:PowerFlowOS -eq 'unknown') {
 # IMPORTANT: the dot-source (. $_p) happens in the bootloader body, NOT inside a
 # function. Dot-sourcing inside a function puts the definitions in that function's
 # local scope, which is destroyed on return — every component would vanish.
+$script:PFProfileReady = $true
+$_pf_load = {
+    $_pf_previousPreference = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Stop'
+        . $_p
+        if (!$?) { $script:PFProfileReady = $false }
+    } catch {
+        $script:PFProfileReady = $false
+        Write-Warning "PowerFlow could not load $_p. $($_.Exception.Message)"
+    } finally {
+        $ErrorActionPreference = $_pf_previousPreference
+    }
+}
 function _pf_path {
     param([string]$relativePath)
     $fullPath = Join-Path $script:PowerFlowRoot $relativePath
     if (Test-Path $fullPath) { return $fullPath }
+    $script:PFProfileReady = $false
     Write-Warning "PowerFlow: component not found: $fullPath"
     return $null
 }
@@ -66,6 +81,7 @@ function _pf_files {
     param([string]$relativeDir)
     $dir = Join-Path $script:PowerFlowRoot $relativeDir
     if (-not (Test-Path $dir)) {
+        $script:PFProfileReady = $false
         Write-Warning "PowerFlow: directory not found: $dir"
         return @()
     }
@@ -75,17 +91,17 @@ function _pf_files {
 # ------------------------------------------------------------------------------
 # 1. Settings
 # ------------------------------------------------------------------------------
-$_p = _pf_path "config\PowerFlow.settings.ps1"; if ($_p) { . $_p }
+$_p = _pf_path "config\PowerFlow.settings.ps1"; if ($_p) { . $_pf_load }
 
 # ------------------------------------------------------------------------------
 # 2. Platform adapters — MUST load before components
 # ------------------------------------------------------------------------------
-foreach ($_p in (_pf_files "platform\$script:PowerFlowOS\adapters")) { . $_p }
+foreach ($_p in (_pf_files "platform\$script:PowerFlowOS\adapters")) { . $_pf_load }
 
 # ------------------------------------------------------------------------------
 # 3. Platform paths — PATH, Starship, zoxide, auto-navigate
 # ------------------------------------------------------------------------------
-$_p = _pf_path "config\paths.$script:PowerFlowOS.ps1"; if ($_p) { . $_p }
+$_p = _pf_path "config\paths.$script:PowerFlowOS.ps1"; if ($_p) { . $_pf_load }
 
 # ------------------------------------------------------------------------------
 # 4. Components — shared domain logic (dependency order within each domain)
@@ -109,6 +125,8 @@ $_pf_components = @(
     "components\shared\educate.ps1"
     # flags.ps1 early — every command may route its flags through it.
     "components\shared\flags.ps1"
+    "components\core\whats-new.ps1"
+    "components\core\powerflow.ps1"
     # volumes.ps1 MUST precede BOTH navigation and system: `nav setup` and `storage root`
     # ask the same "could this volume hold what grows" question, and shared/ is the only
     # place whose load order makes that dependency run forwards for both.
@@ -224,14 +242,14 @@ $_pf_components = @(
     "components\yubikey\command.ps1"
 )
 foreach ($_c in $_pf_components) {
-    $_p = _pf_path $_c; if ($_p) { . $_p }
+    $_p = _pf_path $_c; if ($_p) { . $_pf_load }
 }
 
 # ------------------------------------------------------------------------------
 # 5. Windows-only features (WSL launchers — no Linux equivalent)
 # ------------------------------------------------------------------------------
 if ($script:PowerFlowOS -eq 'windows') {
-    foreach ($_p in (_pf_files "windows-only")) { . $_p }
+    foreach ($_p in (_pf_files "windows-only")) { . $_pf_load }
 }
 
 # ------------------------------------------------------------------------------
@@ -243,18 +261,25 @@ if ($script:PowerFlowOS -eq 'windows') {
 # rather than _pf_path because a missing file is the normal case here, not a fault —
 # _pf_path would print a warning on every Linux shell start.
 $_p = Join-Path $script:PowerFlowRoot "platform/$script:PowerFlowOS/bindings.ps1"
-if (Test-Path $_p) { . $_p }
+if (Test-Path $_p) { . $_pf_load }
 
 # ------------------------------------------------------------------------------
 # 7. Help (last — its text references everything above)
 # ------------------------------------------------------------------------------
-$_p = _pf_path "components\help\menu.ps1"; if ($_p) { . $_p }
+$_p = _pf_path "components\help\menu.ps1"; if ($_p) { . $_pf_load }
 
-Remove-Variable _p, _c, _pf_components -ErrorAction SilentlyContinue
+Remove-Variable _p, _c, _pf_components, _pf_load, _pf_previousPreference -ErrorAction SilentlyContinue
 
 # ------------------------------------------------------------------------------
 # Startup checks (non-blocking, after all components are loaded)
 # ------------------------------------------------------------------------------
+if (!$script:PFProfileReady -or !(Get-Command Test-PFUpdateInteractive -ErrorAction SilentlyContinue)) {
+    Write-Warning 'PowerFlow loaded incompletely. Check the warnings above or run pwsh-recovery.'
+    return
+}
+if (!(Test-PFUpdateInteractive)) { return }
+Show-PFShortNameWarning
+if (Show-PFStartupNotice) { return }
 if ($script:CHECK_PROFILE_UPDATES) { Check-PowerFlowUpdates }
 if ($script:CHECK_DEPENDENCIES)    { Initialize-Dependencies }
 if ($script:CHECK_UPDATES)         { Check-PowerShellUpdates }

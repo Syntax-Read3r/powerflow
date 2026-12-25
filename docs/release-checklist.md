@@ -12,6 +12,22 @@ The behavior checks below apply to the features affected by the release.
 
 ## 1 · Code gates (run these, don't trust memory)
 
+- [ ] Update `components/core/releases.json` alongside the changelog. Set the
+  release version, immediate predecessor, title and feature rows. Include
+  canonical syntax, runnable synthetic examples, prerequisites, safety,
+  platform and help. Keep earlier records. Retire obsolete forms by adding
+  `featureId.commandId` to `retired`. A maintenance release with no new
+  commands can set `"fixesOnly": true` and `"features": []`.
+- [ ] Roll `tests/core/fixtures/public-routes.json` forward using the **previous
+  release** as the baseline. Record registered names, PMX inventory IDs and
+  canonical shortcut syntax. List new routes without a machine-readable
+  inventory in `reviewedAdditions` after reviewing the command changes.
+  Run `pwsh -NoProfile -NonInteractive -File tests/core/run.ps1` on both
+  platforms. Tagged builds require a matching release entry. Exercise one
+  upgrade in a disposable profile. Confirm scripts leave the notice pending,
+  one interactive launch shows it, the next shows the welcome and `pfw new`
+  still works offline.
+
 - [ ] **Architecture gate** — the exact CI regex, locally:
   ```powershell
   $forbidden = 'Set-Clipboard|Get-Clipboard|explorer\.exe|\bscoop\b|Start-Process "wt"|WindowsPrincipal|shutdown\.exe|SetEnvironmentVariable|System\.Windows\.Forms|winget|\bpowercfg\b|Get-CimInstance|Get-WinEvent|\$env:(TEMP|USERPROFILE|LOCALAPPDATA|APPDATA|SystemRoot)'

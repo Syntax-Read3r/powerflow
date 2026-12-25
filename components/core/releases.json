@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "retired": [],
+  "releases": [
+    {
+      "version": "5.9.2",
+      "previous": "5.9.1",
+      "title": "Short commands and What’s new",
+      "features": [
+        {
+          "id": "powerflow",
+          "title": "Short commands and offline help",
+          "platform": "Both",
+          "prerequisite": "",
+          "safety": "Review the version before approving an update.",
+          "help": "pfw help pfw",
+          "commands": [
+            {"id": "update", "syntax": "pfw update", "example": "pfw update", "description": "Install an update after confirmation"},
+            {"id": "check", "syntax": "pfw check", "example": "pfw check", "description": "Check without installing"},
+            {"id": "new", "syntax": "pfw new", "example": "pfw new", "description": "Replay your last upgrade"},
+            {"id": "release", "syntax": "pfw new <version>", "example": "pfw new 5.9.1", "description": "Read one release offline"},
+            {"id": "version", "syntax": "pfw version", "example": "pfw version", "description": "Show the loaded version"},
+            {"id": "help", "syntax": "pfw help [topic]", "example": "pfw help pfw", "description": "See all shortcuts"},
+            {"id": "overview", "syntax": "pfw", "example": "pfw", "description": "Show a quick overview"},
+            {"id": "status", "syntax": "pfw status", "example": "pfw status", "description": "Show installation details"},
+            {"id": "find", "syntax": "pfw find", "example": "pfw find", "description": "Search the command manual"},
+            {"id": "reminders", "syntax": "pfw reminders", "example": "pfw reminders", "description": "Change update reminders"},
+            {"id": "recovery", "syntax": "pfw recovery", "example": "pfw recovery", "description": "Open recovery options"}
+          ]
+        }
+      ]
+    },
+    {
+      "version": "5.9.1",
+      "previous": "5.9.0",
+      "title": "Proxmox VM console access",
+      "features": [
+        {
+          "id": "pmx.console",
+          "title": "Proxmox VM consoles",
+          "platform": "Linux",
+          "prerequisite": "Run as root on the VM’s Proxmox host",
+          "safety": "A socket does not verify guest login. Sign out of your own guest session, then press Ctrl+O.",
+          "help": "pmx help",
+          "commands": [
+            {"id": "picker", "syntax": "pmx console", "example": "pmx console", "description": "Choose a running VM"},
+            {"id": "id", "syntax": "pmx console <vmid>", "example": "pmx console 102", "description": "Open by VM ID"},
+            {"id": "name", "syntax": "pmx console <name>", "example": "pmx console lab-web", "description": "Open by full name"},
+            {"id": "check", "syntax": "pmx console --check", "example": "pmx console --check", "description": "Inspect sockets without connecting"}
+          ]
+        }
+      ]
+    },
+    {
+      "version": "5.9.0",
+      "previous": "5.8.0",
+      "title": "Plan VMIDs offline and compare them with Proxmox",
+      "features": [
+        {
+          "id": "pmx.id",
+          "title": "Private VMID register",
+          "platform": "Both",
+          "prerequisite": "",
+          "safety": "Local plans do not reserve IDs in Proxmox.",
+          "help": "pmx help",
+          "commands": [
+            {"id": "overview", "syntax": "pmx id", "example": "pmx id", "description": "Browse your local register"},
+            {"id": "add", "syntax": "pmx id add", "example": "pmx id add", "description": "Plan an ID, guest or range"}
+          ]
+        },
+        {
+          "id": "pmx.tree",
+          "title": "Resource pool tree",
+          "platform": "Both",
+          "prerequisite": "Requires a Proxmox connection",
+          "safety": "",
+          "help": "pmx help",
+          "commands": [
+            {"id": "explain", "syntax": "pmx tree --explain", "example": "pmx tree --explain", "description": "Inspect pool counts and VM states"}
+          ]
+        }
+      ]
+    }
+  ]
+}

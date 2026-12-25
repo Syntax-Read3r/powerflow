@@ -1,0 +1,160 @@
+# Domain: Core | File: powerflow-update.ps1
+# Shared by the standalone installer and the profile. No work occurs on import.
+# Depends: the active platform's locations.ps1
+
+function Test-PFUpdateInteractive {
+    param([switch]$Piped)
+    if ($Piped -or $Host.Name -ne 'ConsoleHost' -or $env:CI -in 'true','1' -or $env:SSH_ORIGINAL_COMMAND -or
+        $PSSenderInfo -or ![Environment]::UserInteractive -or [Console]::IsInputRedirected -or
+        [Console]::IsOutputRedirected -or [Console]::IsErrorRedirected) { return $false }
+    # A script with an allocated TTY is still a script. An ordinary SSH login is interactive.
+    $cli=[Environment]::GetCommandLineArgs()
+    for ($i=1; $i -lt $cli.Count; $i++) {
+        if ($cli[$i] -match '^[-/](?:workingdirectory|wd|executionpolicy|ep|configurationname|settingsfile)$') { $i++; continue }
+        if ($cli[$i] -match '^[-/](?:noni|c|f|e|s(?:erver|sh))' -or $cli[$i] -notmatch '^[-/]') { return $false }
+    }
+    # A .ps1 started *from* an interactive console is still automation.
+    foreach ($frame in Get-PSCallStack) {
+        if ($frame.Command -like '*.ps1' -and $frame.Command -ne 'Microsoft.PowerShell_profile.ps1') { return $false }
+    }
+    return $true
+}
+
+function Get-PFNoticeWidth {
+    try { $width=$Host.UI.RawUI.WindowSize.Width } catch { $width=0 }
+    if ($width -lt 16) { return 80 }
+    return [Math]::Min(116,$width-1)
+}
+
+function Test-PFNoticeColor {
+    return (!$env:NO_COLOR -and $env:TERM -ne 'dumb' -and ![Console]::IsOutputRedirected -and
+        $PSStyle.OutputRendering -ne 'PlainText')
+}
+
+function Test-PFReleaseVersion {
+    param($Value)
+    return ($Value -is [string] -and $Value -cmatch '\A(?:0|[1-9][0-9]{0,8})(?:\.(?:0|[1-9][0-9]{0,8})){2}\z')
+}
+
+function Get-PFSettingsVersion {
+    param([string]$Root)
+    $settings=Join-Path $Root 'config/PowerFlow.settings.ps1'
+    $rows=@(Select-String -LiteralPath $settings -Pattern '^\s*\$script:POWERFLOW_VERSION\s*=\s*"([^"]+)"\s*(?:#.*)?$' -ErrorAction Stop)
+    if ($rows.Count -eq 1) { return $rows[0].Matches[0].Groups[1].Value }
+}
+
+function Get-PFInstalledManifest {
+    param([string]$Root=$script:PowerFlowRoot)
+    if (!$Root) { return }
+    try {
+        $path=Join-Path $Root '.powerflow-manifest.json'
+        if (!(Test-Path -LiteralPath $path -PathType Leaf)) { return }
+        $record=Get-Content -Raw -LiteralPath $path -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+        $profilePath=Join-Path $Root 'Microsoft.PowerShell_profile.ps1'
+        if ($record -is [array] -or $record.version -isnot [string] -or !$record.version -or
+            $record.installRoot -isnot [string] -or $record.profilePath -isnot [string] -or
+            $record.installRoot -cne $Root -or $record.profilePath -cne $profilePath -or
+            !(Test-Path -LiteralPath $profilePath -PathType Leaf) -or $record.version -cne (Get-PFSettingsVersion $Root)) { return }
+        return $record
+    } catch { return }
+}
+
+function Test-PFUpdateFiles {
+    param([string]$Root)
+    foreach ($file in 'Microsoft.PowerShell_profile.ps1','config/PowerFlow.settings.ps1','uninstall.ps1',
+        'config/paths.windows.ps1','config/paths.linux.ps1','components/help/menu.ps1','windows-only/coreutils.ps1',
+        'components/core/version.ps1','components/core/powerflow.ps1','components/core/whats-new.ps1',
+        'components/core/releases.json','platform/common/powerflow-update.ps1',
+        'platform/windows/adapters/locations.ps1','platform/linux/adapters/locations.ps1',
+        'platform/windows/adapters/powerflow-update.ps1','platform/linux/adapters/powerflow-update.ps1') {
+        if (!(Test-Path -LiteralPath (Join-Path $Root $file) -PathType Leaf)) { return $false }
+    }
+    # Verify every ordered import, including unrelated domains, before replacing the old tree.
+    $boot=Join-Path $Root 'Microsoft.PowerShell_profile.ps1'
+    $imports=@(Select-String -LiteralPath $boot -Pattern '^\s*"(components[\\/][^"]+\.ps1)"' -ErrorAction Stop)
+    foreach ($row in $imports) {
+        if (!(Test-Path -LiteralPath (Join-Path $Root $row.Matches[0].Groups[1].Value) -PathType Leaf)) { return $false }
+    }
+    return ($imports.Count -gt 0)
+}
+
+function Get-PFUpgradeStorage {
+    param([string]$Root)
+    $key=[IO.Path]::GetFullPath($Root)
+    if ($env:OS -eq 'Windows_NT') { $key=$key.ToLowerInvariant() }
+    $hash=[Security.Cryptography.SHA256]::Create()
+    try { $id=[BitConverter]::ToString($hash.ComputeHash([Text.Encoding]::UTF8.GetBytes($key))).Replace('-','') }
+    finally { $hash.Dispose() }
+    $base=Join-Path (Get-PowerFlowDataPath) 'upgrades'
+    @{Directory=$base;Lock=(Join-Path $base "$id.lock");Seen=(Join-Path $base "$id.seen")}
+}
+
+function Enter-PFUpgradeLock {
+    param($Storage)
+    [void][IO.Directory]::CreateDirectory($Storage.Directory)
+    try { return [IO.File]::Open($Storage.Lock,'OpenOrCreate','ReadWrite','None') }
+    catch [IO.IOException] { return $null }
+}
+
+function Write-PFUpgradeFile {
+    param([string]$Path,[string]$Text)
+    # Keep the old file intact if serialization, flush or replacement fails.
+    $temp=$Path+'.'+[guid]::NewGuid().ToString('N')+'.tmp'
+    try {
+        [IO.File]::WriteAllText($temp,$Text,[Text.UTF8Encoding]::new($false))
+        if ([IO.File]::Exists($Path)) {
+            if ([Environment]::Version.Major -ge 5) { [IO.File]::Move($temp,$Path,$true) }
+            else { [IO.File]::Replace($temp,$Path,$null) }
+        } else { [IO.File]::Move($temp,$Path) }
+    } finally { if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) } }
+}
+
+function Get-PFUpgradeRange {
+    param($Record)
+    $range=$Record.lastUpgrade
+    if ($range -and $range -isnot [array] -and (Test-PFReleaseVersion $range.from) -and
+        (Test-PFReleaseVersion $range.to) -and $range.to -ceq $Record.version -and
+        [version]$range.to -gt [version]$range.from -and $Record.noticeId -is [string] -and
+        $Record.noticeId -cmatch '\A[0-9a-f]{32}\z') { return $range }
+}
+
+function Test-PFUpgradePending {
+    param($Record,$Storage)
+    if (!(Get-PFUpgradeRange $Record)) { return $false }
+    return (![IO.File]::Exists($Storage.Seen) -or [IO.FileInfo]::new($Storage.Seen).Length -ne 32 -or
+        [IO.File]::ReadAllText($Storage.Seen) -cne $Record.noticeId)
+}
+
+function Set-PFUpgradeRange {
+    param($Previous,$Manifest,$Storage)
+    if (!(Test-PFReleaseVersion $Previous.version) -or !(Test-PFReleaseVersion $Manifest.version)) { return }
+    if ($Previous.version -ceq $Manifest.version) {
+        if (Get-PFUpgradeRange $Previous) {
+            $Manifest.lastUpgrade=$Previous.lastUpgrade
+            $Manifest.noticeId=$Previous.noticeId
+        }
+    } elseif ([version]$Previous.version -lt [version]$Manifest.version) {
+        $from=$Previous.version
+        if (Test-PFUpgradePending $Previous $Storage) { $from=$Previous.lastUpgrade.from }
+        $Manifest.lastUpgrade=[ordered]@{from=$from;to=$Manifest.version}
+        $Manifest.noticeId=[guid]::NewGuid().ToString('N')
+    }
+}
+
+function Invoke-PFUpdateInstaller {
+    param([string]$ExpectedVersion)
+    if (!(Test-PFReleaseVersion $ExpectedVersion)) { throw 'Invalid update target.' }
+    $tmp=Join-Path (Get-TempPath) ('powerflow-update-'+[guid]::NewGuid().ToString('N'))
+    [void](New-Item -ItemType Directory -Path $tmp -ErrorAction Stop)
+    try {
+        $installer=Join-Path $tmp 'install.ps1'
+        Invoke-RestMethod -Uri "https://raw.githubusercontent.com/$script:POWERFLOW_REPO/main/install.ps1" `
+            -OutFile $installer -TimeoutSec 30 -ErrorAction Stop
+        $engine=(Get-Command pwsh -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+        & $engine -NoProfile -NonInteractive -File $installer -Yes -NoDeps -ExpectedVersion $ExpectedVersion |
+            ForEach-Object { Write-Host $_ }
+        return $LASTEXITCODE
+    } finally {
+        Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}

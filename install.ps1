@@ -21,6 +21,8 @@
 .PARAMETER Prefix
     Directory holding the PowerFlow source to install from. When omitted, the
     source is downloaded from GitHub.
+.PARAMETER ExpectedVersion
+    The updater's selected release. Reject a different staged version before replacing files.
 .PARAMETER Platform
     Override platform detection (windows|linux). Defaults to auto-detect.
 .EXAMPLE
@@ -35,7 +37,8 @@ param(
     [switch]$NoDeps,
     [switch]$YubiKey,
     [string]$Prefix,
-    [ValidateSet('windows', 'linux', 'auto')][string]$Platform = 'auto'
+    [ValidateSet('windows', 'linux', 'auto')][string]$Platform = 'auto',
+    [string]$ExpectedVersion
 )
 
 $ErrorActionPreference = "Stop"
@@ -43,9 +46,11 @@ $REPO = "Syntax-Read3r/powerflow"
 
 if ($Force) { $Yes = $true }   # -Force kept for backward compatibility
 
-Write-Host ""
-Write-Host "🚀 PowerFlow Installation" -ForegroundColor Cyan
-Write-Host "=========================" -ForegroundColor Cyan
+if (!$ExpectedVersion) {
+    Write-Host ""
+    Write-Host "🚀 PowerFlow Installation" -ForegroundColor Cyan
+    Write-Host "=========================" -ForegroundColor Cyan
+}
 
 # ── Platform detection ────────────────────────────────────────────────────────
 # $IsWindows does not exist on PowerShell 5.1 (it is $null, which is falsy), so
@@ -61,18 +66,26 @@ if ($Platform -eq 'unsupported') {
     Write-Host "❌ Unsupported platform. PowerFlow supports Windows and Linux." -ForegroundColor Red
     exit 1
 }
-Write-Host "🖥️  Platform: $Platform" -ForegroundColor White
+if (!$ExpectedVersion) { Write-Host "🖥️  Platform: $Platform" -ForegroundColor White }
 
 # ── Destination: the component tree lives beside $PROFILE ─────────────────────
 #   Windows : ~/Documents/PowerShell/
 #   Linux   : ~/.config/powershell/
 $profilePath = $PROFILE
 $profileDir  = Split-Path $profilePath -Parent
-Write-Host "📁 Install location: $profileDir" -ForegroundColor White
+if (!$ExpectedVersion) { Write-Host "📁 Install location: $profileDir" -ForegroundColor White }
 
 # A PowerFlow install writes this. Its presence means the profile on disk is OURS.
 $manifestPath     = Join-Path $profileDir '.powerflow-manifest.json'
 $alreadyInstalled = Test-Path $manifestPath
+$previousManifest = $null
+if ($alreadyInstalled) {
+    try {
+        $previousManifest=Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json -ErrorAction Stop
+        if (!$previousManifest -or $previousManifest -is [array] -or $previousManifest.installRoot -ne $profileDir -or
+            $previousManifest.profilePath -ne $profilePath) { throw 'Invalid manifest' }
+    } catch { throw 'Cannot read the installation manifest. Restore it before replacing the profile to protect backups and tool ownership.' }
+}
 
 # ── Is there a profile in the way, and may we replace it? ─────────────────────
 #
@@ -88,17 +101,7 @@ $alreadyInstalled = Test-Path $manifestPath
 #      EOF, returns "", "" -ne 'y', and the install cancels. It could NEVER have succeeded
 #      that way, and it did not say why. Now it explains and gives the exact command.
 if (Test-Path $profilePath) {
-    if ($alreadyInstalled) {
-        # The version being INSTALLED is not known yet — it is read from the settings file
-        # after the tree is copied. Only report what is actually true here.
-        $installedVersion = try { (Get-Content $manifestPath -Raw | ConvertFrom-Json).version } catch { $null }
-        if ($installedVersion) {
-            Write-Host "🔄 PowerFlow v$installedVersion is already installed — upgrading it." -ForegroundColor Cyan
-        } else {
-            Write-Host "🔄 PowerFlow is already installed — reinstalling it." -ForegroundColor Cyan
-        }
-    }
-    elseif (-not $Yes) {
+    if (!$alreadyInstalled -and !$Yes) {
         Write-Host "⚠️  A PowerShell profile already exists, and it is not PowerFlow's." -ForegroundColor Yellow
         Write-Host "   It will be backed up, and uninstall restores it." -ForegroundColor DarkGray
 
@@ -140,12 +143,12 @@ $backup = $null
 if (Test-Path $profilePath) {
     if ($alreadyInstalled) {
         try {
-            $backup = (Get-Content $manifestPath -Raw | ConvertFrom-Json).backup
+            $backup = $previousManifest.backup
         } catch {
             $backup = $null
         }
         if ($backup -and (Test-Path $backup)) {
-            Write-Host "💾 Reinstall — keeping your original backup: $(Split-Path $backup -Leaf)" -ForegroundColor Yellow
+            if (!$ExpectedVersion) { Write-Host "💾 Reinstall — keeping your original backup: $(Split-Path $backup -Leaf)" -ForegroundColor Yellow }
         } else {
             $backup = $null
         }
@@ -162,7 +165,7 @@ if (Test-Path $profilePath) {
 $tempDir = $null
 if ($Prefix -and (Test-Path (Join-Path $Prefix 'components'))) {
     $source = $Prefix
-    Write-Host "📦 Installing from: $source" -ForegroundColor White
+    if (!$ExpectedVersion) { Write-Host "📦 Installing from: $source" -ForegroundColor White }
 }
 elseif ($PSScriptRoot -and (Test-Path (Join-Path $PSScriptRoot 'components'))) {
     # $PSScriptRoot is EMPTY under `irm … | iex` — there is no script file. Without
@@ -171,10 +174,10 @@ elseif ($PSScriptRoot -and (Test-Path (Join-Path $PSScriptRoot 'components'))) {
     # after printing the install location. The same bug family as the Linux
     # `curl | bash` prompts: the piped path was never exercised.
     $source = $PSScriptRoot
-    Write-Host "📦 Installing from: $source (local checkout)" -ForegroundColor White
+    if (!$ExpectedVersion) { Write-Host "📦 Installing from: $source (local checkout)" -ForegroundColor White }
 }
 else {
-    Write-Host "⬇️  Downloading PowerFlow..." -ForegroundColor Yellow
+    if (!$ExpectedVersion) { Write-Host "⬇️  Downloading PowerFlow..." -ForegroundColor Yellow }
     $tempDir = Join-Path ([System.IO.Path]::GetTempPath()) "powerflow-$(Get-Random)"
     New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
     $zip = Join-Path $tempDir 'powerflow.zip'
@@ -187,14 +190,56 @@ else {
         Write-Host "❌ Unexpected archive layout." -ForegroundColor Red
         exit 1
     }
-    Write-Host "✅ Downloaded" -ForegroundColor Green
+    if (!$ExpectedVersion) { Write-Host "✅ Downloaded" -ForegroundColor Green }
+}
+
+# Read the staged source, even under an installer scriptblock with no script root.
+# The installed adapters can be absent or from the release we are replacing.
+if ((Get-Item -LiteralPath $source).FullName -eq (Get-Item -LiteralPath $profileDir).FullName) {
+    throw 'Choose a separate source directory so the installer cannot replace its own source.'
+}
+. (Join-Path $source "platform/$Platform/adapters/locations.ps1")
+. (Join-Path $source 'platform/common/powerflow-update.ps1')
+$storage=Get-PFUpgradeStorage $profileDir
+$installLock=Enter-PFUpgradeLock $storage
+if (!$installLock) { throw 'Another PowerFlow installation or startup is finishing. Retry shortly.' }
+try {
+$stagedVersion=Get-PFSettingsVersion $source
+if (!$stagedVersion -or $stagedVersion -match '[\p{C}\p{Zl}\p{Zp}]' -or !(Test-PFUpdateFiles $source)) {
+    throw 'Incomplete PowerFlow source. No profile files were replaced.'
+}
+if ($ExpectedVersion -and (!(Test-PFReleaseVersion $ExpectedVersion) -or $ExpectedVersion -cne $stagedVersion)) {
+    throw "Expected v$ExpectedVersion. The downloaded files report v$stagedVersion. No profile files were replaced."
+}
+$priorInstall=Get-PFInstalledManifest $profileDir
+if ($alreadyInstalled -ne (Test-Path -LiteralPath $manifestPath) -or
+    ($alreadyInstalled -and $previousManifest.installedAt -ne (Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json).installedAt)) {
+    throw 'The installation changed during preparation. Retry with the current profile.'
+}
+if ($ExpectedVersion -and $alreadyInstalled -and !$priorInstall) {
+    throw 'The existing profile and its manifest disagree. Run pwsh-recovery before retrying.'
+}
+if ($ExpectedVersion -and $priorInstall -and (Test-PFReleaseVersion $priorInstall.version) -and
+    [version]$priorInstall.version -ge [version]$ExpectedVersion) {
+    throw 'PowerFlow has already been updated. Open a new shell.'
+}
+if (!$ExpectedVersion) {
+    $transition=if (Test-PFReleaseVersion $priorInstall.version) { "v$($priorInstall.version) → v$stagedVersion" } else { "v$stagedVersion" }
+    try {
+        $catalogue=Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $source 'components/core/releases.json') | ConvertFrom-Json
+        $heading=($catalogue.releases | Where-Object version -CEQ $stagedVersion | Select-Object -First 1).title
+        if ($heading -is [string] -and $heading -cmatch '\A[^\p{C}\p{Zl}\p{Zp}]{1,100}\z') { $transition+="  ·  $heading" }
+    } catch { } # The title is optional.
+    Write-Host "PowerFlow $transition" -ForegroundColor Cyan
 }
 
 # ── Copy the tree ─────────────────────────────────────────────────────────────
 # platform/ and windows-only/ are REQUIRED — without them no adapters load and every
 # component call fails.
-Write-Host ""
-Write-Host "📂 Installing components..." -ForegroundColor Yellow
+if (!$ExpectedVersion) {
+    Write-Host ""
+    Write-Host "📂 Installing components..." -ForegroundColor Yellow
+}
 
 $installedFiles = New-Object System.Collections.Generic.List[string]
 
@@ -237,7 +282,7 @@ foreach ($dir in @('config', 'components', 'platform', 'windows-only')) {
     Copy-Item $src $dst -Recurse -Force
 
     Get-ChildItem $dst -Recurse -File | ForEach-Object { $installedFiles.Add($_.FullName) }
-    Write-Host "   ✅ $dir/" -ForegroundColor Green
+    if (!$ExpectedVersion) { Write-Host "   ✅ $dir/" -ForegroundColor Green }
 }
 
 # ------------------------------------------------------------------------------
@@ -266,7 +311,7 @@ if ($preserved.Count -gt 0 -and (Test-Path $newSettings)) {
     }
     if ($carried.Count -gt 0) {
         Set-Content -LiteralPath $newSettings -Value $lines -Encoding UTF8
-        Write-Host "   ✅ kept your settings: $($carried -join ', ')" -ForegroundColor Green
+        if (!$ExpectedVersion) { Write-Host "   ✅ kept your settings: $($carried -join ', ')" -ForegroundColor Green }
     }
 }
 
@@ -282,7 +327,7 @@ if (Test-Path $docsSrc) {
     Copy-Item "$docsSrc/*" $docsDst -Recurse -Force
 
     Get-ChildItem $docsDst -Recurse -File | ForEach-Object { $installedFiles.Add($_.FullName) }
-    Write-Host "   ✅ docs/git-rl/  (release setup reads these at runtime)" -ForegroundColor Green
+    if (!$ExpectedVersion) { Write-Host "   ✅ docs/git-rl/  (release setup reads these at runtime)" -ForegroundColor Green }
 }
 
 # uninstall.ps1 ships alongside so the profile can remove itself later
@@ -313,7 +358,6 @@ $priorlyOwned = @{}
 $optionalDependencies = @()
 if ($alreadyInstalled) {
     try {
-        $previousManifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
         $prior = $previousManifest.dependencies
         if ($previousManifest.optionalDependencies) {
             $optionalDependencies = @($previousManifest.optionalDependencies)
@@ -330,10 +374,12 @@ if ($alreadyInstalled) {
 . (Join-Path $profileDir "platform/$Platform/adapters/packages.ps1")
 
 if ($Platform -eq 'windows') {
-    Write-Host ""
-    Write-Host "📦 Checking Windows prerequisite..." -ForegroundColor Yellow
+    if (!$ExpectedVersion) {
+        Write-Host ""
+        Write-Host "📦 Checking Windows prerequisite..." -ForegroundColor Yellow
+    }
     if (Test-PackageManager) {
-        Write-Host "   ✅ Scoop (already present)" -ForegroundColor DarkGray
+        if (!$ExpectedVersion) { Write-Host "   ✅ Scoop (already present)" -ForegroundColor DarkGray }
     } else {
         Write-Host "   Installing Scoop..." -ForegroundColor DarkGray
         if (-not (Install-PackageManager) -or -not (Test-PackageManager)) {
@@ -443,22 +489,21 @@ else {
     # forever. powerflow-update upgrades with -NoDeps, so this path is the NORMAL
     # upgrade path, not an edge case.
     if ($alreadyInstalled) {
-        try { $dependencies = @((Get-Content $manifestPath -Raw | ConvertFrom-Json).dependencies) } catch {}
+        $dependencies = @($previousManifest.dependencies)
     }
 }
 
 # ── Manifest ──────────────────────────────────────────────────────────────────
 # The uninstaller reads this. Without it, uninstall is guesswork — which is how
 # the old Ubuntu port ended up deleting people's ~/.bashrc outright.
-$version = 'unknown'
-$settings = Join-Path $profileDir 'config/PowerFlow.settings.ps1'
-if (Test-Path $settings) {
-    $m = Select-String -Path $settings -Pattern '\$script:POWERFLOW_VERSION\s*=\s*"([^"]+)"'
-    if ($m) { $version = $m.Matches[0].Groups[1].Value }
+$version=Get-PFSettingsVersion $profileDir
+if ($version -cne $stagedVersion -or !(Test-PFUpdateFiles $profileDir)) {
+    throw 'Installed files do not match the staged PowerFlow version. Check the profile before retrying.'
 }
 
 $manifest = [ordered]@{
     version      = $version
+    installId    = [guid]::NewGuid().ToString('N')
     platform     = $Platform
     installedAt  = (Get-Date).ToUniversalTime().ToString('o')
     profilePath  = $profilePath
@@ -469,8 +514,18 @@ $manifest = [ordered]@{
     optionalDependencies = $optionalDependencies
 }
 
-$manifestPath = Join-Path $profileDir '.powerflow-manifest.json'
-$manifest | ConvertTo-Json -Depth 5 | Set-Content $manifestPath -Encoding UTF8
+Set-PFUpgradeRange $priorInstall $manifest $storage
+Write-PFUpgradeFile $manifestPath ($manifest | ConvertTo-Json -Depth 8)
+if ((Get-PFInstalledManifest $profileDir).installId -cne $manifest.installId) {
+    throw 'The PowerFlow installation record could not be verified.'
+}
+} finally {
+    $installLock.Dispose()
+    if ($tempDir -and (Test-Path -LiteralPath $tempDir)) {
+        Remove-Item -LiteralPath $tempDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+if ($ExpectedVersion) { return } # The parent verifies success and reports the result.
 Write-Host ""
 Write-Host "📝 Manifest written ($($installedFiles.Count) files tracked)" -ForegroundColor DarkGray
 
@@ -488,8 +543,6 @@ if ($YubiKey -and !$NoDeps) {
         } else { Write-Host 'Run yubi setup in an interactive terminal to install YubiKey Manager CLI.' }
     }
 }
-
-if ($tempDir -and (Test-Path $tempDir)) { Remove-Item $tempDir -Recurse -Force -ErrorAction SilentlyContinue }
 
 # ── Done ──────────────────────────────────────────────────────────────────────
 Write-Host ""

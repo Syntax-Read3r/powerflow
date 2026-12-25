@@ -33,7 +33,7 @@ function pwsh-recovery {
     Write-Host ""
     Write-Host "📋 Diagnostics:" -ForegroundColor Cyan
     Write-Host "  7. Version info: Get-PowerFlowVersion" -ForegroundColor DarkGray
-    Write-Host "  8. Check for updates: powerflow-update" -ForegroundColor DarkGray
+    Write-Host "  8. Check for PowerFlow updates without installing" -ForegroundColor DarkGray
     Write-Host "  9. Full help: pwsh-h" -ForegroundColor DarkGray
     Write-Host ""
 
@@ -95,7 +95,7 @@ function pwsh-recovery {
             Get-PowerFlowVersion
         }
         "8" {
-            powerflow-update
+            Invoke-PFUpdateFlow -Mode Check
         }
         "9" {
             pwsh-h

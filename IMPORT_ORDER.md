@@ -70,7 +70,10 @@ Shared domain logic, loaded in dependency order:
 1. **core** — `version`, `dependencies`, `recovery`. Loaded early because the startup
    checks at the bottom of the bootloader call them.
 2. **shared** — `strings.ps1` (`git/remote.ps1` calls its case converters), then
-   `educate.ps1` before `flags.ps1`, then `volumes.ps1`.
+   `outcome.ps1` and `educate.ps1` before `flags.ps1`. Next load the core
+   `whats-new.ps1` renderer and `powerflow.ps1` dispatcher, then `volumes.ps1`.
+   Both platforms import `platform/common/powerflow-update.ps1` through their
+   adapters. The standalone installer imports the same helpers from its source tree.
 
    `volumes.ps1` must precede **both** `navigation` and `system`: `nav setup` asks whether a
    volume could hold a code root, and `storage root` asks the same of every volume, and each
@@ -166,7 +169,14 @@ Loads last because its static text references every command defined above.
 
 ## Startup checks
 
-After everything is sourced:
+The bootloader dot-sources each file at profile scope and records missing files
+or load errors. Only a complete interactive load can claim an upgrade notice.
+It rechecks the manifest under an exclusive lock and writes a receipt after
+rendering. Scripts, redirected input or output, CI and remote automation leave
+the notice unread. An interactive SSH login can display it.
+
+A notice replaces the welcome and defers routine startup checks to the next
+launch. An ordinary interactive launch runs the following checks.
 
 ```powershell
 if ($script:CHECK_PROFILE_UPDATES) { Check-PowerFlowUpdates }

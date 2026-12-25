@@ -2,6 +2,31 @@
 
 All notable changes to PowerFlow will be documented in this file.
 
+## [5.9.2] - 2026-12-25
+
+### Short commands and What’s new
+
+**Upgrading from v5.9.1?** Run `powerflow-update`, enter `y` and open a new
+PowerShell session after installation. Type `pfw` to see your new shortcuts.
+
+- Run `pfw` for a quick overview, `pfw check` for a read-only release check
+  and `pfw update` to review and install a release. Both `pfw` and `powerflow`
+  accept `update`, `-u` and `--update`. Existing commands keep their names,
+  including `pf` for pasting files and `powerflow-update` for older shells.
+- The first successful interactive launch after an upgrade shows up to six
+  commands. `pfw new` replays the complete upgrade offline, including skipped
+  releases. `pfw new 5.9.1` reads just the console release. History starts
+  at v5.9.0. Linux-only examples include host and privilege requirements.
+- Use `pfw version`, `pfw status`, `pfw help`, `pfw find`, `pfw reminders`
+  and `pfw recovery` to reach familiar tools. `pwsh-help pfw` lists shortcuts.
+- Manual updates accept yes or no and default to cancellation. Invalid answers
+  reprompt. Explicit false values, repeated flags and extra arguments cannot
+  approve installation. Recovery option 8 checks availability only.
+- The installer checks the selected release against the downloaded tree and
+  verifies the installed version. The updater reports incomplete installations
+  and advises when to open a new shell. Automated and redirected sessions
+  leave the notice unread.
+
 ## [5.9.1] - 2026-12-25
 
 ### Proxmox VM console access

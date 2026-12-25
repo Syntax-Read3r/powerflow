@@ -216,8 +216,11 @@ pc-whoami          # CPU, GPU, RAM, drives, BIOS age, power, errors — one scre
 pc-whoami --ram     # a map of where your RAM went, in five levels
 pc-whoami --ram huge # open the level that matters — then drill in to close something
 
-# Check for updates
-powerflow-update   # Full-tree update via the real installer
+# PowerFlow
+pfw                # Loaded version, platform and shortcuts
+pfw check          # Check GitHub without installing
+pfw update         # Review the version and confirm installation
+pfw new            # Replay your last upgrade offline
 ```
 
 ## ⚡ Quick Installation
@@ -799,8 +802,14 @@ deleting them destroys every container and volume inside.
 
 | Command              | Description                      |
 | -------------------- | -------------------------------- |
-| `powerflow-version`  | Show PowerFlow version info      |
-| `powerflow-update`   | Full-tree update via the real installer |
+| `pfw` · `powerflow` | Show the local overview. Both names accept the same commands. |
+| `pfw check` | Check for a newer release without prompting or changing reminders |
+| `pfw update` · `pfw -u` · `pfw --update` | Confirm a full update. `powerflow-update` stays available. |
+| `pfw new` · `pfw new 5.9.1` | Replay the last upgrade or one release offline |
+| `pfw version` · `pfw -v` · `powerflow-version` | Show the loaded version |
+| `pfw status` | Show installation details with `Get-PowerFlowVersion` |
+| `pfw help [topic]` · `pfw -h` · `pfw find` | Read the manual, look up a topic or browse commands |
+| `pfw reminders` · `pfw recovery` | Open the existing reminder controls or recovery menu |
 | `Get-PowerFlowVersion` | Detailed version information   |
 
 On startup, PowerFlow checks for updates once a day (via the `releases/latest`
@@ -861,22 +870,40 @@ $script:CHECK_PROFILE_UPDATES = $false # Skip PowerFlow update checks
 
 ## 🔄 Auto-Update System
 
-PowerFlow includes intelligent update management:
-
-- **Daily Update Checks** - Respectful, once-per-day maximum
-- **Version Notifications** - Beautiful interface when updates available
-- **One-Click Updates** - Automatic backup and update process
-- **Rollback Safety** - Easy recovery if issues occur
+**Coming from v5.9.1 or earlier?** Run `powerflow-update`, answer `y` at
+the old prompt and open a new PowerShell session when installation succeeds.
+The new commands become available when that session loads the updated profile.
 
 ```powershell
-# Manual update commands
-powerflow-update        # Force check for updates
-powerflow-version       # Show current version info
+pfw check             # Look up the release without changing anything
+pfw update            # Review the proposed update and confirm
+pfw new               # Read the complete last upgrade offline
+pfw new v5.9.1        # Look back at one release
+pfw help pfw          # All shortcuts
 ```
+
+`pfw -u`, `pfw --update`, `powerflow update`, `powerflow -u`,
+`powerflow --update` and `powerflow-update` all use the same updater.
+Enter declines a manual installation. Type `y` or `yes` to install, or `n`
+or `no` to cancel. Only use `--yes` (legacy `-Yes`) when deliberately
+approving an unattended update. The startup offer defaults to tomorrow.
+You can also snooze for a week or turn off reminders with `pfw reminders`.
+
+After a verified upgrade, the first interactive shell shows up to six examples.
+`pfw new` includes the rest and covers any releases skipped since the earliest
+unread upgrade. A fresh install shows the ordinary welcome. Replay then shows
+the loaded release. Bundled history starts at v5.9.0. Older gaps link to
+release notes. Examples are displayed as text and never run.
+
+PowerFlow preserves existing commands with either shortcut name. If both names
+are occupied, use `powerflow-update` and `pwsh-help`. `pf` still pastes files.
+If installation fails, read the diagnostic and open `pwsh-recovery`. Option 8
+only checks availability. The installer preserves your original profile backup
+and settings. A partial replacement may require manual recovery.
 
 ## 🛡️ Safety Features
 
-- **Automatic Backups**: Profile backed up before updates
+- **Profile backup** preserves the original pre-PowerFlow profile across upgrades.
 - **Current Branch Protection**: Prevents deletion of active Git branches
 - **Confirmation Prompts**: For destructive operations like file deletion
 - **Path Validation**: Ensures operations target valid locations
@@ -897,7 +924,7 @@ powerflow-version       # Show current version info
 ```powershell
 pwsh-h              # The command manual — grouped, scroll to read
 pwsh-h -a           # Searchable fzf browser · pwsh-h git filters a section
-powerflow-version   # Version and status info
+pfw status          # Version and installation details
 Get-Command starship, fzf, zoxide, lsd, git  # Check dependencies
 ```
 

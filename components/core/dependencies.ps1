@@ -32,8 +32,6 @@ function Get-OptionalTools {
 function Initialize-Dependencies {
     if (-not $script:CHECK_DEPENDENCIES) { return }
 
-    Write-Host "🔍 Checking dependencies..." -ForegroundColor DarkGray
-
     # Ensure the platform prerequisite exists (Scoop on Windows; the distro's
     # package manager on Linux). Scoop is shared infrastructure and is never
     # removed by PowerFlow uninstall.

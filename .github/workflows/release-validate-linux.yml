@@ -125,6 +125,10 @@ jobs:
         shell: pwsh
         run: ./tests/linux/github-release-download.ps1
 
+      - name: PowerFlow command, upgrade notice and release catalogue checks
+        shell: pwsh
+        run: ./tests/core/run.ps1
+
       - name: 🔑 YubiKey offline help, device and local SSH regressions
         shell: pwsh
         run: ./tests/yubikey/run.ps1

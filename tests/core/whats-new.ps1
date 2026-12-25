@@ -1,0 +1,50 @@
+$script:PowerFlowOS='linux'
+$script:POWERFLOW_VERSION='5.9.2'
+function Test-PFNoticeColor { $false }
+function Get-PFNoticeWidth { 90 }
+$one=Get-CoreOutput { pfw new v5.9.1 }
+Assert-Core ($one -match 'pmx console lab-web' -and $one -match 'root' -and $one -match 'Ctrl\+O' -and
+    $one -match 'does not verify' -and $one -notmatch 'pmx id') 'one feature, verified examples and safety'
+Assert-Core ($one -notmatch '\x1b' -and $one -ceq (Get-CoreOutput { powerflow new 5.9.1 })) 'plain repeatable historical replay'
+$skipped=Get-CoreOutput { Show-PFUpgradeSummary -From 5.8.0 -To 5.9.1 -Automatic }
+Assert-Core ($skipped.IndexOf('pmx console') -lt $skipped.IndexOf('pmx id') -and
+    $skipped -match '1 more example .*all 7' -and $skipped -notmatch 'pmx tree' -and
+    $skipped -match 'do not reserve') 'cap after filtering, safety retained'
+$full=Get-CoreOutput { Show-PFUpgradeSummary -From 5.7.0 -To 5.9.2 }
+Assert-Core ($full -match 'pmx tree --explain' -and $full -match 'incomplete' -and $full -match '/releases/tag/v5.9.2') 'gaps retain useful history'
+Assert-Core ((Get-CoreOutput { pfw new 5.9.2 }) -match 'pfw recovery') 'uncapped manual replay'
+Assert-Core ((Get-CoreOutput { pfw new }) -match 'loaded release') 'first install fallback'
+Assert-Core ((Get-CoreOutput { pfw new 1.2.3 }) -match '/releases/tag/v1.2.3') 'unknown release'
+Assert-Core ((Get-CoreOutput { pfw new v5.9.1beta }) -match 'Use a release') 'malformed version'
+$script:PowerFlowOS='windows'
+$win=Get-CoreOutput { Show-PFUpgradeSummary -From 5.8.0 -To 5.9.1 -Automatic }
+Assert-Core ($win -notmatch 'pmx console|more examples|Fixes and' -and $win -match 'pmx help' -and
+    $win -match 'Linux.*root' -and $win -match 'pmx id' -and $win -match '(?m)^  pmx help$') 'Windows host guidance without local sessions'
+function Get-PFNoticeWidth { 18 }
+Assert-Core ((Get-CoreOutput { pfw new 5.9.0 }) -match "pmx tree --explain`n    Inspect") 'intact command on narrow terminal'
+$script:POWERFLOW_VERSION='dev'
+Assert-Core ((Get-CoreOutput { pfw new }) -match 'no release history') 'development build'
+
+$data=Get-Content -Raw -LiteralPath (Join-Path $repo 'components/core/releases.json') | ConvertFrom-Json
+$feature=$data.releases[0].features[0]
+$feature.commands[0].description="`e[31mred`e[0m`n`u{202e}text"
+$feature.commands[0].example='$(pmx console) ; pmx'
+$feature.commands[1].syntax='pfw    update'
+$data.retired=@('powerflow.recovery')
+$data.releases+=@{version='5.10.0';previous='5.9.2';title='Maintenance';fixesOnly=$true;features=@()}
+$source=@{json=($data | ConvertTo-Json -Depth 10)}
+function Get-Content { $source.json }
+$unsafe=Get-CoreOutput { pfw new 5.9.2 }
+Assert-Core ($unsafe.Contains('$(pmx console) ; pmx') -and $unsafe -notmatch '[\x1b\u202e]|31m|pfw recovery|pfw check') 'inert text, no controls, duplicates or retired commands'
+$fix=Get-CoreOutput { Show-PFUpgradeSummary -From 5.9.2 -To 5.10.0 -Automatic }
+Assert-Core ($fix -match 'Fixes and improvements' -and $fix -notmatch '\n') 'one-line explicit fixes'
+Assert-Core ((Get-CoreOutput { Show-PFUpgradeSummary -From 5.9.1 -To 5.10.0 }) -match 'pfw new') 'numeric ordering across minor versions'
+$data.releases[0].features[0].commands[0].PSObject.Properties.Remove('description')
+$source.json=$data | ConvertTo-Json -Depth 10
+$partial=Get-CoreOutput { Show-PFUpgradeSummary -From 5.8.0 -To 5.9.2 }
+Assert-Core ($partial -match 'incomplete' -and $partial -match 'pmx id' -and $partial -notmatch 'pfw update') 'malformed release leaves other history readable'
+foreach ($broken in '','{','{"schema":1,"releases":[]}', '{"schema":2}') {
+    $source.json=$broken
+    $missing=Get-CoreOutput { pfw new 5.9.2 }
+    Assert-Core ($missing -match 'unavailable' -and $missing -match '/releases/tag/v5.9.2' -and $missing -notmatch 'Fixes') 'missing catalogue fallback'
+}
