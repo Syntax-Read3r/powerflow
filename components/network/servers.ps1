@@ -444,3 +444,12 @@ Register-PFCommand -Name 'srv add'    -Section '🌐 SSH SERVERS' -Synopsis 'sav
 Register-PFCommand -Name 'srv rm'     -Section '🌐 SSH SERVERS' -Synopsis 'forget a connection (-f skips the confirm)'
 Register-PFCommand -Name 'srv rename' -Section '🌐 SSH SERVERS' -Synopsis 'rename a server - history and status travel with it' -Example 'srv rename lab proxmox'
 Register-PFCommand -Name 'srv list'   -Section '🌐 SSH SERVERS' -Synopsis 'TCP and ping checks only, login remains unverified'
+
+function Get-PFServerHelpActions {
+    New-PFHelpAction 'srv <name>' 'Connect to a saved SSH server by name'
+    New-PFHelpAction 'srv list' 'Check reachability without testing login' -Aliases @('srv ls')
+    New-PFHelpAction 'srv rm' 'Forget a saved connection' 'srv rm <name> [-f]' @('srv remove') 'Warning: -f skips confirmation.'
+    New-PFHelpAction 'srv add' 'Test and save an SSH connection' 'srv add <name> <user@host[:port]>'
+    New-PFHelpAction 'srv rename' 'Rename a saved connection' 'srv rename <old> <new>'
+    New-PFHelpAction 'srv help' 'Read saved-server usage'
+}

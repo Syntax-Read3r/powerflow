@@ -16,7 +16,7 @@ foreach ($suite in 'release-source','installation-inventory','installation-recov
         $script:PowerFlowRoot=$repo
         $script:PowerFlowOS=if ($IsWindows) { 'windows' } else { 'linux' }
         . (Join-Path $repo 'config/PowerFlow.settings.ps1')
-        foreach ($component in 'help/registry','shared/terminal','shared/outcome','shared/educate','shared/flags','core/version',
+        foreach ($component in 'help/registry','help/catalog','shared/terminal','shared/outcome','shared/educate','shared/flags','core/version',
             'core/whats-new','files/clipboard','help/menu') {
             . (Join-Path $repo "components/$component.ps1")
         }

@@ -27,19 +27,26 @@ function Get-PmxPoolSnapshot {
         }
     }
     $commands = @($index.NativeCommand,$inventory.NativeCommand | Where-Object { $_ })
-    [pscustomobject]@{ Model=$model; Commands=$commands }
+    [pscustomobject]@{ Model=$model; Commands=$commands; Inventory=$inventory.Data }
 }
 
 function Get-PmxPoolView {
     param($Session,[string]$View,[string]$PoolId,$Options)
+    $script:PmxVisiblePools=$null
     $snapshot = Get-PmxPoolSnapshot $Session
     $model = $snapshot.Model
+    if (!$model.Warnings.Count -and $model.HasIndex) {
+        $script:PmxVisiblePools=@{Expires=[datetime]::UtcNow.AddSeconds(30); Paths=$model.OrderedIds}
+    }
     $ids = $model.OrderedIds
     $guests = $model.Guests
     $known = $model.HasGuests
     $others = $selected = $null
     $unavailable = !$model.HasIndex -and !$model.HasGuests
     if ($View -eq 'status') {
+        $lookup=Find-PmxPoolPath $model $PoolId $Options
+        if ($lookup.Error) { $PoolId='' }
+        elseif ($lookup.Path) { $PoolId=$lookup.Path }
         $selected = $PoolId
         if (!$model.Pools.ContainsKey($PoolId)) {
             if ($model.HasIndex) { [void]$model.Warnings.Add('pool-not-found-or-not-visible') }
@@ -66,10 +73,14 @@ function Get-PmxPoolView {
         guests=@(); totals=(Get-PmxPoolTotals $guests $known)
         directOtherMembers=$others; warnings=@($model.Warnings)
     }
+    if ($lookup.Error -and $View -eq 'status') { $data.selectionError=$lookup.Error }
     if ($View -ne 'list') { $data.guests = @($guests) }
     if ($Options.ShowNative) { $data.nativeCommands = $snapshot.Commands }
     if ($Options.Explain) {
         $data.explanation = 'Direct counts include guests assigned to that exact path. Subtree counts include children. Templates are separate from running and stopped workloads.'
+    }
+    if ($View -eq 'tree' -and ($Options.Storage -or $Options.Memory -or $Options.Cpu)) {
+        Add-PmxTreeMetrics $data $Session $snapshot.Inventory $Options
     }
     [pscustomobject]$data
 }
@@ -172,8 +183,10 @@ function Show-PmxPoolInventory {
     param([string]$View,[string]$PoolId,$Options)
     $session = Get-PmxManagementSession
     $mode = Get-PmxOutputMode -Options $Options -Config $session.Config
+    if ($mode.Mode -eq 'json') { $Options.Json=$true }
     $data = Get-PmxPoolView $session $View $PoolId $Options
     if ($mode.Mode -eq 'json') { Write-PmxJson $data }
+    elseif ($data.selectionError) { Write-Host $data.selectionError -ForegroundColor Yellow }
     elseif ($View -eq 'tree') { Write-PmxPoolTree $data }
     else { Write-PmxPoolTable $data }
 }

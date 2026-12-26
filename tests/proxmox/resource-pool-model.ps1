@@ -34,7 +34,9 @@ Reset-PoolFixture missing-parent
 Assert-PmxTest ((Get-PoolText {pmx tree}) -match 'Web \[unavailable\]' -and $script:calls.Count -eq 3) 'Missing ancestor'
 Reset-PoolFixture case-boundary
 $branch=pmx pool status Web -j | ConvertFrom-Json
-Assert-PmxTest (($branch.pools.poolId -join ',') -ceq 'Web,Web/Demo' -and $branch.guests.Count -eq 1) 'Segment collision'
+Assert-PmxTest ($branch.selectionError -match 'Case conflict' -and !$branch.guests.Count) 'Case collision must stop'
+$branch=pmx pool status Website -j | ConvertFrom-Json
+Assert-PmxTest (($branch.pools.poolId -join ',') -ceq 'Website,Website/Demo') 'Distinct segment'
 Assert-PmxTest (((pmx pool list -j | ConvertFrom-Json).pools.poolId -join ',') -ceq 'Web,Web/Demo,Website,Website/Demo,web') 'Ordinal order'
 Reset-PoolFixture duplicate-id
 $dupe=pmx tree -j | ConvertFrom-Json

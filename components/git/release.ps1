@@ -599,3 +599,8 @@ if ($_pf_existingRelease -and ($_pf_existingRelease.CommandType -ne 'Function' -
 Remove-Variable _pf_existingRelease -ErrorAction SilentlyContinue
 function release { Invoke-PFReleaseCommand -Argv $args }
 Register-PFCommand -Name 'release' -Section '🚀 RELEASE WORKFLOWS' -Synopsis 'prepare a release; setup configures it, help explains it' -Example 'release · release setup · release help'
+
+function Get-PFReleaseHelpActions {
+    New-PFHelpAction 'release setup' 'Set up release tracking in this project' -Hints @('git-rl -h','git-release -h') -Note 'Legacy help flags open setup. Use release help for instructions.'
+    New-PFHelpAction 'release help' 'Read release instructions offline' -Aliases @('release -h','release --help','release -help','release -?','release setup --help')
+}

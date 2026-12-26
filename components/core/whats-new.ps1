@@ -106,7 +106,7 @@ function Show-PFUpgradeSummary {
                 $hints+=$feature.help
                 continue
             }
-            if ($feature.id -eq 'powerflow' -and !$prefix) {
+            if ($feature.id -like 'powerflow*' -and !$prefix) {
                 $hints+='Both shortcuts are already in use. Run pwsh-help powerflow-update.'
                 continue
             }
@@ -114,7 +114,7 @@ function Show-PFUpgradeSummary {
                 $key=$row.syntax -replace '\s+',' '
                 if ($known[$key]) { continue }
                 $known[$key]=$true
-                if ($feature.id -eq 'powerflow') { $row.example=$row.example -replace '\bpfw\b',$prefix }
+                if ($feature.id -like 'powerflow*') { $row.example=$row.example -replace '\bpfw\b',$prefix }
                 $row
             })
             if (!$rows.Count) { continue }

@@ -440,3 +440,16 @@ Register-PFCommand -Name 'nav b'       -Section '🧭 SMART NAVIGATION & BOOKMAR
 Register-PFCommand -Name 'nav roots'   -Section '🧭 SMART NAVIGATION & BOOKMARKS' -Synopsis 'where a bare nav searches, plus every named starting point' -Example 'nav roots add /srv'
 Register-PFCommand -Name 'nav anchors' -Section '🧭 SMART NAVIGATION & BOOKMARKS' -Synopsis 'starting points for nav -<name>; add your own, built-ins are protected' -Example 'nav --anchor . mon · nav anchors rm mon'
 Register-PFCommand -Name 'nav setup'   -Section '🧭 SMART NAVIGATION & BOOKMARKS' -Synopsis 'find the drive your code is on, name it, and make nav search it' -Example 'nav setup · nav setup D:\Projects pro'
+
+function Get-PFNavHelpActions {
+    New-PFHelpAction 'nav list' 'Browse bookmarks' -Aliases @('nav l')
+    New-PFHelpAction 'nav cb' 'Create a bookmark' 'nav cb <name>' @('nav create-b')
+    New-PFHelpAction 'nav db' 'Delete a bookmark' 'nav db <name>' @('nav delete-b')
+    New-PFHelpAction 'nav rb' 'Rename a bookmark' 'nav rb <old> <new>' @('nav rename-b')
+    New-PFHelpAction 'nav b .' 'Bookmark this folder' 'nav b . [name]'
+    New-PFHelpAction 'nav roots add' 'Add a search location' 'nav roots add <path>' @('nav roots a')
+    New-PFHelpAction 'nav roots rm' 'Remove a search location' 'nav roots rm <path>' @('nav roots remove','nav roots d')
+    New-PFHelpAction 'nav roots reset' 'Restore the default search locations'
+    New-PFHelpAction 'nav --anchor' 'Name a starting location' 'nav --anchor <path> <name>'
+    New-PFHelpAction 'nav anchors rm' 'Remove a named starting location' 'nav anchors rm <name>' @('nav anchors remove','nav anchors delete','nav anchors d','nav anchor rm')
+}

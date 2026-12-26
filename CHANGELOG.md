@@ -2,6 +2,17 @@
 
 All notable changes to PowerFlow will be documented in this file.
 
+## [5.9.6] - 2026-12-26
+
+### Command help, resource trees and pool moves
+
+**Upgrading from v5.9.5?** Run `pfw update`, review the proposed version and confirm with `y`. Reopen PowerShell and try `pfw help` or `pfw new 5.9.6`.
+
+- Browse the compact manual by module, expand it with `pfw help --all` or jump to one action with `pfw -h pmx console`. Quoted topics, `pwsh-h`, `pfw find` and the single `pmx help` reference remain available offline.
+- Find editor, keyboard, PATH, font and startup controls under `pfw` or `powerflow`. Existing commands remain available. On Linux, `pfw autostart` checks status and `pfw autostart on` enables PowerShell after Bash login.
+- Add disk, memory and CPU readings with `pmx -tsmc` or choose only the columns you need. Guest measurements, missing data and the selected host's own samples are labelled separately. Plain `pmx tree` retains its original read path and JSON schema.
+- Preview `pmx pool mv 205 Web/Demo --dry-run`. Both `move` and `mv` can resolve a short pool name and offer to create a missing destination with verified visibility. Review the full path and backup implications. A failed assignment can leave an empty pool for inspection.
+
 ## [5.9.5] - 2026-12-26
 
 ### Resource readings and terminal views

@@ -54,11 +54,9 @@ function Get-PmxPoolDirectEvidence {
 }
 
 function Get-PmxPoolChangePlan {
-    param($Session,[string]$Topic,[string]$PoolId,[string]$Selector)
+    param($Session,[string]$Topic,[string]$PoolId,[string]$Selector,$Options,[string]$Chosen,[switch]$AfterCreate)
     $model = (Get-PmxPoolSnapshot $Session).Model
     $create = $Topic -eq 'pool create'
-    $exists = $model.Pools.ContainsKey($PoolId)
-    if ($create -and $exists) { return @{NoChange='Pool already exists.'} }
     if (!$model.HasIndex -or !$model.HasGuests) {
         $reason = if ($model.Warnings.Contains('host-key')) { 'SSH host key verification failed.' }
             elseif ($model.Warnings.Contains('authentication-required')) { 'SSH authentication failed.' }
@@ -66,8 +64,16 @@ function Get-PmxPoolChangePlan {
             else { 'Check access and try pmx pool list.' }
         return @{Error="Inventory unavailable. $reason"}
     }
-    if (!$create -and !$exists) { return @{Error='Destination pool not found or not visible. Check pmx pool list.'} }
     if ($model.Warnings.Count) { return @{Error='Pool visibility or guest membership is uncertain. Inspect pmx tree before making changes.'} }
+    $query=$PoolId
+    $match=Find-PmxPoolPath $model $query $Options -Chosen $Chosen -Literal:$create
+    if ($match.Error) { return @{Error=$match.Error} }
+    $PoolId=$match.Path
+    $missing=$match.Tier -eq 'missing'
+    if ($create -and !$missing) { return @{NoChange="Pool $PoolId already exists."} }
+    if ($missing -and !(Test-PmxPoolId $PoolId -New)) { return @{Error='New pool segments must start with a letter.'} }
+    $combined=!$create -and $missing
+    if ($AfterCreate -and ($missing -or $PoolId -cne $Chosen -or $match.Paths.Count -ne 1)) { return @{Error='Unexpected destination after creation.'} }
     $parameters = @{PoolId=$PoolId}
     $fields = [ordered]@{}
     $vm = $identity = $source = $null
@@ -90,8 +96,13 @@ function Get-PmxPoolChangePlan {
         if ($vm.type -cne 'qemu') { return @{Error='Only QEMU VMs and QEMU templates can be moved. LXC is read only.'} }
         $source = $vm.poolId
         if ($vm.membership -eq 'unknown') { return @{Error='Source membership is unknown.'} }
-        $destination = Get-PmxPoolDirectEvidence $Session $model $PoolId
-        if (!$destination) { return @{Error='Could not confirm destination membership. Inspect pmx pool status.'} }
+        if (!$missing) {
+            $destination = Get-PmxPoolDirectEvidence $Session $model $PoolId
+            if (!$destination) { return @{Error='Could not confirm destination membership. Inspect pmx pool status.'} }
+            if ($AfterCreate -and ($destination.GuestIds.Count + $destination.Storage + $destination.Other)) {
+                return @{Error='New pool is no longer empty.'}
+            }
+        }
         if ($source -ceq $PoolId) { return @{NoChange='VM is already a member of this pool.';Vm=$vm} }
         $identity = Get-PmxPoolGuestIdentity $Session $vm
         if (!$identity) { return @{Error='Could not verify an unlocked VM, its owner and configuration.'} }
@@ -114,7 +125,12 @@ function Get-PmxPoolChangePlan {
         $fields['Owner'] = $vm.node
         $fields['Power'] = "$($vm.status) (unchanged)"
         $fields['From'] = if ($source) { $source } else { 'Unassigned' }
+        $fields['Search'] = "$query ($($match.Tier))"
         $fields['To'] = $PoolId
+        if ($combined) {
+            $title='CREATE POOL AND MOVE'
+            $fields['Steps']="Create $PoolId, verify it is empty, then move VM $($vm.vmid)."
+        }
         $warnings = @(
             'Inherited permissions may change. Review access to both pools.',
             'Pool-based backups may start or stop including this guest.',
@@ -127,7 +143,12 @@ function Get-PmxPoolChangePlan {
     # Include only fields relevant to this decision. The server does not support
     # an expected-source condition, so recheck as close as possible to submission.
     $comparison = [ordered]@{cluster=$cluster; operation=$operation; target=$PoolId; source=$source; vm=$identity; power=$vm.status}
+    $question=if ($create) { "Create $PoolId?" }
+        elseif ($combined) { "Create $PoolId and move VM $($vm.vmid) into it?" }
+        else { "Move VM $($vm.vmid) to $PoolId?" }
     [pscustomobject]@{
+        Question=$question; Combined=$combined
+        Resolution=(@($query,$match.Tier)+@($match.Paths | Sort-Object -CaseSensitive) -join '|')
         Operation=$operation; Parameters=$parameters; Fields=$fields; Title=$title; Warnings=$warnings
         Vm=$vm; Cluster=$cluster; Identity=$identity; Comparison=($comparison | ConvertTo-Json -Compress)
     }
@@ -162,29 +183,59 @@ function Invoke-PmxPoolChange {
     $outcome = 'refused'
     $submitted = $false
     $plan = $null
+    $created=$false
     $inspect = "pmx pool status $PoolId"
     try {
-        $plan = Get-PmxPoolChangePlan $session $Topic $PoolId $Selector
+        $plan = Get-PmxPoolChangePlan $session $Topic $PoolId $Selector $Options
         if ($plan.NoChange) { $outcome='unchanged'; Write-Host $plan.NoChange; return }
         if ($plan.Error) { Write-Host "Refused. $($plan.Error)" -ForegroundColor Red; return }
+        $target=$plan.Parameters.PoolId
+        $inspect="pmx pool status $target"
+        if ($plan.Combined) {
+            $createParams=@{PoolId=$target}
+            $createPreview=Invoke-ProxmoxManagementChange resource-pool-create $session.Connection $createParams -Preview
+            if (!$createPreview.Success) { Write-Host 'Refused. Cannot preview creation.'; return }
+        }
         $preview = Invoke-ProxmoxManagementChange $plan.Operation $session.Connection $plan.Parameters -Preview
         if (!$preview.Success) { Write-Host 'Refused. A safe preview could not be prepared.' -ForegroundColor Red; return }
         $native = if ($Options.ShowNative) { $preview.NativeCommand } else { '' }
+        if ($plan.Combined -and $Options.ShowNative) { $native="$($createPreview.NativeCommand) then $native" }
+        if ($Options.Piped -and !$Options.DryRun) { Write-Host 'Refused. Use an interactive terminal or --dry-run.'; return }
         if ($session.Config.Output -eq 'json') { Write-Host 'Pool changes use a human preview and require interactive approval.' }
-        if ($Options.Explain) { Write-Host 'PowerFlow checks the cluster and membership again before submitting one request, then reads the result back.' }
-        $approved = Confirm-PmxAmberPlan -Title $plan.Title -Fields $plan.Fields -NativeCommand $native -Warnings $plan.Warnings -DryRun:([bool]$Options.DryRun)
+        if ($Options.Explain) { Write-Host 'PowerFlow checks the cluster and membership again before each request, then reads the result back.' }
+        $approved = Confirm-PmxAmberPlan -Question $plan.Question -Title $plan.Title -Fields $plan.Fields -NativeCommand $native -Warnings $plan.Warnings -DryRun:([bool]$Options.DryRun)
         if ($Options.DryRun) { $outcome='preview'; return }
         if ($approved -isnot [bool] -or !$approved) { $outcome='cancelled'; Write-Host 'Cancelled. No change submitted.'; return }
 
         $fresh = Get-PmxManagementSession
-        $check = if ($fresh.Success) { Get-PmxPoolChangePlan $fresh $Topic $PoolId $Selector }
-        if (!$check.Comparison -or $check.Comparison -cne $plan.Comparison) {
+        $check = if ($fresh.Success) { Get-PmxPoolChangePlan $fresh $Topic $PoolId $Selector $Options $target }
+        if (!$check.Comparison -or $check.Comparison -cne $plan.Comparison -or $check.Resolution -cne $plan.Resolution) {
             $outcome='stale'
             Write-Host 'Refused after revalidation. The target, access, configuration or membership changed. Review a new preview.' -ForegroundColor Yellow
             return
         }
+        $script:PmxVisiblePools=$null
         $submitted = $true
         $outcome = 'unverified'
+        if ($plan.Combined) {
+            $creation=[pscustomobject]@{Operation='resource-pool-create';Parameters=$createParams;Cluster=$plan.Cluster}
+            $first=$null
+            try { $first=Invoke-ProxmoxManagementChange resource-pool-create $fresh.Connection $createParams }
+            catch { $first=$null }
+            $empty=Test-PmxPoolResult $creation
+            if (!$first.Success -or !$empty) {
+                Write-Host "Creation unverified. No move submitted. Check $inspect before a fresh preview." -ForegroundColor Yellow
+                return
+            }
+            $created=$true
+            $outcome='partial'
+            $fresh=Get-PmxManagementSession
+            $check=if ($fresh.Success) { Get-PmxPoolChangePlan $fresh $Topic $PoolId $Selector $Options $target -AfterCreate }
+            if (!$check.Comparison -or $check.Comparison -cne $plan.Comparison) {
+                Write-Host 'Refused after creation. Guest or pool evidence changed.' -ForegroundColor Yellow
+                return
+            }
+        }
         try { $reply = Invoke-ProxmoxManagementChange $check.Operation $fresh.Connection $check.Parameters }
         catch { $reply = $null }
         if (!$reply.Success -and $reply.FailureKind -in 'permission-denied','host-key','authentication-required') {
@@ -204,16 +255,25 @@ function Invoke-PmxPoolChange {
             Write-Host "Requested state observed. The reply was lost and attribution is uncertain. Check $inspect." -ForegroundColor Yellow
         } else {
             $outcome='verified'
-            $message = if ($plan.Vm) { "VM $($plan.Vm.vmid) is a direct member of $PoolId." } else { "Empty pool $PoolId exists." }
+            $message = if ($plan.Vm) { "VM $($plan.Vm.vmid) is a direct member of $target." } else { "Empty pool $target exists." }
             Write-Host "Verified. $message" -ForegroundColor Green
         }
     } catch {
         if ($submitted) { Write-Host "Unverified. Inspect $inspect before retrying." -ForegroundColor Yellow }
         else { Write-Host 'Refused. Unable to verify this pool operation.' -ForegroundColor Red }
     } finally {
+        if ($created -and $outcome -notin 'verified','observed-unconfirmed') {
+            Write-Host "Created $target and left it in place. VM membership is unverified. Check $inspect and rerun for a fresh preview." -ForegroundColor Yellow
+            $outcome='partial'
+        }
         $label = if ($session.Connection.Transport -eq 'local') { 'local' } elseif ($session.Connection.Label -cmatch '\A[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}\z') { $session.Connection.Label } else { 'saved-server' }
         $operation = if ($plan.Operation) { $plan.Operation } else { $Topic }
-        try { Write-PmxAuditRecord -Operation $operation -Target $label -Outcome $outcome -VmId "$($plan.Vm.vmid)" -DryRun:([bool]$Options.DryRun) -Config $session.Config }
+        try {
+            if ($plan.Combined -and $submitted) {
+                $firstOutcome=if ($created) { 'verified' } else { 'unverified' }
+                Write-PmxAuditRecord -Operation resource-pool-create -Target $label -Outcome $firstOutcome -Config $session.Config
+            }
+            Write-PmxAuditRecord -Operation $operation -Target $label -Outcome $outcome -VmId "$($plan.Vm.vmid)" -DryRun:([bool]$Options.DryRun) -Config $session.Config }
         catch { Write-Warning 'Could not record the pool operation locally.' }
     }
 }

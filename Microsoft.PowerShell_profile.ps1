@@ -109,6 +109,7 @@ $_p = _pf_path "config\paths.$script:PowerFlowOS.ps1"; if ($_p) { . $_pf_load }
 $_pf_components = @(
     # registry.ps1 MUST be first — every component registers its commands into it.
     "components\help\registry.ps1"
+    "components\help\catalog.ps1"
 
     "components\core\version.ps1"
     "components\core\dependencies.ps1"
@@ -215,6 +216,8 @@ $_pf_components = @(
     "components\proxmox\guest.ps1"
     "components\proxmox\resource-pool-catalog.ps1"
     "components\proxmox\resource-pool-model.ps1"
+    "components\proxmox\resource-pool-search.ps1"
+    "components\proxmox\resource-pool-metrics.ps1"
     "components\proxmox\resource-pool-read.ps1"
     "components\proxmox\resource-pool-tree.ps1"
     "components\proxmox\console-inventory.ps1"

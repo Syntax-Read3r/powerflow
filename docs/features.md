@@ -134,6 +134,8 @@
   original partitions, health and capacity. `pmx zfs apply` is limited to review.
   Use `pmx help` offline. Live additions await disposable hardware validation.
 
+- **Offline discovery** — `pfw help` groups commands by module, `pfw help --all` expands details and `pfw -h pmx console` opens one task. `pfw find` previews commands without running them.
+- **[Resource readings and moves](proxmox-resource-pools.md)** — `pmx -tsmc` adds disk, memory and CPU readings. Preview a short destination with `pmx pool mv 205 Demo --dry-run` and check its full path.
 - **[Resource pools and VM startup](proxmox-resource-pools.md)** — `pmx tree` shows existing
   groups and guests across nodes. `pmx pool list` and `pmx pool status` distinguish direct
   members from descendants. Preview a single `create` or `move` with `--dry-run`.

@@ -309,3 +309,11 @@ function team-room { Invoke-PFParamCommand -Target 'Invoke-PFTeamRoom' -Command 
 Register-PFCommand -Name 'team-room' -Section '🖥️ MACHINE HEALTH' `
     -Synopsis 'see which agent watchers are live; stop or re-arm a room' `
     -Example 'team-room · team-room stop zavoya · team-room start zavoya'
+
+function Get-PFRoomHelpActions {
+    New-PFHelpAction 'team-room list' 'List agent rooms'
+    New-PFHelpAction 'team-room <name>' 'Inspect a room'
+    New-PFHelpAction 'team-room start' 'Re-arm a room' 'team-room start <name> [--all]'
+    New-PFHelpAction 'team-room stop' 'Disarm a room and stop its watchers' 'team-room stop <name> [--all]'
+    New-PFHelpAction 'team-room help' 'Read room management options'
+}

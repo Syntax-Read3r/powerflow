@@ -125,3 +125,4 @@ if ($IsLinux) {
     . "$repo/platform/linux/adapters/perms.ps1"
     if (!$mask -or $mask -ne (Get-Umask)) { throw 'umask changed or native type lost on reload' }
 }
+. "$PSScriptRoot/help-actions.ps1"

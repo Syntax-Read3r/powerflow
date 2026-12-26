@@ -74,3 +74,13 @@ Register-PFCommand -Name 'mvf' -Section '📂 ENHANCED FILE OPERATIONS' `
     -Synopsis '2+ args move like bash; 1 arg cuts (mv-t pastes)' -Example 'mv old.txt new.txt' `
     -Aliases @('mv') -Platform 'Windows'
 }
+
+function Get-PFBindingHelpActions {
+    foreach ($label in 'which','pwd','grep','less') {
+        $text=@{which='Locate a command';pwd='Print the current directory';grep='Search text with Select-String';less='Page through text with more'}
+        $target=@{pwd='Get-Location';grep='Select-String';less='more'}
+        if ($label -eq 'which' -or (Get-Alias $label -ErrorAction SilentlyContinue).Definition -eq $target[$label]) {
+            New-PFHelpAction $label $text[$label] -Platform Windows -Section '📂 ENHANCED FILE OPERATIONS'
+        }
+    }
+}

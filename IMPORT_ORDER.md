@@ -114,10 +114,12 @@ Shared domain logic, loaded in dependency order:
     `help` and `command`. The Windows and Linux `guest-ssh` adapters load the common transport
     from `platform/common/guest-ssh.ps1`. Saved `srv` helpers resolve at call time.
 12. **Proxmox resource pools** — both management adapters load
-    `platform/common/proxmox-resource-pools.ps1` and `platform/common/proxmox-agent.ps1`.
+    `platform/common/proxmox-resource-pools.ps1`, `platform/common/proxmox-metrics.ps1`
+    and `platform/common/proxmox-agent.ps1`.
     Load `vm-config` after `vm-read`. Network and membership helpers resolve at call time.
     After `guest`, load `resource-pool-catalog`,
-    `resource-pool-model`, `resource-pool-read` and `resource-pool-tree`. The renderer
+    `resource-pool-model`, `resource-pool-search`, `resource-pool-metrics`,
+    `resource-pool-read` and `resource-pool-tree`. The renderer
     receives the in-memory model. Load `console-inventory` and `console` next so they
     can reuse the tree renderer, VM resolver, digest and guest UUID helpers. The
     `proxmox-console` platform adapter performs no discovery at import time.
@@ -174,6 +176,10 @@ file commands are `del` and `mvf` on every platform, and the GNU clones Windows 
 missing convenience on Windows.
 
 ## Stage 7 — Help (`components/help/menu.ps1`)
+
+The profile loads `components/help/catalog.ps1` immediately after the registry.
+It defines functions only. The first help request expands the loaded providers
+and later registrations invalidate the cached list.
 
 Loads last because its static text references every command defined above.
 

@@ -547,7 +547,7 @@ main() {
         # shellcheck disable=SC2016
         PF_BOOTSTRAP="$tmp/install.ps1" pwsh -NoProfile -NonInteractive -Command '
             $ErrorActionPreference="Stop"
-            $tag="v5.9.5"
+            $tag="v5.9.6"
             $repo="Syntax-Read3r/powerflow"
             $release=Invoke-RestMethod "https://api.github.com/repos/$repo/releases/tags/$tag" -MaximumRedirection 0 -TimeoutSec 15
             $asset=@($release.assets | Where-Object name -ceq "install.ps1")

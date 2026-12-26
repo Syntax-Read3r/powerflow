@@ -416,6 +416,7 @@ function Invoke-PmxConfigCommand {
             $parsed = ConvertFrom-PmxArguments -Arguments $rest -SwitchOptions @{ 'help' = 'Help' } -MinPositionals 2 -MaxPositionals 2
             if (-not $parsed.Success) { Write-Host "❌ $($parsed.Error). Use: pmx config set <setting> <value>" -ForegroundColor Red; return }
             if ($parsed.Options.Help) { Show-PmxHelp; return }
+            $script:PmxVisiblePools=$null
             $result = Set-PmxConfigSetting -Setting $parsed.Positionals[0] -Value $parsed.Positionals[1]
             if (-not $result.Success) { Write-Host "❌ $($result.Error)" -ForegroundColor Red; return }
             Write-Host "✅ PMX setting '$($parsed.Positionals[0])' updated." -ForegroundColor Green
@@ -424,6 +425,7 @@ function Invoke-PmxConfigCommand {
             $parsed = ConvertFrom-PmxArguments -Arguments $rest -SwitchOptions @{ 'help' = 'Help' } -MinPositionals 1 -MaxPositionals 1
             if (-not $parsed.Success) { Write-Host "❌ $($parsed.Error). Use: pmx config reset <setting|all>" -ForegroundColor Red; return }
             if ($parsed.Options.Help) { Show-PmxHelp; return }
+            $script:PmxVisiblePools=$null
             $result = Reset-PmxConfigSetting -Setting $parsed.Positionals[0]
             if (-not $result.Success) { Write-Host "❌ $($result.Error)" -ForegroundColor Red; return }
             Write-Host "✅ PMX setting '$($parsed.Positionals[0])' reset." -ForegroundColor Green

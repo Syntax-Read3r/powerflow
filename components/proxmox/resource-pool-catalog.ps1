@@ -12,8 +12,8 @@ function Get-PmxPoolCatalog {
         [pscustomobject]@{
             Topic='tree'; Syntax='pmx tree'; Count=0; Change=$false
             Purpose='Show Proxmox pools and the guests inside them, including empty pools and unassigned guests.'
-            Story='Guests appear once. --explain adds counts and raw states. Use pmx id for planned VMID ranges.'
-            Example=@('pmx tree','pmx tree --table','pmx tree -t','pmx tree --explain','pmx tree --show-native','pmx tree --json','pmx tree -j'); Native=@($index,$inventory); Safety=$read
+            Story='Guests appear once. --explain adds counts and raw states. Use pmx id for planned VMID ranges. Add s for disk, m for RAM, c for CPU in any order. Guest usage and server totals have different scopes.'
+            Example=@('pmx tree','pmx tree --table','pmx tree -t','pmx tree --explain','pmx tree --show-native','pmx tree --json','pmx tree -j','pmx -t','pmx -ts','pmx -tm','pmx -tc','pmx -c','pmx -tsm','pmx -tsc','pmx -tmc','pmx -tsmc','pmx -t -s -m -c','pmx tree --storage --memory --cpu','pmx -tsmc --explain'); Native=@($index,$inventory); Safety=$read
         }
         [pscustomobject]@{
             Topic='pool list'; Syntax='pmx pool list'; Count=0; Change=$false
@@ -23,8 +23,8 @@ function Get-PmxPoolCatalog {
         }
         [pscustomobject]@{
             Topic='pool status'; Syntax='pmx pool status <pool>'; Count=1; Change=$false
-            Purpose='Inspect one exact pool path, its direct members and its child groups.'
-            Story='Pool IDs are case-sensitive. Storage and other resources are counted separately.'
+            Purpose='Inspect a pool by name or full path, its direct members and its child groups.'
+            Story='Search ignores case and separators. Resolve ambiguous names by full path. Storage and other resources are counted separately.'
             Example=@('pmx pool status Web','pmx pool status Web/Demo -j')
             Native=@($index,$inventory,$detail); Safety=$read
         }
@@ -38,9 +38,9 @@ function Get-PmxPoolCatalog {
         }
         [pscustomobject]@{
             Topic='pool move'; Syntax='pmx pool move <vm> <pool>'; Count=2; Change=$true
-            Purpose='Assign or transfer one QEMU VM or template to an existing resource pool.'
-            Story='Use a VMID or unique name. The VM keeps its owner, disks, network and power state.'
-            Example=@('pmx pool move 204 Development --dry-run','pmx pool move demo-stage Development --explain --dry-run')
+            Purpose='Assign or transfer one QEMU VM or template by pool name or full path.'
+            Story='Use a VMID or unique name. Choose ambiguous matches. A verified missing name can offer creation. Disks, network and power stay unchanged.'
+            Example=@('pmx pool mv 205 Demo --dry-run','pmx pool move 204 Development --dry-run','pmx pool move demo-stage Development --explain --dry-run')
             Native=@('pvesh set /pools --poolid <pool> --vms <vmid>', 'Verified transfer only: add --allow-move 1')
             Safety='Review inherited permissions and pool-based backup selection. Confirmation and revalidation required.'
         }
@@ -55,11 +55,12 @@ function Test-PmxPoolId {
 }
 
 function Invoke-PmxPoolCommand {
-    param([string]$Group, [object[]]$Arguments)
+    param([string]$Group, [object[]]$Arguments,[switch]$Piped)
     $topic = 'tree'
     if ($Group -eq 'pool') {
         if (!$Arguments.Count) { Show-PmxHelp; return }
         $topic = "pool $($Arguments[0])"
+        if ($topic -eq 'pool mv') { $topic='pool move' }
         $Arguments = Get-PmxCommandTail -Arguments $Arguments -Start 1
     }
     $route = Get-PmxPoolCatalog | Where-Object { [string]::Equals($_.Topic,$topic,[StringComparison]::OrdinalIgnoreCase) }
@@ -68,6 +69,18 @@ function Invoke-PmxPoolCommand {
     $switches = @{ 'explain'='Explain'; 'show-native'='ShowNative' }
     if ($route.Change) { $switches['dry-run']='DryRun' }
     else { $switches['json']='Json'; $switches['table']='Table' }
+    if ($topic -eq 'tree') {
+        $metrics=@{s='storage';m='memory';c='cpu'}
+        foreach ($name in $metrics.Values) { $switches[$name]=$name }
+        $position=0
+        $Arguments=@(foreach ($arg in $Arguments) {
+            if ($arg -cmatch '^-[smc]+$') {
+                foreach ($letter in $arg.Substring(1).ToCharArray()) { "--$($metrics[[string]$letter])" }
+            } elseif (!$position -and $arg -ceq 'storage') { '--storage' }
+            else { $arg }
+            $position++
+        })
+    }
     $tokens = @(foreach ($arg in $Arguments) {
         switch -CaseSensitive ($arg) { '-j' { '--json' } '-t' { '--table' } default { $arg } }
     })
@@ -77,6 +90,7 @@ function Invoke-PmxPoolCommand {
         Write-Host "Check arguments and flags. Usage: $($route.Syntax). Run pmx help." -ForegroundColor Red
         return
     }
+    $options['Piped']=[bool]$Piped
     $poolId = $parsed.Positionals[-1]
     if ($route.Count -and !(Test-PmxPoolId $poolId -New:($route.Topic -eq 'pool create'))) {
         Write-Host 'Invalid pool path. Use up to three levels like Web/Demo. Start new segments with a letter.' -ForegroundColor Red

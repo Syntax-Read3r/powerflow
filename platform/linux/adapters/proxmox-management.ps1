@@ -14,6 +14,7 @@
 . (Join-Path $PSScriptRoot '../../common/proxmox-first-boot.ps1')
 
 . (Join-Path $PSScriptRoot '../../common/proxmox-management.ps1')
+. (Join-Path $PSScriptRoot '../../common/proxmox-metrics.ps1')
 
 function Test-PmxManagementRoot {
     if (-not (Test-Path -LiteralPath '/proc/self/status')) { return $false }

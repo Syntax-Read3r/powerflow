@@ -23,8 +23,14 @@ Assert-Core ($top -contains 'pfw' -and $top -contains 'pmx') 'both command famil
 
 $shortcuts=@(foreach ($form in Get-PFShortForms) {
     if ($form.StartsWith('-')) { continue } # documented aliases do not inflate example counts
+    if ($form -in 'keys','edit','system','path','startup','font','autostart','bash') { continue }
     if ($form -eq 'new') { 'pfw new <version>' }
     if ($form -eq 'help') { 'pfw help [topic]' } else { "pfw $form" }
+})
+$allPreferences=@(foreach ($os in 'windows','linux') {
+    & { $saved=$script:PowerFlowOS
+        try { $script:PowerFlowOS=$os; Get-PFPreferenceActions pfw } finally { $script:PowerFlowOS=$saved }
+    }
 })
 $additions=@(
     $top | Where-Object { $_ -notin $fixture.registered }
@@ -49,7 +55,13 @@ foreach ($release in $parsed) {
             $example=$row.example
             $family=($route -split ' ')[0]
             Assert-Core ($family -in $top -and ($example -split ' ')[0] -eq $family) "implemented family $route"
-            if ($family -eq 'pfw') {
+            if ($release.version -eq '5.9.6' -and $family -eq 'pfw') {
+                $entry=$allPreferences | Where-Object { $_.Syntax -ceq $route -or $_.Name -ceq $route } | Select-Object -First 1
+                Assert-Core ($entry -and ($example -ceq $entry.Name -or $example.StartsWith($entry.Name+' '))) "implemented preference $route"
+            } elseif ($release.version -eq '5.9.6' -and $family -eq 'pmx') {
+                $entry=$pmx | Where-Object { $example -cin $_.Example }
+                Assert-Core ($entry -and ($route -ceq $example -or ($entry.Syntax -join ' ').Contains($route))) "implemented resource form $route"
+            } elseif ($family -eq 'pfw') {
                 Assert-Core ($route -in (@('pfw')+$shortcuts)) "implemented shortcut $route"
                 $expected=$route.Replace('<version>','5.9.1').Replace('[topic]','pfw')
                 Assert-Core ($example -ceq $expected) "matching shortcut $route"

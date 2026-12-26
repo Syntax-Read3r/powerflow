@@ -25,19 +25,19 @@ function Get-PmxCells {
 }
 
 function Write-PmxTreeLine {
-    param($Style,[string]$Text,[string]$Prefix='',[string]$Guide='',[string]$Color='Gray',[string]$Id,[string]$State,[string]$StateColor)
+    param($Style,[string]$Text,[string]$Prefix='',[string]$Guide='',[string]$Color='Gray',[string]$Id,[string]$State,[string]$StateColor,[switch]$ContinueLine)
     $width=$Style.Width
     $Text=ConvertTo-PFVisibleText $Text
     $plain=$Prefix+$Text
     if ((Get-PmxCells $plain) -le $width) {
-        if (!$Style.Color) { Write-Host $plain; return }
+        if (!$Style.Color) { Write-Host $plain -NoNewline:$ContinueLine; return }
         if ($Prefix) { Write-Host $Prefix -NoNewline -ForegroundColor DarkGray }
         if ($Id) {
             $start=$Text.IndexOf($Id,[StringComparison]::Ordinal)
             Write-Host $Text.Substring(0,$start) -NoNewline -ForegroundColor Cyan
             Write-Host $Id -NoNewline -ForegroundColor Yellow
             Write-Host $Text.Substring($start+$Id.Length,$Text.Length-$start-$Id.Length-$State.Length) -NoNewline -ForegroundColor Gray
-            Write-Host $State -ForegroundColor $StateColor
+            Write-Host $State -ForegroundColor $StateColor -NoNewline:$ContinueLine
         } elseif ($Text.EndsWith('  empty')) {
             Write-Host $Text.Substring(0,$Text.Length-7) -NoNewline -ForegroundColor $Color
             Write-Host '  empty' -ForegroundColor DarkGray
@@ -75,7 +75,7 @@ function Get-PmxTreeRows {
             if ($Style.Box) { $state="$symbol $state" }
             $text="$type  $id  $name"
             [pscustomobject]@{Branch=$branch;Guide=$guide;Text=$text;Id=$id;State=$state;Color=$color
-                Cells=(Get-PmxCells ($branch+$text));Detail="$($child.type)  raw state $($child.status)  owner $owner"}
+                Metrics=$child.metrics;Cells=(Get-PmxCells ($branch+$text));Detail="$($child.type)  raw state $($child.status)  owner $owner"}
         } else {
             $label=$child.Label
             if (!$child.Special) {
@@ -145,11 +145,59 @@ function Write-PmxPoolTree {
     foreach ($row in $rows) {
         if ($row.Id -and $row.Cells+2+(Get-PmxCells $row.State) -le $style.Width) { $column=[math]::Max($column,$row.Cells+2) }
     }
+    if ($Data.schemaVersion -eq 2) {
+        $columns=[ordered]@{}
+        $titles=@{disk='Disk GiB';memory='RAM GiB';cpu='CPU / vCPUs'}
+        foreach ($kind in 'disk','memory','cpu') {
+            if ($Data.metricCoverage.Contains($kind)) { $columns[$kind]=$titles[$kind].Length }
+        }
+        $edge=$column+6
+        foreach ($row in $rows) {
+            if (!$row.Id) { continue }
+            $edge=[math]::Max($edge,[math]::Max($column,$row.Cells+2)+(Get-PmxCells $row.State))
+            $values=@{}
+            foreach ($key in @($columns.Keys)) {
+                $values[$key]=Format-PmxTreeMetric $key $row.Metrics[$key] $style.Box
+                $columns[$key]=[math]::Max($columns[$key],(Get-PmxCells $values[$key]))
+            }
+            $row | Add-Member NoteProperty Values $values
+        }
+        $wide=$edge+($columns.Values | Measure-Object -Sum).Sum+2*$columns.Count -le $style.Width
+        $legend='Used / assigned'
+        if ($columns.Contains('cpu')) { $legend+='   CPU % and vCPU count' }
+        if ($wide) {
+            $header='Guest'.PadRight($edge)
+            foreach ($key in $columns.Keys) { $header+='  '+$titles[$key].PadLeft($columns[$key]) }
+            Write-PmxTreeLine $style $header -Color Cyan
+        }
+        Write-PmxTreeLine $style $legend -Color DarkGray
+    }
     foreach ($row in $rows) {
         if (!$row.Id) { Write-PmxTreeLine $style $row.Text $row.Branch $row.Guide Blue; continue }
         $spaces=if ($column+(Get-PmxCells $row.State) -le $style.Width) { [math]::Max(1,$column-$row.Cells) } else { 1 }
         $line=$row.Text+(' '*$spaces)+$row.State
-        Write-PmxTreeLine $style $line $row.Branch $row.Guide -Id $row.Id -State $row.State -StateColor $row.Color
+        Write-PmxTreeLine $style $line $row.Branch $row.Guide -Id $row.Id -State $row.State -StateColor $row.Color -ContinueLine:($Data.schemaVersion -eq 2 -and $wide)
+        if ($Data.schemaVersion -eq 2) {
+            if ($wide) { Write-Host (' '*($edge-(Get-PmxCells ($row.Branch+$line)))) -NoNewline }
+            foreach ($key in $columns.Keys) {
+                $cell=$row.Values[$key]
+                if ($wide) {
+                    $split=$cell -split '(?=/| · | of )',2
+                    $value=(' '*(2+$columns[$key]-(Get-PmxCells $cell)))+$split[0]
+                    if ($style.Color) {
+                        Write-Host $value -ForegroundColor White -NoNewline
+                        Write-Host $split[1] -ForegroundColor DarkGray -NoNewline
+                    } else { Write-Host "  $($cell.PadLeft($columns[$key]))" -NoNewline }
+                } else { Write-PmxTreeLine $style "$($titles[$key])  $cell" $row.Guide $row.Guide }
+            }
+            if ($wide) { Write-Host '' }
+            if ($style.Explain) {
+                foreach ($key in $columns.Keys) {
+                    $reason=@($row.Metrics[$key].reason,$row.Metrics[$key].capacityReason | Where-Object { $_ } | Select-Object -Unique)
+                    if ($reason.Count) { Write-PmxTreeLine $style "$key  $($reason -join ', ')" $row.Guide $row.Guide DarkGray }
+                }
+            }
+        }
         if ($style.Explain) { Write-PmxTreeLine $style $row.Detail $row.Guide $row.Guide DarkGray }
     }
     $n=$Data.totals
@@ -167,9 +215,67 @@ function Write-PmxPoolTree {
         $scope=if (!$style.Complete) { 'Observed  ' } else { '' }
         Write-PmxTreeLine $style ($scope+($counts -join $sep))
     }
+    if ($Data.schemaVersion -eq 2) { Write-PmxServerSummary $Data $style }
     if ($style.Explain) {
         Write-PmxTreeLine $style 'VM = QEMU, CT = LXC. A template counts once, regardless of raw state.'
         Write-PmxTreeLine $style $Data.explanation
     }
     foreach ($command in $Data.nativeCommands) { Write-PmxTreeLine $style $command -Color DarkGray }
+}
+function Format-PmxMetricNumber {
+    param($Value,[double]$Scale=1,[bool]$Box=$false)
+    if ($null -eq $Value) { if ($Box) { return '—' }; return 'unknown' }
+    $number=$Value*$Scale
+    if ($number -gt 0 -and $number -lt 0.05) { return '<0.1' }
+    $number.ToString('#,##0.#',[cultureinfo]::InvariantCulture)
+}
+
+function Format-PmxTreeMetric {
+    param($Kind,$Sample,[bool]$Box)
+    if ($Kind -eq 'cpu') {
+        $usage=Format-PmxMetricNumber $Sample.fraction 100 $Box
+        if ($null -ne $Sample.fraction) { $usage+='%' }
+        $sep=if ($Box) { ' · ' } else { ' of ' }
+        return $usage+$sep+(Format-PmxMetricNumber $Sample.vcpus 1 $Box)
+    }
+    $limit=if ($Kind -eq 'disk') { $Sample.capacityBytes } else { $Sample.limitBytes }
+    (Format-PmxMetricNumber $Sample.usedBytes (1/1GB) $Box)+'/'+(Format-PmxMetricNumber $limit (1/1GB) $Box)
+}
+
+function Write-PmxServerSummary {
+    param($Data,$Style)
+    $summary=$Data.hostSummary
+    $label=if ($summary.node) { $summary.node } else { 'unknown' }
+    $sep=if ($Style.Box) { ' · ' } else { ' | ' }
+    Write-Host ''
+    Write-PmxTreeLine $Style "Selected server$sep$label$($sep)Used / total" -Color Cyan
+    $lines=@(
+        if ($summary.storage) {
+            foreach ($pool in $summary.storage.pools) {
+                $ratio=Format-PmxMetricNumber ($pool.usedBytes/$pool.totalBytes) 100
+                "Storage (ZFS) $($pool.name)  $(Format-PFCapacity $pool.usedBytes) / $(Format-PFCapacity $pool.totalBytes)$sep$ratio%"
+            }
+            if ($summary.storage.reason) { "Storage (ZFS)  $($summary.storage.reason)" }
+        }
+        if ($summary.memory) {
+            $mem=$summary.memory
+            $value=Format-PmxTreeMetric memory $mem $Style.Box
+            if (!$mem.reason) { $value+=" GiB$sep$(Format-PmxMetricNumber ($mem.usedBytes/$mem.limitBytes) 100)%" }
+            else { $value+=' GiB' }
+            "RAM  $value"
+        }
+        if ($summary.cpu) {
+            $cpu=$summary.cpu
+            $equiv=Format-PmxMetricNumber $cpu.busyEquivalent 1 $Style.Box
+            $percent=Format-PmxMetricNumber $cpu.fraction 100 $Style.Box
+            if ($null -ne $cpu.fraction) { $percent+='%' }
+            "CPU  approx. $equiv / $(Format-PmxMetricNumber $cpu.logicalCPUs 1 $Style.Box) logical CPUs$sep$percent"
+        }
+    )
+    if ((Get-PmxCells ($lines -join '    ')) -le $Style.Width) { Write-PmxTreeLine $Style ($lines -join '    ') }
+    else { foreach ($line in $lines) { Write-PmxTreeLine $Style $line } }
+    $coverage=$Data.metricCoverage
+    if ($summary.storage -and $coverage.disk -lt $coverage.runningVMs) {
+        Write-PmxTreeLine $Style "Guest disk readings$sep$($coverage.disk) of $($coverage.runningVMs) running VMs" -Color DarkGray
+    }
 }

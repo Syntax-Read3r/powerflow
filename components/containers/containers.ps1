@@ -1139,3 +1139,18 @@ foreach ($c in @('dkr', 'pman')) {
     Register-PFCommand -Name "$c stores" -Section '🐳 CONTAINERS' `
         -Synopsis 'Every store this engine sees, and where containers actually live' -Example "$c stores"
 }
+
+function Get-PFContainerHelpActions {
+    param($Root)
+    $need=if ($Root -eq 'dkr') { 'Requires Docker.' } else { 'Requires Podman.' }
+    New-PFHelpAction "$Root inspect" 'Inspect state, exit code and ports' "$Root inspect [name] [--json]" @("$Root show") $need
+    New-PFHelpAction "$Root stores" 'List resources by store' "$Root stores [containers|images|volumes|networks|pods]" @("$Root store") $need
+    New-PFHelpAction "$Root logs" 'Read the last 30 lines or follow the log' "$Root logs [name] [count] [--tail N] [-f] [-a] [--raw]" -Note $need
+    New-PFHelpAction "$Root shell" 'Open Bash or sh inside a container' "$Root shell [name]" @("$Root sh") $need
+    foreach ($verb in 'up','down','start','stop','restart') {
+        $target=if ($verb -in 'up','down') { '[stack]' } else { '[names...]' }
+        $summary=@{up='Start a Compose stack';down='Take a stack down after confirmation';start='Start containers';stop='Stop containers';restart='Restart containers or their Compose stack'}
+        New-PFHelpAction "$Root $verb" $summary[$verb] "$Root $verb $target" -Note "$need Check the selected targets first."
+    }
+    New-PFHelpAction "$Root help" 'Read engine-specific options'
+}

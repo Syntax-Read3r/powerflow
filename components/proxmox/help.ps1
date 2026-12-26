@@ -233,6 +233,9 @@ function Get-PmxCommandInventory {
         $entries[$item.Topic]=[pscustomobject]@{Purpose=$item.Purpose;Story=$item.Story;Example=$item.Example;Native=$item.Native
             Syntax="$($item.Syntax) $flags [--explain] [--show-native]";Safety=$item.Safety}
     }
+    $entries['tree'].Syntax=@($entries['tree'].Syntax,'pmx tree [--storage] [--memory] [--cpu]','pmx -t[smc] | pmx -c | pmx -t storage | pmx -t -s -m -c')
+    $entries['pool move'].Syntax=@($entries['pool move'].Syntax,'pmx pool mv <vm> <pool> [--dry-run] [--explain] [--show-native]')
+    $entries['pool move'].Native+=@('Optional creation after review: pvesh create /pools --poolid <pool>')
     foreach ($item in Get-PmxIdCatalog) { $entries[$item.Id]=$item }
     foreach ($form in @(
         @('console','Pick a running local VM with fzf. Enter selects and Esc cancels.','console'),
@@ -306,7 +309,10 @@ function Get-PmxCommandInventory {
         if ($item.Id -match 'password') { $safety+=' Enter passwords only at the native interactive prompt.' }
         $entries["guest <vm> $($item.Id)"]=[pscustomobject]@{Purpose=$item.Purpose;Syntax=$syntax;Example=$example;Native=$item.Native;Safety=$safety;Change=($item.Effect -ne 'Read')}
     }
+    $entries['storage'].Syntax=@($entries['storage'].Syntax)+@('pmx -s')
+    $entries['storage'].Example=@($entries['storage'].Example)+@('pmx -s')
     $aliases=@{
+        tree=@('-t','-c'); storage=@('-s'); 'pool move'=@('pool mv')
         discover=@('config discover')
         'config show'=@('config'); 'node status'=@('node','status'); 'vm list'=@('vm','list')
         'vm start'=@('start'); 'vm shutdown'=@('shutdown'); 'vm disks'=@('vm disk')
@@ -359,7 +365,7 @@ function Get-PmxKnownRoutes {
     $routes=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     foreach ($item in Get-PmxCommandInventory) {
         foreach ($route in @($item.Id)+$item.Aliases) {
-            if ($route -eq 'dashboard') { continue }
+            if ($route -eq 'dashboard' -or $route.StartsWith('-')) { continue }
             $spelling=if ($route -match '^disk (test|report|capacity-test)$') { "disk <device|serial> $($Matches[1])" } else { $route }
             [void]$routes.Add($spelling)
             [void]$routes.Add($route.Split(' ')[0])
@@ -505,4 +511,71 @@ function Show-PmxHelp {
             )) { foreach ($line in Format-PmxWrappedLine $option $Width '    ' '      ') { Write-Host $line } }
         }
     }
+}
+# Global help groups share IDs with the native reference. No session is needed.
+function Get-PmxHelpTopics {
+    param($Rows)
+    $topics=[ordered]@{
+        host='View the dashboard, node and updates';console='Check or open a VM serial console'
+        vm='Inspect, clone or manage virtual machines';guest='Work inside a guest operating system'
+        network='Inspect VM adapters, addresses and traffic';pool='Group guests by project and inspect usage'
+        id='Plan VM IDs and ranges';config='Manage connections and discovery'
+        storage='Check storage capacity and host pools';disk='Inspect drives and virtual disks'
+        snapshot='List or create VM snapshots';zfs='Check local mirrors and expansion plans'
+    }
+    $byTopic=@{}
+    foreach ($row in $Rows) {
+        if ($row.Id -notlike 'pmx:*') { continue }
+        $id=$row.Id.Substring(4)
+        $key=switch -Regex ($id) {
+            '^(dashboard|node status|updates)$' { 'host';break }
+            '^vm network' { 'network';break }
+            '^(tree|pool )' { 'pool';break }
+            '^(storage|pools)' { 'storage';break }
+            '^discover' { 'config';break }
+            '^guest' { 'guest';break }
+            '^disk' { 'disk';break }
+            default { $id.Split(' ')[0] }
+        }
+        $byTopic[$key]+=@($row)
+    }
+    foreach ($key in $topics.Keys) {
+        if ($byTopic[$key]) { [pscustomobject]@{Key=$key;Title=$topics[$key];Rows=$byTopic[$key]} }
+    }
+}
+
+function Show-PmxHelpFocus {
+    param($Rows,[string]$Topic,[string]$Root,$View)
+    $topics=@(Get-PmxHelpTopics $Rows)
+    $selected=$topics | Where-Object Key -eq $Topic
+    if ($Topic -and !$selected) { return }
+    $title='PowerFlow / Proxmox'
+    if ($Topic) { $title+=' / '+$(if ($Topic -eq 'console') { 'VM console' } else { $Topic }) }
+    Write-PFLine "$title   $script:PowerFlowOS" Green $View
+    if ($Topic -eq 'console') {
+        Write-PFLine 'Open a VM serial terminal from its owning Proxmox node.' '' $View
+        Write-PFLine 'Before connecting' Cyan $View
+        Write-PFLine 'Run as root on that Linux node. The guest handles login. The VM must be running, unlocked and have an active serial socket.' '' $View '  ' '  '
+        Write-PFLine 'Check first' Cyan $View
+        Show-PFHelpRows @($selected.Rows | Where-Object Name -eq 'pmx console --check')
+        Write-PFLine 'Pending sockets need a restart before use. An active socket cannot guarantee a login prompt.' Yellow $View '  ' '  '
+        Write-PFLine 'Open a session in an interactive terminal' Cyan $View
+        foreach ($row in $selected.Rows) {
+            if ($row.Name -ne 'pmx console --check') { Write-PFLine "$($row.Example)  $($row.Synopsis)" '' $View '  ' '    ' }
+        }
+        Write-PFLine 'Leave safely' Cyan $View
+        Write-PFLine 'In your own shell, type exit until the login prompt returns. Then press Ctrl+O to detach. Detaching alone can leave you signed in.' '' $View '  ' '  '
+        Write-PFLine 'Blank screen or someone already signed in?' Yellow $View
+        Write-PFLine 'Press Ctrl+O without typing into the guest.' '' $View '  ' '  '
+    } elseif ($selected) {
+        Show-PFHelpRows $selected.Rows
+    } else {
+        Write-PFLine 'Host commands' Cyan $View
+        Show-PFHelpRows $topics[0].Rows
+        Write-PFLine "Topics   $Root -h pmx <topic>" Cyan $View
+        foreach ($item in $topics | Select-Object -Skip 1) { Write-PFLine ($item.Key.PadRight(12)+$item.Title) '' $View '  ' '    ' }
+        Write-PFLine 'Try next' Cyan $View
+        Write-PFLine "$Root -h pmx console   Connect and leave safely" Green $View '  ' '    '
+    }
+    Write-PFLine "$Root -h pmx   |   pmx help   |   $Root help" DarkGray $View
 }

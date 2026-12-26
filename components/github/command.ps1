@@ -169,3 +169,11 @@ if ($_pf_existingGithub -and ($_pf_existingGithub.CommandType -ne 'Function' -or
 Remove-Variable _pf_existingGithub -ErrorAction SilentlyContinue
 function github { Invoke-PFGitHubCommand -Argv $args }
 Register-PFCommand -Name 'github' -Section '🐙 GITHUB BROWSER' -Synopsis 'browse, clone, or review stale repositories with Pages status' -Example 'github stale --older-than 1y --pages'
+
+function Get-PFGitHubHelpActions {
+    New-PFHelpAction 'github org' 'Browse organisation repositories' 'github org [name] [--count N]' -Hints @('gh-l-org')
+    New-PFHelpAction 'github token status' 'Check token sources without showing the token' -Hints @('gh-l-status')
+    New-PFHelpAction 'github token reset' 'Remove the saved GitHub token' -Hints @('gh-l-reset') -Note 'Leaves GITHUB_TOKEN unchanged.'
+    New-PFHelpAction 'github stale' 'Review repositories by last push' 'github stale [--older-than age] [--pages] [--count N]' -Example 'github stale --older-than 1y'
+    New-PFHelpAction 'github help' 'Read repository browsing options'
+}

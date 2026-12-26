@@ -120,7 +120,8 @@ before considering a destructive reset.
   Compare a plan with `pmx id 4101 --live` or check a possible number with
   `pmx id next Web/Example`. [Set up a register](docs/proxmox.md#private-vmid-register).
 - **Resource pools and startup** — `pmx tree` connects pools and guests, including empty
-  groups. Preview new groups and membership changes with `pmx pool`. Check the next boot
+  groups. Add disk, RAM and CPU with `pmx -tsmc`. Preview a move or a new destination
+  with `pmx pool mv 205 Web/Demo --dry-run`. Check the next boot
   independently with `pmx vm autostart`. See the [operator guide](docs/proxmox-resource-pools.md).
 - **VM consoles** — on the owning Proxmox host, run `pmx console --check` to see current
   and pending sockets. Use `pmx console` to pick a running VM, or open it by ID or full name.
@@ -521,7 +522,7 @@ PowerFlow includes automated release workflows:
 
 ## 📚 Complete Feature Reference
 
-Start with `pwsh-h` for an overview. Try `pwsh-h -a` to search by a short name,
+Start with `pfw help` or `pwsh-h` for the module index and command reference. Try `pwsh-h -a` to search by a short name,
 or `pfw help git-rl` to check exactly what a familiar spelling does. The manual
 groups related commands. Each spelling keeps its own defaults and safety checks.
 For example, `release help` shows instructions while `git-rl -h` opens the setup
@@ -693,6 +694,8 @@ Proxmox node. VM management can run there too, or over SSH from Windows/Linux th
 | `pmx pool list` | List complete pool IDs and direct and subtree counts. Use `pmx pools` for storage and ZFS. |
 | `pmx pool status Web` | Inspect one branch including child groups and direct storage members |
 | `pmx pool create Web/Reports --dry-run` | Preview one empty pool under an existing parent |
+| `pmx -tsmc` · `pmx tree --storage --memory --cpu` | Add disk, RAM and CPU usage. Use `pmx -tm` for RAM or `pmx -c` for CPU |
+| `pmx pool mv 205 Web/Demo --dry-run` | Preview the resolved path, including any proposed pool creation |
 | `pmx pool move 204 Development --dry-run` | Preview first assignment or transfer of one QEMU VM or template |
 | `pmx list` / `pmx vm list` | Read VM inventory (`pmx list` is the `qm list` spelling) |
 | `pmx status`             | [Memory and root disk used, available, total and percentage](docs/terminal-views.md). Same as `pmx node status`. Use `pmx storage list` for VM image storage |
@@ -820,9 +823,22 @@ deleting them destroys every container and volume inside.
 | `pfw new` · `pfw new 5.9.1` | Replay the last upgrade or one release offline |
 | `pfw version` · `pfw -v` · `powerflow-version` | Show the loaded version |
 | `pfw status` | Show installation details with `Get-PowerFlowVersion` |
-| `pfw help [topic]` · `pfw -h` · `pfw find` | Read the manual, look up a topic or browse commands |
+| `pfw help [topic]` · `pfw -h` · `pfw find` | Browse by module, open `pfw -h pmx console` or search without running a command |
+| `pfw help --all` | Expand the offline command reference |
+| `pfw keys` · `pfw edit profile` · `pfw edit starship` | Review shortcuts or open your settings. Windows also supports `pfw edit terminal` |
+| `pfw autostart` · `pfw autostart on` · `pfw autostart off` | On Linux, check or change PowerShell startup after Bash login. Bare `pwsh-autologin` still enables it |
+| `pfw bash` | Enter Bash on Linux. Exiting can end your SSH session |
+| `pfw path add <folder>` · `pfw system [setting]` | Update your PATH or manage system settings. Quote paths containing spaces |
+| `pfw font status` · `pfw font install` | Check or explicitly install the prompt font |
+| `pfw startup apps list` | Inspect desktop startup entries. Use `open` or `add <path>` to manage them |
 | `pfw reminders` · `pfw recovery` | Open the existing reminder controls or recovery menu |
 | `Get-PowerFlowVersion` | Detailed version information   |
+
+The longer `powerflow` spelling accepts the same actions when available.
+Existing names remain supported through this transition. Look up an old name
+with `pfw help pwsh-profile`. Both `pfw help "pmx console"` and `pfw -h pmx console`
+open the same focused guide. The [resource tree guide](docs/proxmox-resource-pools.md)
+explains partial readings and how to cancel a pool move.
 
 On startup, PowerFlow checks for updates once a day (via the `releases/latest`
 redirect — no API quota) and offers: **install now · remind me tomorrow · snooze a

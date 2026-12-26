@@ -14,6 +14,7 @@
 . (Join-Path $PSScriptRoot '../../common/proxmox-first-boot.ps1')
 
 . (Join-Path $PSScriptRoot '../../common/proxmox-management.ps1')
+. (Join-Path $PSScriptRoot '../../common/proxmox-metrics.ps1')
 
 function Resolve-PmxManagementAdapterConnection {
     param($Connection)

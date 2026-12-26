@@ -203,6 +203,17 @@ function pmx {
     }
     $group = $argv[0].ToLowerInvariant()
     $tail = Get-PmxCommandTail -Arguments $argv -Start 1
+    # Select only at the root. Inside 'tree', -t still overrides saved JSON.
+    if ($argv[0] -ceq '-s' -and !$tail.Count) { $group='storage' }
+    elseif ($argv[0] -cmatch '^-t[smc]*$' -or $argv[0] -ceq '-c') {
+        $letters=if ($argv[0] -ceq '-c') { 'c' } else { $argv[0].Substring(2) }
+        if ($tail -ccontains '-t') { Write-Host 'Usage: pmx -t --table or pmx tree -t' -ForegroundColor Red; return }
+        if ($letters) { $tail=@("-$letters") + @($tail) }
+        $group='tree'
+    } elseif ($argv[0].StartsWith('-')) {
+        Write-Host 'Usage: pmx -t[smc], pmx -c or pmx -s. Run pmx help.' -ForegroundColor Red
+        return
+    }
     if ($group -eq 'pool' -and !$tail.Count) { Show-PmxHelp; return }
 
     switch ($group) {
@@ -210,7 +221,7 @@ function pmx {
         'id'       { Invoke-PmxIdCommand -Arguments $tail -Piped:$MyInvocation.ExpectingInput }
         'tree'     { Invoke-PmxPoolCommand -Group tree -Arguments $tail }
         'zfs'      { Invoke-PmxZfsCommand -Arguments $tail }
-        'pool'     { Invoke-PmxPoolCommand -Group pool -Arguments $tail }
+        'pool'     { Invoke-PmxPoolCommand -Group pool -Arguments $tail -Piped:($MyInvocation.ExpectingInput -or $MyInvocation.PipelineLength -gt 1) }
         'config'   { Invoke-PmxConfigCommand -Arguments $tail }
         'discover' { Show-PmxDiscovery -Arguments $tail }
         'node' {
@@ -314,6 +325,26 @@ Register-ArgumentCompleter -Native -CommandName pmx -ScriptBlock {
     if (!$parts.Count) {
         Get-PmxKnownRoutes | ForEach-Object { $_.Split(' ')[0] } | Sort-Object -Unique |
             Where-Object { $_.StartsWith($wordToComplete,[StringComparison]::OrdinalIgnoreCase) }
+        '-t','-s','-c','-ts','-tm','-tc','-tsm','-tsc','-tmc','-tsmc' | Where-Object { $_.StartsWith($wordToComplete) }
+        # PowerShell routes a bare dash here. Once a switch has a name
+        # the parameter binder owns it, so offer whole bundles up front.
+    } elseif ($parts[0] -eq 'tree' -or $parts[0] -cmatch '^-t[smc]*$') {
+        $used=(@($parts | Where-Object { $_ -cmatch '^-[tsmc]+$' }) -join '') + $wordToComplete
+        foreach ($key in 'storage','memory','cpu') {
+            $char=$key.Substring(0,1)
+            if ($parts -contains "--$key" -or ($key -eq 'storage' -and $parts -contains 'storage') -or
+                ($used -notmatch '--' -and $used.Contains($char))) { continue }
+            if ($wordToComplete -cmatch '^-[smc]+$') { "$wordToComplete$char" }
+            else { "-$char","--$key" | Where-Object { $_.StartsWith($wordToComplete) } }
+        }
+        '--json','--table','--explain','--show-native' | Where-Object { $_.StartsWith($wordToComplete) -and $_ -notin $parts }
+    } elseif ($parts[0] -eq 'pool') {
+        if ($parts.Count -eq 1) { 'list','status','move','mv','create' | Where-Object { $_.StartsWith($wordToComplete) } }
+        elseif (($parts.Count -eq 3 -and $parts[1] -in 'move','mv') -or ($parts.Count -eq 2 -and $parts[1] -eq 'status')) {
+            if ($script:PmxVisiblePools.Expires -gt [datetime]::UtcNow) {
+                $script:PmxVisiblePools.Paths | Where-Object { $_.StartsWith($wordToComplete,[StringComparison]::OrdinalIgnoreCase) }
+            }
+        }
     } elseif ($parts.Count -eq 1 -and $parts[0] -eq 'console') {
         if ('--check'.StartsWith($wordToComplete,[StringComparison]::OrdinalIgnoreCase)) { '--check' }
     } elseif ($parts[0] -eq 'id') {

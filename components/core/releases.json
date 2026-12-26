@@ -3,6 +3,237 @@
   "retired": [],
   "releases": [
     {
+      "version": "5.9.6",
+      "previous": "5.9.5",
+      "title": "Unified help, resource trees and pool moves",
+      "features": [
+        {
+          "id": "powerflow.help",
+          "title": "Look up commands offline",
+          "platform": "Both",
+          "prerequisite": "",
+          "safety": "Search displays instructions only.",
+          "help": "pfw help",
+          "commands": [
+            {
+              "id": "pfw.help.all",
+              "syntax": "pfw help --all",
+              "example": "pfw help --all",
+              "description": "Show complete syntax and safety notes"
+            },
+            {
+              "id": "pfw.help.topic",
+              "syntax": "pfw help [topic]",
+              "example": "pfw help pmx console",
+              "description": "Look up nested commands without connecting"
+            }
+          ]
+        },
+        {
+          "id": "pmx.resources",
+          "title": "Explore resource pools",
+          "platform": "Both",
+          "prerequisite": "Requires a configured Proxmox connection. Guest disk usage requires a running agent.",
+          "safety": "Unknown readings stay separate from zero. Review a move before allowing any change.",
+          "help": "pmx help",
+          "commands": [
+            {
+              "id": "pmx.tsmc",
+              "syntax": "pmx -tsmc",
+              "example": "pmx -tsmc",
+              "description": "Compare disk, RAM and CPU with server totals"
+            },
+            {
+              "id": "pmx.pool.mv.vm.pool",
+              "syntax": "pmx pool mv <vm> <pool>",
+              "example": "pmx pool mv 205 Demo --dry-run",
+              "description": "Preview an assignment or transfer by name or path"
+            },
+            {
+              "id": "pmx.t",
+              "syntax": "pmx -t",
+              "example": "pmx -t",
+              "description": "Show the plain resource tree"
+            },
+            {
+              "id": "pmx.s",
+              "syntax": "pmx -s",
+              "example": "pmx -s",
+              "description": "Open the host storage overview"
+            },
+            {
+              "id": "pmx.c",
+              "syntax": "pmx -c",
+              "example": "pmx -c",
+              "description": "Show CPU only"
+            },
+            {
+              "id": "pmx.ts",
+              "syntax": "pmx -ts",
+              "example": "pmx -ts",
+              "description": "Show disk"
+            },
+            {
+              "id": "pmx.tm",
+              "syntax": "pmx -tm",
+              "example": "pmx -tm",
+              "description": "Show RAM"
+            },
+            {
+              "id": "pmx.tc",
+              "syntax": "pmx -tc",
+              "example": "pmx -tc",
+              "description": "Show CPU"
+            },
+            {
+              "id": "pmx.tsm",
+              "syntax": "pmx -tsm",
+              "example": "pmx -tsm",
+              "description": "Show disk and RAM"
+            },
+            {
+              "id": "pmx.tsc",
+              "syntax": "pmx -tsc",
+              "example": "pmx -tsc",
+              "description": "Show disk and CPU"
+            },
+            {
+              "id": "pmx.tmc",
+              "syntax": "pmx -tmc",
+              "example": "pmx -tmc",
+              "description": "Show RAM and CPU"
+            }
+          ]
+        },
+        {
+          "id": "powerflow.preferences",
+          "title": "PowerFlow preferences",
+          "platform": "Both",
+          "prerequisite": "",
+          "safety": "Old spellings still work. Machine PATH changes require administrator rights.",
+          "help": "pfw help pfw",
+          "commands": [
+            {
+              "id": "pfw.keys",
+              "syntax": "pfw keys",
+              "example": "pfw keys",
+              "description": "Show key bindings"
+            },
+            {
+              "id": "pfw.edit.profile",
+              "syntax": "pfw edit profile",
+              "example": "pfw edit profile",
+              "description": "Open the active profile"
+            },
+            {
+              "id": "pfw.edit.starship",
+              "syntax": "pfw edit starship",
+              "example": "pfw edit starship",
+              "description": "Edit the prompt"
+            },
+            {
+              "id": "pfw.path.add.folder.system",
+              "syntax": "pfw path add <folder> [--system]",
+              "example": "pfw path add ./tools",
+              "description": "Persist a folder on your PATH"
+            },
+            {
+              "id": "pfw.system.setting",
+              "syntax": "pfw system [setting]",
+              "example": "pfw system",
+              "description": "Manage OS settings"
+            },
+            {
+              "id": "pfw.font.status",
+              "syntax": "pfw font status",
+              "example": "pfw font status",
+              "description": "Check the terminal font"
+            },
+            {
+              "id": "pfw.font.install",
+              "syntax": "pfw font install",
+              "example": "pfw font install",
+              "description": "Install the prompt font"
+            },
+            {
+              "id": "pfw.startup.apps",
+              "syntax": "pfw startup apps",
+              "example": "pfw startup apps",
+              "description": "Manage desktop startup programs"
+            },
+            {
+              "id": "pfw.startup.apps.list",
+              "syntax": "pfw startup apps list",
+              "example": "pfw startup apps list",
+              "description": "Read desktop startup entries"
+            },
+            {
+              "id": "pfw.startup.apps.open",
+              "syntax": "pfw startup apps open",
+              "example": "pfw startup apps open",
+              "description": "Open the startup directory"
+            },
+            {
+              "id": "pfw.startup.apps.add.path",
+              "syntax": "pfw startup apps add <path>",
+              "example": "pfw startup apps add ./demo",
+              "description": "Add an application at login"
+            }
+          ]
+        },
+        {
+          "id": "powerflow.terminal",
+          "title": "Terminal settings",
+          "platform": "Windows",
+          "prerequisite": "Windows Terminal",
+          "safety": "",
+          "help": "pfw help pwsh-settings",
+          "commands": [
+            {
+              "id": "pfw.edit.terminal",
+              "syntax": "pfw edit terminal",
+              "example": "pfw edit terminal",
+              "description": "Open Windows Terminal settings"
+            }
+          ]
+        },
+        {
+          "id": "powerflow.login",
+          "title": "Shell startup",
+          "platform": "Linux",
+          "prerequisite": "Linux Bash login",
+          "safety": "Bare pwsh-autologin enables startup. Bare pfw autostart only checks. Leaving Bash can disconnect SSH.",
+          "help": "pfw help pwsh-autologin",
+          "commands": [
+            {
+              "id": "pfw.autostart.status",
+              "syntax": "pfw autostart [status]",
+              "example": "pfw autostart",
+              "description": "Check shell startup"
+            },
+            {
+              "id": "pfw.autostart.on",
+              "syntax": "pfw autostart on",
+              "example": "pfw autostart on",
+              "description": "Start PowerFlow after login"
+            },
+            {
+              "id": "pfw.autostart.off",
+              "syntax": "pfw autostart off",
+              "example": "pfw autostart off",
+              "description": "Restore Bash startup"
+            },
+            {
+              "id": "pfw.bash",
+              "syntax": "pfw bash",
+              "example": "pfw bash",
+              "description": "Switch to Bash for this session"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "5.9.5",
       "previous": "5.9.4",
       "title": "Clear resource readings and terminal views",

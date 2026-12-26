@@ -4,8 +4,9 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $fixtureDir = Join-Path $PSScriptRoot 'fixtures/resource-pools'
 $sourceJson = Get-Content (Join-Path $fixtureDir 'scenarios.json') -Raw
 function Register-PFCommand {}
+. "$root/components/navigation/nav.ps1"
 . (Join-Path $root 'platform/linux/adapters/proxmox-management.ps1')
-foreach ($module in 'shared','connection-state','config','vm-read','vm-change','guest-catalog','id-catalog','resource-pool-catalog','resource-pool-model','resource-pool-read','resource-pool-tree','help','command') {
+foreach ($module in 'shared','connection-state','config','vm-read','vm-change','guest-catalog','id-catalog','resource-pool-catalog','resource-pool-model','resource-pool-search','resource-readings','disk-model','resource-pool-metrics','resource-pool-read','resource-pool-tree','help','command') {
     . (Join-Path $root "components/proxmox/$module.ps1")
 }
 function Reset-PoolFixture {

@@ -328,6 +328,7 @@ function Confirm-PmxAmberPlan {
         # native command is deliberate PowerFlow behaviour and must stay.
         [AllowEmptyString()][string]$NativeCommand = '',
         [string[]]$Warnings = @(),
+        [string]$Question = 'Proceed?',
         [switch]$Json,
         [switch]$DryRun
     )
@@ -363,7 +364,7 @@ function Confirm-PmxAmberPlan {
         Write-Host '  ❌ Refused: this change requires an interactive terminal.' -ForegroundColor Red
         return $false
     }
-    $answer = Read-Host 'Proceed? [y/N]'
+    $answer = Read-Host "$(ConvertTo-PmxDisplayText $Question) [y/N]"
     return [string]::Equals($answer, 'y', [StringComparison]::OrdinalIgnoreCase)
 }
 

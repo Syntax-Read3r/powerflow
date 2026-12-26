@@ -11,12 +11,12 @@ try {
     # no-dependency path avoids invoking the Windows Scoop prerequisite check.
     & (Join-Path $repo 'install.ps1') -Prefix $repo -Platform linux -Yes -NoDeps 6>$null
     $manifest = Get-Content -LiteralPath (Join-Path $fixtureRoot '.powerflow-manifest.json') -Raw | ConvertFrom-Json
-    $paths = @('platform/common/proxmox-management.ps1','platform/common/ssh-session.ps1',
+    $paths = @('platform/common/proxmox-management.ps1','platform/common/proxmox-metrics.ps1','components/help/catalog.ps1','platform/common/ssh-session.ps1',
         'platform/common/container.ps1','platform/common/reachability.ps1','platform/common/proxmox-resource-pools.ps1','components/network/servers.ps1',
         'platform/common/proxmox-first-boot.ps1','components/proxmox/clone-deployment.ps1','components/proxmox/first-boot.ps1',
         'platform/linux/first-boot/host.ps1','platform/linux/first-boot/jobs.ps1','platform/linux/first-boot/install.sh',
         'platform/windows/adapters/proxmox-management.ps1','platform/linux/adapters/proxmox-management.ps1')
-    $paths += @('catalog','model','read','change','tree' | ForEach-Object { "components/proxmox/resource-pool-$_.ps1" })
+    $paths += @('catalog','model','read','change','tree','metrics','search' | ForEach-Object { "components/proxmox/resource-pool-$_.ps1" })
     $paths += @('catalog','model','read','change','live' | ForEach-Object { "components/proxmox/id-$_.ps1" })
     $paths += @('platform/common/proxmox-register.ps1','platform/linux/adapters/proxmox-register.ps1','platform/windows/adapters/proxmox-register.ps1')
     $paths += @('components/proxmox/console.ps1','components/proxmox/console-inventory.ps1',

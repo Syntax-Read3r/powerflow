@@ -192,7 +192,7 @@ if ($Force) { $Yes = $true }   # -Force kept for backward compatibility
 
 if (!$Prefix -and (!$PSScriptRoot -or !(Test-Path -LiteralPath (Join-Path $PSScriptRoot 'components')))) {
     # A standalone bootstrap is pinned to the release that shipped it.
-    $bootstrapVersion='5.9.5'
+    $bootstrapVersion='5.9.6'
     if ($ExpectedVersion -and $ExpectedVersion -cne $bootstrapVersion) { throw 'The selected release does not match this bootstrap.' }
     $selected=Get-PFReleaseSelection $bootstrapVersion
     $code=Invoke-PFReleaseInstall $selected $ExpectedVersion -AssumeYes:$Yes -SkipDeps:$NoDeps -OfferKey:$YubiKey -StageRoot $StageRoot

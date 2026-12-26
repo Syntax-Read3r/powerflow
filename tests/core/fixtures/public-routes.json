@@ -1,5 +1,5 @@
 {
-  "baseline": "5.9.4",
+  "baseline": "5.9.5",
   "registered": [
     "..", "~", "alias", "archive",
     "back", "bg", "changegroup", "changemode",
@@ -72,5 +72,34 @@
     "zfs verify"
   ],
   "shortcuts": ["pfw update", "pfw new <version>", "pfw new", "pfw check", "pfw version", "pfw status", "pfw help [topic]", "pfw find", "pfw reminders", "pfw recovery"],
-  "reviewedAdditions": []
+  "reviewedAdditions": [
+    "pfw help --all",
+    "pmx -tsmc",
+    "pmx pool mv <vm> <pool>",
+    "pmx -t",
+    "pmx -s",
+    "pmx -c",
+    "pmx -ts",
+    "pmx -tm",
+    "pmx -tc",
+    "pmx -tsm",
+    "pmx -tsc",
+    "pmx -tmc",
+    "pfw keys",
+    "pfw edit profile",
+    "pfw edit starship",
+    "pfw path add <folder> [--system]",
+    "pfw system [setting]",
+    "pfw font status",
+    "pfw font install",
+    "pfw startup apps",
+    "pfw startup apps list",
+    "pfw startup apps open",
+    "pfw startup apps add <path>",
+    "pfw edit terminal",
+    "pfw autostart [status]",
+    "pfw autostart on",
+    "pfw autostart off",
+    "pfw bash"
+  ]
 }

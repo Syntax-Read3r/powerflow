@@ -1,5 +1,9 @@
 # Proxmox with PowerFlow
 
+Start with `pfw -h pmx` for a topic index or `pfw -h pmx console` for a guided
+walkthrough. The [resource tree and pool guide](proxmox-resource-pools.md)
+explains `pmx -tsmc`, JSON coverage and `pmx pool mv`.
+
 Run `pmx help` on Windows or Linux for the complete offline reference. Inline
 `--help`, `-h` and `/?` show that same reference, even on an incomplete command.
 Help subgroups have been retired. Extra words after `pmx help` produce a short

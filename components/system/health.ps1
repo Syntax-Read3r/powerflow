@@ -1127,3 +1127,13 @@ Set-Alias pc-hostname pc-name
 Register-PFCommand -Name 'pc-name' -Section '🖥️ MACHINE HEALTH' -Aliases @('pc-hostname') `
     -Synopsis 'rename this machine, keeping /etc/hosts in step so sudo stays fast' `
     -Example 'pc-name web-prod'
+
+function Get-PFHealthHelpActions {
+    New-PFHelpAction 'pc-whoami --ram' 'Inspect memory usage' 'pc-whoami --ram [program]'
+    New-PFHelpAction 'pc-whoami --storage' 'Show the storage report'
+    New-PFHelpAction 'pc-whoami --power' 'Inspect power settings'
+    New-PFHelpAction 'pc-whoami --crashes' 'Review recent crashes' 'pc-whoami --crashes [--days N]'
+    New-PFHelpAction 'pc-whoami --bios' 'Inspect firmware information'
+    New-PFHelpAction 'pc-cap restore' 'Restore the previous CPU cap'
+    New-PFHelpAction 'shutdown cancel' 'Cancel a scheduled shutdown' -Aliases @('s c')
+}

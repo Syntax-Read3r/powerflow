@@ -54,10 +54,10 @@ try {
     Start-PoolCase
     Assert-NoWrite (Get-PoolText {pmx pool move 207 Media}) 'LXC'
     Assert-NoWrite (Get-PoolText {pmx pool move 299 Media}) 'not found'
-    Assert-NoWrite (Get-PoolText {pmx pool move 204 Absent}) 'Destination'
+    Assert-NoWrite (Get-PoolText {pmx pool move 204 Other/Absent}) 'parent'
     Assert-NoWrite (Get-PoolText {pmx pool create Web/Demo}) 'already exists'
     Assert-NoWrite (Get-PoolText {pmx pool create Other/Demo}) 'parent'
-    Assert-NoWrite (Get-PoolText {pmx pool create web}) 'case'
+    Assert-NoWrite (Get-PoolText {pmx pool create web}) 'already exists'
     Assert-NoWrite (Get-PoolText {pmx pool move 204 Web/Demo}) 'already a member'
     $script:allowMove=$false
     Assert-NoWrite (Get-PoolText {pmx pool move 204 Development}) 'support'
@@ -99,6 +99,21 @@ try {
     }
     Write-PmxTestPass 'PF54-046..047,052..053,056,063 create root/child, first assignment, running guest, transfer and repeat'
 
+    Start-PoolCase
+    Assert-OneWrite (Get-PoolText {pmx pool mv 205 d_e.mo}) 'Verified'
+    Assert-PmxTest ($script:writes[0] -cmatch 'Web/Demo') 'Lost stored path'
+    Start-PoolCase
+    $script:onConfirm={ $script:sample.poolList += [pscustomobject]@{poolid='Demo'} }
+    Assert-NoWrite (Get-PoolText {pmx pool mv 205 demo}) 'revalidation'
+    Start-PoolCase
+    $result=Get-PoolText {pmx pool mv 205 web/Reports}
+    Assert-PmxTest ($result -match 'Verified' -and $script:approvals -eq 1 -and $script:writes.Count -eq 2 -and $script:writes[0] -cmatch 'create .*Web/Reports') "Combined plan $result"
+    Start-PoolCase
+    $script:afterWrite={ $script:digest='b'*40 }
+    Assert-OneWrite (Get-PoolText {pmx pool mv 205 web/Reports}) 'left it in place'
+    Start-PoolCase
+    $script:afterWrite={ $script:applyFake=$false }
+    Assert-PmxTest ((Get-PoolText {pmx pool mv 205 web/Reports}) -match 'membership is unverified' -and $script:writes.Count -eq 2) 'Partial result'
     foreach ($command in 'create Web/Reports','move 204 Development') {
         $tokens=$command.Split(' ')
         foreach ($decline in @($false,$null,'escape')) {
@@ -170,6 +185,45 @@ try {
     $script:afterWrite={ $script:sample.vmList[4].pool='Web/Reports' }
     Assert-OneWrite (Get-PoolText {pmx pool create Web/Reports}) 'Unverified'
     Write-PmxTestPass 'PF54-050,060..062,066 changed identity, parent, source, configuration, destination and verification races'
+
+    Start-PoolCase
+    Assert-OneWrite (Get-PoolText {pmx pool mv 204 dev}) 'direct member of Development\.'
+    # Exercise selectors with controlled terminal responses. No real processes or prompts.
+    & {
+        $pools=@{ 'North'=1; 'South'=1; 'North/Dev-Ops'=1; 'South/Dev_Ops'=1; 'Media'=1 }
+        $model=@{Pools=$pools; OrderedIds=@($pools.Keys | Sort-Object)}
+        $choices=@('North/Dev-Ops','South/Dev_Ops')
+        $options=@{DryRun=$true}
+        Assert-PmxTest ((Find-PmxPoolPath $model devops $options).Paths.Count -eq 2) 'Ambiguous dry run'
+        Assert-PmxTest ((Find-PmxPoolPath $model north/dop $options).Path -ceq $choices[0]) 'Scoped subsequence'
+        Assert-PmxTest ((Find-PmxPoolPath $model south/Media $options).Tier -eq 'missing') 'No cross-branch match'
+        Assert-PmxTest ((Find-PmxPoolPath $model Medai $options).Error -match 'Media') 'Typo must not create'
+        function Test-PmxPoolInteractive { $true }
+        function Test-PmxCanPick { $true }
+        function fzf {
+            $lines=@($input)
+            Assert-PmxTest ('--query' -in $args) 'Missing search query'
+            $global:LASTEXITCODE=$pickerCode
+            if ($forged) { 'forged' } else { $lines[-1] }
+        }
+        $pickerCode=0
+        Assert-PmxTest ((Find-PmxPoolPath $model devops @{}).Path -ceq $choices[1]) 'Picker choice'
+        Assert-PmxTest ((Find-PmxPoolPath $model Medai @{}).Tier -eq 'suggestion') 'Explicit typo selection'
+        foreach ($pickerCode in 1,2,130) {
+            Assert-PmxTest (!!(Find-PmxPoolPath $model devops @{}).Error) 'No fallback after picker failure'
+        }
+        $pickerCode=0
+        $forged=$true
+        Assert-PmxTest (!!(Find-PmxPoolPath $model devops @{}).Error) 'Forged picker row'
+        function Test-PmxCanPick { $false }
+        function Read-Host { $answerFromTest }
+        foreach ($answerFromTest in '','0','3','garbage') {
+            Assert-PmxTest (!!(Select-PmxPoolPath $choices devops $false 6>$null).Error) 'Invalid number'
+        }
+        $answerFromTest='2'
+        Assert-PmxTest ((Select-PmxPoolPath $choices devops $false 6>$null).Path -ceq $choices[1]) 'Numbered picker'
+    }
+    Write-PmxTestPass 'Scoped search, typos, picker cancellation and forged selections'
 
     $audit=Get-Content -LiteralPath $script:auditPath -Raw
     Assert-PmxTest ($audit -notmatch 'private-|Web|Development|target@|11111111|aaaaaaa' -and $audit -match '"dryRun":true' -and $audit -match 'observed-unconfirmed' -and $audit -match 'verified') 'Unsafe audit or missing result'

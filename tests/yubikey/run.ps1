@@ -15,6 +15,7 @@ try {
     . "$root/platform/$PowerFlowOS/adapters/packages.ps1"
     . "$root/platform/$PowerFlowOS/adapters/yubikey.ps1"
     . "$root/components/help/registry.ps1"
+    . "$root/components/help/catalog.ps1"
     . "$root/components/core/dependencies.ps1"
     . "$root/components/shared/flags.ps1"
     . "$root/components/shared/terminal.ps1"
@@ -62,7 +63,7 @@ try {
     }
     & {
         function Get-TempPath { $fixture }
-        function fzf { $input | Where-Object { $_ -match '^yubi reset --dry-run\t' } }
+        function fzf { $global:LASTEXITCODE=0; $input | Where-Object { $_ -match '^yubi reset --dry-run\t' } }
         function Test-PFHelpBrowserAvailable { $true }
         Assert-Yubi ((Invoke-Scenario { pwsh-h -a }) -ceq $reference) 'Y02 browser selection passive'
     }

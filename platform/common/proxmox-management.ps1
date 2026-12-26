@@ -113,6 +113,8 @@ function New-PmxManagementQueryTokens {
             if ($Parameters.Count) { return New-PmxManagementTokenResult $false @() "Query '$name' takes no parameters." }
             @()
         }
+        'node-zfs'      { @('Node') }
+        'vm-fsinfo'     { @('Vmid','Node') }
         'node-status'   { @('Node') }
         'storage-list'  { @('Node') }
         'bridge-list'   { @('Node') }
@@ -142,6 +144,11 @@ function New-PmxManagementQueryTokens {
         }
         'node-list' {
             return New-PmxManagementTokenResult $true @('pvesh', 'get', '/nodes', '--output-format', 'json') ''
+        }
+        'node-zfs' {
+            $node=Get-PmxManagementNode $Parameters
+            if (!$node.Success) { return New-PmxManagementTokenResult $false @() $node.Error }
+            return New-PmxManagementTokenResult $true @('pvesh','get',"/nodes/$($node.Value)/disks/zfs",'--output-format','json') ''
         }
         'node-status' {
             $node = Get-PmxManagementNode $Parameters
@@ -197,7 +204,7 @@ function New-PmxManagementQueryTokens {
             }
             return New-PmxManagementTokenResult $true (@('qm','guest','exec',$vmid,'--timeout','15','--') + $readTokens) ''
         }
-        { $_ -in @('vm-config', 'vm-status', 'snapshot-list') } {
+        { $_ -in @('vm-config', 'vm-status', 'vm-fsinfo', 'snapshot-list') } {
             $required = Get-PmxManagementRequiredParameter $Parameters 'Vmid'
             if (-not $required.Success) { return New-PmxManagementTokenResult $false @() $required.Error }
             $vmid = ConvertTo-PmxManagementVmid $required.Value
@@ -205,6 +212,7 @@ function New-PmxManagementQueryTokens {
             $node = Get-PmxManagementNode $Parameters
             if (-not $node.Success) { return New-PmxManagementTokenResult $false @() $node.Error }
             $path = switch ($name) {
+                'vm-fsinfo'    { "/nodes/$($node.Value)/qemu/$vmid/agent/get-fsinfo" }
                 'vm-config'     { "/nodes/$($node.Value)/qemu/$vmid/config" }
                 'vm-status'     { "/nodes/$($node.Value)/qemu/$vmid/status/current" }
                 'snapshot-list' { "/nodes/$($node.Value)/qemu/$vmid/snapshot" }

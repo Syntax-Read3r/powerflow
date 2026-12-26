@@ -533,3 +533,8 @@ Register-PFCommand -Name 'storage docker' -Section '🗄️ DISK RECLAIM' `
     -Synopsis 'reclaimable container space, per the daemon' -Example 'storage docker'
 Register-PFCommand -Name 'storage root' -Section '🗄️ DISK RECLAIM' `
     -Synopsis 'which drive could hold what grows, and what is still on the system one' -Example 'storage root --educate'
+
+function Get-PFStorageHelpActions {
+    New-PFHelpAction 'storage <volume>' 'Size the immediate children of a volume'
+    New-PFHelpAction 'storage help' 'Read disk usage options'
+}

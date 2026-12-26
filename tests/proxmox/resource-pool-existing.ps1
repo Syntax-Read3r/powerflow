@@ -18,7 +18,7 @@ foreach ($empty in 'Empty-A','Empty-B') {
 }
 $templates = pmx pool status Library -j | ConvertFrom-Json
 Assert-PmxTest ($templates.totals.templates -eq 2 -and ($templates.guests.vmid -join ',') -eq '306,307' -and (pmx pool status Business/Blue-Team -j | ConvertFrom-Json).guests[0].vmid -eq 301) 'E4 exact identity'
-Assert-PmxTest ((pmx pool status Business/Green-Team -j | ConvertFrom-Json).guests[0].vmid -eq 302 -and (pmx pool status Business/green-Team -j | ConvertFrom-Json).coverage -eq 'unavailable') 'E4 exact sibling and wrong case'
+Assert-PmxTest ((pmx pool status Business/Green-Team -j | ConvertFrom-Json).guests[0].vmid -eq 302 -and (pmx pool status Business/green-Team -j | ConvertFrom-Json).guests[0].vmid -eq 302) 'E4 case-insensitive lookup with stored spelling'
 if (!$ReadsOnly) {
     . (Join-Path $root 'components/proxmox/resource-pool-change.ps1')
     function Write-PmxAuditRecord {}

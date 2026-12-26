@@ -27,6 +27,7 @@ function Get-PFYubiCatalog {
 }
 
 function Get-PFYubiWidth {
+    if (Test-Path Function:Get-PFView) { return (Get-PFView).Width }
     try { $width = $Host.UI.RawUI.WindowSize.Width } catch { $width = 0 }
     if ($width -lt 32) { return 80 }
     return $width
