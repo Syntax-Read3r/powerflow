@@ -62,6 +62,7 @@ foreach ($width in 40,80,120) {
     $script:measuredWidth=$width
     function Get-PFTerminalCapabilities { @{Width=$script:measuredWidth;Color=$false;Unicode=$false;Box=$false} }
     $text=Get-HelpText { pfw help }
+    if ($text -notmatch '\bNavigation\b' -or $text -notmatch 'Command manual') { throw "Missing manual headings at $width" }
     if ($text -match '\x1b' -or $text -notmatch 'pmx console --check' -or $text -notmatch 'pfw edit profile') { throw "Manual $width" }
     foreach ($line in $text.Split("`n")) { if ((Get-PFCells $line) -gt $width) { throw "Overflow $width $line" } }
 }

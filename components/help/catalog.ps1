@@ -128,7 +128,7 @@ function Get-PFHelpIndex {
         ,@('Servers & containers','yubi','YubiKey setup and SSH keys','yubi status','YubiKey')
         ,@('Servers & containers','dkr','Docker containers','dkr inspect demo','^dkr')
         ,@('Servers & containers','pman','Podman containers','pman stores','^pman')
-        ,@('Files & system','nav','Projects and bookmarks','nav roots','NAVIGATION')
+        ,@('Files & system','nav','Navigation and bookmarks','nav roots','NAVIGATION')
         ,@('Files & system','file-ops','List, copy and move files','ls --tree','FILE OPERATIONS')
         ,@('Files & system','storage','Disk usage and large files','storage report','DISK RECLAIM')
         ,@('Files & system','health','Machine health and power','pc-whoami --ram','MACHINE HEALTH')
