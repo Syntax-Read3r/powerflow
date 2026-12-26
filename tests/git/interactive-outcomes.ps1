@@ -3,19 +3,21 @@ $repo=(Resolve-Path "$PSScriptRoot/../..").Path
 function Register-PFCommand {}
 . "$repo/components/git/interactive.ps1"
 . "$repo/components/git/branches.ps1"
+# Keep simulated native failures inside this script. Actions reads the
+# caller's final native exit code even when every assertion succeeded.
 $log=[Collections.Generic.List[string]]::new()
 $expected='b'*40
 function git {
     $log.Add("$args")
-    $global:LASTEXITCODE=0
+    $script:LASTEXITCODE=0
     switch ($args[0]) {
         'log' { "* | `u{1f}$expected`u{1f}bbbbbbb misleading deadbeef" }
         'branch' { $branches }
-        'checkout' { if ($failCheckout) { $global:LASTEXITCODE=1 } }
+        'checkout' { if ($failCheckout) { $script:LASTEXITCODE=1 } }
         default { throw 'Unexpected Git action' }
     }
 }
-function fzf { $global:LASTEXITCODE=$pickerCode; if (!$pickerCode) { $input } }
+function fzf { $script:LASTEXITCODE=$pickerCode; if (!$pickerCode) { $input } }
 function Copy-ToClipboard { param($Value) $log.Add("copy:$Value") }
 $pickerCode=0
 git-p 6>$null

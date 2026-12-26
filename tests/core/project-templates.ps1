@@ -4,13 +4,17 @@ $script:DB_USERNAME='SENTINEL-username'
 $root=[IO.Directory]::CreateTempSubdirectory('pf-generator-').FullName
 Push-Location -LiteralPath $root
 try {
-    & {
-        function node { $global:LASTEXITCODE=0; 'v20.0.0' }
-        function npm { throw 'Unexpected npm' }
-        function npx { throw 'Unexpected npx' }
-        function fzf { $global:LASTEXITCODE=130 }
-        Assert-Core (((create-next 6>&1) -join ' ') -match 'cancelled') 'cancelled creation before npx'
-    }
+    # A simulated cancellation must not become the runner's process status.
+    $beforeCancel=$global:LASTEXITCODE
+    try {
+        & {
+            function node { $global:LASTEXITCODE=0; 'v20.0.0' }
+            function npm { throw 'Unexpected npm' }
+            function npx { throw 'Unexpected npx' }
+            function fzf { $global:LASTEXITCODE=130 }
+            Assert-Core (((create-next 6>&1) -join ' ') -match 'cancelled') 'cancelled creation before npx'
+        }
+    } finally { $global:LASTEXITCODE=$beforeCancel }
     $out=(Write-PFProjectTemplates 'demo-app' *>&1) -join ' '
     Assert-Core ($out -notmatch 'SENTINEL') 'no credential in diagnostics'
     foreach ($entry in (Get-PFProjectTemplates 'demo-app').Keys) {
@@ -33,8 +37,10 @@ try {
             git check-ignore -q -- $name
             Assert-Core ($LASTEXITCODE -eq 0) 'local environment ignored'
         }
-        git check-ignore -q -- .env.example
-        Assert-Core ($LASTEXITCODE -eq 1) 'example trackable'
+        # Ask Git which environment files it can stage. A successful check
+        # returns zero and the example must be the only visible file.
+        $visible=@(git ls-files --others --exclude-standard -- '.env*')
+        Assert-Core ($LASTEXITCODE -eq 0 -and $visible.Count -eq 1 -and $visible[0] -ceq '.env.example') 'example trackable'
     }
     Set-Content .env.local 'existing'
     $failed=$false
