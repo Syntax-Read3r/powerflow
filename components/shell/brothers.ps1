@@ -35,7 +35,8 @@ function Invoke-Brother {
         return
     }
 
-    if (-not (Get-Command $Real -CommandType Application -ErrorAction SilentlyContinue)) {
+    $application = Get-Command $Real -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $application) {
         Write-Host "❌ '$Real' is not available on this system." -ForegroundColor Red
         if ($script:PowerFlowOS -ne 'linux') {
             Write-Host "   This is a Linux command. The lesson still works:" -ForegroundColor DarkGray
@@ -44,7 +45,7 @@ function Invoke-Brother {
         return
     }
 
-    & $Real @Arguments
+    & $application.Source @Arguments
 
     $mode = Get-LessonMode
     if ($mode -ne 'off') {
@@ -79,7 +80,7 @@ function changegroup { Invoke-Brother -Real 'chgrp'  -Arguments $args }
 function defaultmode {
     param([string]$Mask)
 
-    if ($args -contains '-lesson' -or $Mask -match '^--?lesson$') {
+    if ($args -match '^--?lesson$' -or $Mask -match '^--?lesson$') {
         Show-Lesson -Command 'umask'
         return
     }

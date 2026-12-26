@@ -209,7 +209,7 @@ $assertions += 2
 # The version probe must gate on the exit code, not on stdout being non-empty — podman
 # populates stdout on the failure path by design.
 foreach ($platform in @('linux', 'windows')) {
-    $adapterText = Get-Content -LiteralPath (Get-ContainerAdapterPath $platform) -Raw
+    $adapterText = Get-ContainerAdapterSource $platform
     Assert-True ($adapterText -match 'if \(\$LASTEXITCODE -eq 0\) \{ \$version =') `
         "$platform : the version probe must gate on the exit code"
     Assert-True ($adapterText -notmatch "version --format '\{\{\.Server\.Version\}\}' 2>\`$null \| Select-Object") `
@@ -232,7 +232,7 @@ Write-Host "  containers hardening: $assertions assertions total" -ForegroundCol
 # (`podman --connection <name> ps`), so every store can be inspected without changing which is
 # default — that is what makes this answerable rather than a setting to flip.
 # ---------------------------------------------------------------------------------
-$adapterText = Get-Content -LiteralPath (Get-ContainerAdapterPath 'linux') -Raw
+$adapterText = Get-ContainerAdapterSource 'linux'
 $adapterCode = @($adapterText -split "`r?`n" | Where-Object { $_ -notmatch '^\s*#' }) -join "`n"
 
 # Reading another store must be read-only: no `machine set`, no context switching.

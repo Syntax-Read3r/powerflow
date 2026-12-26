@@ -506,6 +506,10 @@ jobs:
         shell: pwsh
         run: ./tests/navigation/run.ps1
 
+      - name: Shell routing, lessons and terminal outcomes
+        shell: pwsh
+        run: ./tests/shell/run.ps1
+
       # The red marker is the one piece of output that has to stay trustworthy. Spend it on
       # a user who simply changed their mind and they learn to scan past it — and the next
       # time it means something, they will. An audit of this tree found 107 messages naming

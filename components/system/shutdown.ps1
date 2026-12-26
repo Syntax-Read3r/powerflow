@@ -76,17 +76,7 @@ function s {
         [string[]]$Args
     )
 
-    # Cancel: ONLY "s c"
-    if ($Args.Count -eq 1 -and $Args[0] -eq 'c') {
-        if (Stop-Shutdown) {
-            Write-Host "✅ Shutdown cancelled" -ForegroundColor Green
-        } else {
-            Write-Host "❌ Failed to cancel shutdown (is one scheduled?)" -ForegroundColor Red
-        }
-        return
-    }
-
-    # For scheduling, forward to shutdown (full function)
+    if ($Args.Count -eq 1 -and $Args[0] -eq 'c') { return shutdown cancel }
     shutdown @Args
 }
 

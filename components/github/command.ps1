@@ -153,10 +153,10 @@ function gh-l-reset {
     Write-PFGitHubMigration 'gh-l-reset' 'github token reset'
     Invoke-PFGitHubCommand -Argv (@('token', 'reset') + $args)
 }
-Register-PFCommand -Name 'gh-l' -Section '🐙 GITHUB BROWSER' -Synopsis 'compatibility: use github to browse and clone repositories' -Example 'github 50 --oldest'
-Register-PFCommand -Name 'gh-l-org' -Section '🐙 GITHUB BROWSER' -Synopsis 'compatibility: use github org to browse an organization' -Example 'github org my-team'
-Register-PFCommand -Name 'gh-l-status' -Section '🐙 GITHUB BROWSER' -Synopsis 'compatibility: use github token status'
-Register-PFCommand -Name 'gh-l-reset' -Section '🐙 GITHUB BROWSER' -Synopsis 'compatibility: use github token reset'
+Register-PFCommand -Name 'gh-l' -Section '🐙 GITHUB BROWSER' -Synopsis 'compatibility: use github to browse and clone repositories' -Example 'github 50 --oldest' -ManualParent 'github'
+Register-PFCommand -Name 'gh-l-org' -Section '🐙 GITHUB BROWSER' -Synopsis 'compatibility: use github org to browse an organization' -Example 'github org my-team' -ManualParent 'github' -ManualHint '→ github org'
+Register-PFCommand -Name 'gh-l-status' -Section '🐙 GITHUB BROWSER' -Synopsis 'compatibility: use github token status' -ManualParent 'github' -ManualHint '→ github token status'
+Register-PFCommand -Name 'gh-l-reset' -Section '🐙 GITHUB BROWSER' -Synopsis 'compatibility: use github token reset' -ManualParent 'github' -ManualHint '→ github token reset'
 
 # Re-loading our own function is safe; another command must not be silently shadowed.
 $_pf_existingGithub = Get-Command github -ErrorAction SilentlyContinue

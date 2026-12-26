@@ -586,8 +586,8 @@ function git-rl {
     Write-PFReleaseMigration 'git-rl'
     Invoke-PFParamCommand -Target 'Invoke-PFRelease' -Command 'git-rl' -Argv $args
 }
-Register-PFCommand -Name 'git-rl' -Section '🚀 RELEASE WORKFLOWS' -Synopsis 'compatibility: use release; legacy help flags still open setup' -Example 'release · release setup'
-Register-PFCommand -Name 'git-release' -Section '🚀 RELEASE WORKFLOWS' -Synopsis 'compatibility: use release; legacy help flags still open setup' -Example 'release help'
+Register-PFCommand -Name 'git-rl' -Section '🚀 RELEASE WORKFLOWS' -Synopsis 'compatibility: use release; legacy help flags still open setup' -Example 'release · release setup' -ManualParent 'release' -ManualHint '-h opens setup'
+Register-PFCommand -Name 'git-release' -Section '🚀 RELEASE WORKFLOWS' -Synopsis 'compatibility: use release; legacy help flags still open setup' -Example 'release help' -ManualParent 'release' -ManualHint '-h opens setup'
 
 $_pf_existingRelease = Get-Command release -ErrorAction SilentlyContinue
 if ($_pf_existingRelease -and ($_pf_existingRelease.CommandType -ne 'Function' -or

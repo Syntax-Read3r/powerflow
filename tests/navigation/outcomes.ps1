@@ -94,3 +94,44 @@ Assert-True ($codeOnly -notmatch '❌ Cancelled') 'the red-cross cancellation me
 Assert-True ($src -match '❌ Cancelled') 'and survives in a comment, so the reason it was wrong is not lost'
 
 Write-Host 'OK - nav separates selection, cancellation and no-match, and names the near miss.'
+
+& {
+    function Register-PFCommand {}
+    . "$repo/components/navigation/directory.ps1"
+    $fixture=[IO.Directory]::CreateTempSubdirectory('pf-parents-').FullName
+    $deep=[IO.Directory]::CreateDirectory("$fixture/a/b/c/d").FullName
+    $navCalls=[Collections.Generic.List[string]]::new()
+    function nav { $navCalls.Add("$args") }
+    function Show-TestListing { $navCalls.Add('listing') }
+    Set-Alias ls Show-TestListing -Scope Local -Force
+    Push-Location $deep
+    try {
+        foreach ($depth in 1..4) {
+            Set-Location -LiteralPath $deep
+            $cmd='.'*($depth+1)
+            $expected=$deep
+            foreach ($i in 1..$depth) { $expected=Split-Path $expected -Parent }
+            & $cmd 'two' 'words' 6>$null
+            Assert-True ((Get-Location).Path -eq $expected) "depth $depth"
+            Assert-True ($navCalls[-2] -eq 'two words' -and $navCalls[-1] -eq 'listing') 'unresolved target fallback'
+        }
+        Set-Location -LiteralPath $deep
+        Set-Location ..
+        Set-Location ..
+        back 6>$null
+        Assert-True ((Get-Location).Path -eq (Split-Path $deep -Parent)) 'normal location history'
+        cd- 6>$null
+        Assert-True ((Get-Location).Path -eq $deep) 'repeated previous location'
+        $gone=[IO.Directory]::CreateDirectory("$fixture/gone").FullName
+        Set-Location -LiteralPath $gone
+        Set-Location -LiteralPath $deep
+        Remove-Item -LiteralPath $gone
+        Assert-True (((back 6>&1) -join ' ') -match 'no longer available') 'deleted history entry'
+        Assert-True ((Get-Location).Path -eq $deep) 'failed back leaves location intact'
+    } finally {
+        Pop-Location
+        if ((Split-Path $fixture -Leaf) -like 'pf-parents-*' -and (Split-Path $fixture -Parent) -eq [IO.Path]::GetTempPath().TrimEnd('\','/')) {
+            Remove-Item -LiteralPath $fixture -Recurse -Force
+        }
+    }
+}

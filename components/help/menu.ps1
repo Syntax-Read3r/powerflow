@@ -76,7 +76,7 @@ function Show-PFHelpMenu {
         }
 
         # 4. Substring match over names + synopses — a search, effectively.
-        $near = @($reg | Where-Object { $_.Name -match [regex]::Escape($Topic) -or $_.Synopsis -match [regex]::Escape($Topic) })
+        $near = @($reg | Where-Object { $_.Name -match [regex]::Escape($Topic) -or ($_.Aliases -join ' ') -match [regex]::Escape($Topic) -or $_.Synopsis -match [regex]::Escape($Topic) })
         if ($near.Count -gt 0) {
             Write-Host ""
             Write-Host "🔍 Commands matching '$Topic':" -ForegroundColor Cyan
@@ -122,12 +122,12 @@ function Show-PFHelpRows {
 # a Linux box never sees Windows-only rows and vice-versa.
 function Show-PFManual {
     # Legacy destructive shortcuts stay searchable and have full detail pages.
-    $reg  = @(Get-PFCommandRegistry | Where-Object { $_.Name -notin 'git-f','git-next' })
+    $reg  = @(Get-PFManualEntries)
     $rule = '─' * 54
 
     Write-Host ""
     Write-Host "  PowerFlow Command Manual" -NoNewline -ForegroundColor Cyan
-    Write-Host "   v$script:POWERFLOW_VERSION · $($reg.Count) commands" -ForegroundColor DarkGray
+    Write-Host "   v$script:POWERFLOW_VERSION · $($reg.Count) entries" -ForegroundColor DarkGray
     Write-Host "  $rule" -ForegroundColor DarkGray
     Write-Host "  Scroll to read.  " -NoNewline -ForegroundColor DarkGray
     Write-Host "pwsh-h <name>" -NoNewline -ForegroundColor Green
@@ -175,6 +175,19 @@ function Show-PFManualChapter {
         if ($aliasStr) { Write-Host $aliasStr -NoNewline -ForegroundColor DarkGray }
         Write-Host (' ' * [Math]::Max(1, $w - $labelLen)) -NoNewline
         Write-Host $c.Synopsis -ForegroundColor Gray
+        if ($c.PSObject.Properties['Related']) {
+            $line = ''
+            $width = Get-PFNoticeWidth
+            foreach ($label in $c.Related) {
+                if ($line -and $line.Length + $label.Length + 11 -gt $width) {
+                    Write-PFNoticeLine "      $line" -Color DarkGray
+                    $line = ''
+                }
+                if ($line) { $line += '  ·  ' }
+                $line += $label
+            }
+            Write-PFNoticeLine "      $line" -Color DarkGray
+        }
         if ($c.Name -in 'pfw','powerflow') {
             foreach ($spelling in $script:PFShortNames) {
                 $line=''
@@ -252,7 +265,7 @@ function Get-PFHelpBrowserRows {
             continue
         }
         if ($entry.Name -eq 'yubi') { Get-PFYubiCatalog; continue }
-        $entry | Select-Object *, @{n='Id';e={$_.Name}}, @{n='Search';e={''}}
+        $entry | Select-Object *, @{n='Id';e={$_.Name}}, @{n='Search';e={$_.Aliases -join ' '}}
     }
 }
 

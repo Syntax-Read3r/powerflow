@@ -96,27 +96,36 @@ function Write-PFNothingFound {
     native call, and in some hosts even a Write-Host — replaces it. Capturing late is the same
     bug as not capturing at all, only harder to see.
 
-    Returns $true/$false so the caller can decide what to print. It deliberately does NOT
-    print a success message itself: what success means differs per command, and a shared
-    "done!" is exactly the kind of message that ends up lying.
+    Preserve the legacy stream of output followed by a Boolean. To test success
+    separately, pass -Output ([ref]$lines). Never cast a payload array to Boolean.
 #>
 function Invoke-PFNativeStep {
     param(
         [Parameter(Mandatory)][scriptblock]$Do,
         [Parameter(Mandatory)][string]$What,
-        [switch]$Quiet
+        [switch]$Quiet,
+        [ref]$Output
     )
 
-    & $Do
-    $code = $LASTEXITCODE
-
-    # A scriptblock that ran no native command at all leaves $LASTEXITCODE untouched from
-    # whatever came before. Treat "no code" as success rather than inheriting a stale one.
-    if ($null -eq $code) { return $true }
-    if ($code -eq 0) { return $true }
-
-    if (-not $Quiet) {
-        Write-PFFailure -Message "$What failed (exit $code)." -Hint 'The command output above says why.'
+    # Native calls update the global automatic variable. Preserve the caller's
+    # previous result when no program ran, even after a previous failure.
+    $before = $global:LASTEXITCODE
+    $global:LASTEXITCODE = $null
+    try {
+        $ErrorActionPreference = 'Stop'
+        $PSNativeCommandUseErrorActionPreference = $false
+        if ($PSBoundParameters.ContainsKey('Output')) {
+            $Output.Value = @()
+            $Output.Value = @(& $Do)
+        } else { & $Do }
+        $code = $global:LASTEXITCODE
+    } catch {
+        if (!$Quiet) { Write-PFFailure -Message "$What failed." -Hint $_.Exception.Message }
+        return $false
+    } finally {
+        if ($null -eq $global:LASTEXITCODE) { $global:LASTEXITCODE = $before }
     }
+    if ($null -eq $code -or $code -eq 0) { return $true }
+    if (!$Quiet) { Write-PFFailure -Message "$What failed (exit $code)." -Hint 'The command output above says why.' }
     return $false
 }

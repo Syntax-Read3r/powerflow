@@ -115,7 +115,10 @@ Assert-PmxTest ($null -eq $ok.Diagnostics) 'a successful result must not carry d
 
 # ---- 7. both adapters must expose the same helpers (CI parity) -----------------------
 foreach ($p in @('linux', 'windows')) {
-    $text = Get-Content -LiteralPath (Join-Path $root "platform/$p/adapters/proxmox-management.ps1") -Raw
+    $path = Join-Path $root "platform/$p/adapters/proxmox-management.ps1"
+    $text = & { . $path; (Get-Command ConvertFrom-PmxJsonPayload).ScriptBlock.File }
+    Assert-PmxTest ($text -eq (Resolve-Path "$root/platform/common/proxmox-management.ps1").Path) "$p shared parser"
+    $text = Get-Content -LiteralPath $text -Raw
     foreach ($fn in @('Protect-PmxDiagnosticText', 'Get-PmxParseDiagnostics', 'ConvertFrom-PmxJsonPayload')) {
         Assert-PmxTest ($text -match "(?m)^function $fn\b") "$p adapter is missing $fn"
     }

@@ -3,6 +3,13 @@
   "retired": [],
   "releases": [
     {
+      "version": "5.9.4",
+      "previous": "5.9.3",
+      "title": "Command discovery and reliability",
+      "fixesOnly": true,
+      "features": []
+    },
+    {
       "version": "5.9.3",
       "previous": "5.9.2",
       "title": "File, installation and Git safety",

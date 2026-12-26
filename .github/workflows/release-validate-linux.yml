@@ -141,6 +141,16 @@ jobs:
         shell: pwsh
         run: ./tests/network/run.ps1
 
+      - name: Shell routing, lessons and terminal outcomes
+        shell: pwsh
+        run: ./tests/shell/run.ps1
+
+      - name: Check navigation and Git action boundaries
+        shell: pwsh
+        run: |
+          ./tests/navigation/run.ps1
+          ./tests/git/run.ps1
+
       - name: 🧪 Parse every .ps1 under pwsh on Linux
         shell: pwsh
         run: |

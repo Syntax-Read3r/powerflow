@@ -308,8 +308,7 @@ Set-Alias clr clear                                 # Clear screen
 # nothing is both simpler and correct on both platforms.
 
 # ── pwsh-h registration ───────────────────────────────────────────────────────
-Register-PFCommand -Name 'ls'  -Section '📂 ENHANCED FILE OPERATIONS' -Synopsis 'pretty listing; GNU flags, --tree/--depth, and -<root> starting points' -Example 'ls -la · ls --recurse --depth 2 · ls -srv complete'
-Register-PFCommand -Name 'la'  -Section '📂 ENHANCED FILE OPERATIONS' -Synopsis 'ls -a: everything, dotfiles included'
-Register-PFCommand -Name 'll'  -Section '📂 ENHANCED FILE OPERATIONS' -Synopsis 'ls -lh: permissions, owner, size, date - composes with --tree/--depth' -Example 'll · ll --recurse --depth 2'
+Register-PFCommand -Name 'ls'  -Section '📂 ENHANCED FILE OPERATIONS' -Synopsis 'list files with GNU flags, --tree, --depth or a named root' -Example 'ls -la · ls --recurse --depth 2 · ls -srv complete'
+Register-PFCommand -Name 'la'  -Section '📂 ENHANCED FILE OPERATIONS' -Synopsis 'ls -a: everything, dotfiles included' -ManualParent 'ls' -ManualHint '= -a'
+Register-PFCommand -Name 'll'  -Section '📂 ENHANCED FILE OPERATIONS' -Synopsis 'ls -lh: permissions, owner, size, date - composes with --tree/--depth' -Example 'll · ll --recurse --depth 2' -ManualParent 'ls' -ManualHint '= -lh'
 Register-PFCommand -Name 'clr' -Section '📂 ENHANCED FILE OPERATIONS' -Synopsis 'clear the screen'
-

@@ -89,18 +89,11 @@ function Get-PmxConfiguredNetworkAdapters {
 function Get-PmxVmAgentConfiguration {
     param([Parameter(Mandatory)]$Config)
 
-    $value = Get-PmxObjectProperty $Config 'agent' $null
-    if ($null -eq $value -or "$value" -eq '') {
-        return [pscustomobject][ordered]@{ Configured = $false; Value = $null }
-    }
-    if ($value -is [bool]) {
-        return [pscustomobject][ordered]@{ Configured = [bool]$value; Value = "$value" }
-    }
-    $text = "$(ConvertTo-PmxDisplayText $value)".Trim().ToLowerInvariant()
-    $enabled = if ($text -match '(?:^|,)enabled=([01])(?:,|$)') {
-        $matches[1] -eq '1'
-    }
-    elseif ($text -match '^([01])(?:,|$)') { $matches[1] -eq '1' }
-    else { $true }
-    return [pscustomobject][ordered]@{ Configured = $enabled; Value = $text }
+    # Read the raw property directly. Pipeline output would unwrap a singleton array.
+    $value = $Config.agent
+    $setting = if ($null -eq $value -or ($value -is [string] -and !$value)) {
+        'Missing'
+    } else { Get-PmxAgentSetting -Value $value -AllowBoolean }
+    $text = if ($setting -ne 'Missing') { ConvertTo-PmxDisplayText $value }
+    return [pscustomobject][ordered]@{ Configured = ($setting -eq 'Enabled'); Value = $text; Setting = $setting }
 }

@@ -20,6 +20,7 @@ function Open-Path {
 function Open-Editor {
     param([Parameter(Mandatory)][string]$Path)
     code $Path
+    if ($LASTEXITCODE -ne 0) { throw 'The editor failed to open the file.' }
 }
 
 # Open a URL in the default browser

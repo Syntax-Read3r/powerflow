@@ -521,6 +521,12 @@ PowerFlow includes automated release workflows:
 
 ## 📚 Complete Feature Reference
 
+Start with `pwsh-h` for an overview. Try `pwsh-h -a` to search by a short name,
+or `pfw help git-rl` to check exactly what a familiar spelling does. The manual
+groups related commands. Each spelling keeps its own defaults and safety checks.
+For example, `release help` shows instructions while `git-rl -h` opens the setup
+workflow. Use `pmx help` for the full Proxmox reference.
+
 ### Smart Navigation & Bookmarks
 
 | Command               | Description                              |
@@ -538,7 +544,10 @@ PowerFlow includes automated release workflows:
 | `nav list`              | Interactive bookmark manager             |
 | `nav roots`             | Where a bare `nav` searches, plus every starting point |
 | `nav roots add /srv`    | Also search `/srv` (or `/opt`, `/mnt/data`, …) |
-| `..`, `...`, `....`     | Quick parent directory navigation        |
+| `..`, `...`, `....`, `.....` | Go up one to four levels. Try `... reports` to find a folder there |
+| `back` / `cd-` | Return through this PowerShell 7 session’s location history |
+| `here` / `copy-pwd` | Show the current folder summary or copy its path |
+| `open-pwd` | Request the file manager. `op` also works when no other command owns it |
 
 **Starting points** save you typing a path. The same names work on Windows and Linux:
 
@@ -563,15 +572,15 @@ kernel-backed pseudo-filesystem to navigate to. On Windows the folders are read 
 
 | Command           | Description                                          |
 | ----------------- | ---------------------------------------------------- |
-| `git-a`           | Beautiful add → commit → push workflow               |
+| `git-a`           | Review changes, enter a commit message and push. Escape stops before staging |
 | `release`          | Interactive release: bump version, commit, tag, push. Reads any project's own version file — `package.json`, `pyproject.toml`, `Cargo.toml`, `*.csproj`, `build.gradle`, `VERSION` — and keeps several in sync. In a project **not yet set up** for releases it says so and points at `release setup`, writing nothing |
 | `release setup`       | Set up `release` in **another** project. Confirms you are in the right folder first, then writes the walkthrough to `docs/release-help.md` **in that project** and copies an AI setup prompt to your clipboard. With an assistant open in the repo there is nothing to paste — point it at the file |
 | `release help` | Show usage without prompting, writing, or preparing a release |
 | `git-rb <commit>` | Create rollback branch from commit                   |
 | `git-rba`         | Rollback branch add-commit-push                      |
-
 | `git-l`           | Interactive log viewer with actions                  |
-| `git-b`           | Branch picker and manager                            |
+| `git-b`           | Branch picker. Deleting from origin requires separate confirmation |
+| `git-bd topic` | Delete a merged local branch. `git-bd-force topic` also deletes unmerged work |
 | `git-s`           | Interactive status viewer                            |
 
 ### File Operations
@@ -586,6 +595,9 @@ Whichever name you type is the one the messages use.
 
 | Command              | Description                                        |
 | -------------------- | -------------------------------------------------- |
+| `cf "one file.txt"` / `copy-file` | Copy one file path to the clipboard for paste |
+| `pf` / `paste-file` | Copy the file here, or give a destination folder. `pfw` manages PowerFlow |
+| `mv-c` | Cancel a held move without changing the clipboard |
 | `mvf <src> <dst>`    | Move or rename, like bash (`-f` force, `-n` never overwrite) |
 | `mvf <a> <b> <dir>/` | Move several files into a directory                |
 | `mvf <file>`         | ✂️ Cut for moving (1 arg = cut, 2+ = move)          |
@@ -818,11 +830,24 @@ week · turn off**. Piped/non-interactive shells get one quiet line, never a pro
 
 ### Terminal Management
 
-| Command             | Description                   |
-| ------------------- | ----------------------------- |
-| `open-nt`           | Open new Windows Terminal tab |
-| `next-t` / `prev-t` | Switch between tabs           |
-| `open-t <N>`        | Switch to specific tab        |
+Windows uses Windows Terminal. Linux tab commands need an active tmux session.
+Run `tmux` first if the command reports that there are no windows to manage.
+
+| Command | Description |
+| --- | --- |
+| `open-nt` | Request a new tab or tmux window running PowerShell in this folder |
+| `next-t` / `prev-t` | Switch between tabs |
+| `open-t 3` / `close-t 3` | Switch to or close a numbered tab from 1 to 9 |
+| `close-ct` | Exit the calling PowerShell session |
+| `send-keys` | Send explicit keystrokes to the active terminal |
+| `pwsh-exit` | On Linux, enter Bash and exit PowerShell when Bash finishes |
+| `open-ubuntu` / `open-nt wsl` | On Windows, use a unique visible Ubuntu profile |
+| `open-wsl-simple -ProfileName "Demo Linux"` | Choose the exact name of your Windows Terminal profile |
+
+WSL launchers use Windows Terminal’s settings file. From a local drive they
+print a quoted `cd` command and try to copy it after Terminal accepts the request.
+A failed clipboard write leaves the command on screen. These paths assume the
+standard `/mnt/<drive>` layout.
 
 ### Configuration
 

@@ -15,7 +15,7 @@
 # A ping answers "is the machine on?" — but the question being asked is "can I ssh
 # in?". Probing the port answers the real question and yields THREE states:
 #
-#   ✅ online    port accepts connections — ssh will work
+#   ✅ online    TCP port answered, login still unverified
 #   🟡 no-ssh    host answers ICMP but not the port — machine on, sshd down/blocked
 #   ⛔ offline   nothing answers — powered off, or the address is wrong
 #
@@ -57,37 +57,10 @@ function Test-ServerOnline {
         [int]$TimeoutMs = 1200
     )
 
-    $client = [System.Net.Sockets.TcpClient]::new()
-    try {
-        $task = $client.ConnectAsync($TargetHost, $Port)
-        if ($task.Wait($TimeoutMs) -and $client.Connected) { return 'online' }
-    } catch {} finally { $client.Dispose() }
-
-    # Port dead — does the MACHINE answer? (.NET Ping is unprivileged on both platforms.)
-    try {
-        $ping = [System.Net.NetworkInformation.Ping]::new()
-        if ($ping.Send($TargetHost, 800).Status -eq 'Success') { return 'no-ssh' }
-    } catch {}
-
-    return 'offline'
+    Invoke-PFReachabilityProbe -TargetHost $TargetHost -Port $Port -TimeoutMs $TimeoutMs
 }
 
-<#
-.SYNOPSIS
-    online / no-ssh / offline for MANY hosts at once, in about one host's worth of time.
-.DESCRIPTION
-    One offline host must not add its timeout to the next, so the probes run in parallel.
-    `ForEach-Object -Parallel` runs each iteration in a fresh runspace that cannot see local
-    functions, which is why the probe below is inlined rather than calling
-    Test-ServerOnline — the duplication is forced by the runspace boundary, not chosen.
-
-    It lives here, once, because two callers now want it: `srv` and the PMX fleet view. A
-    third copy of a socket timeout is a third place for the timeout to be wrong.
-
-    -Targets is a list of objects with Key, TargetHost and Port. Returns a hashtable keyed
-    by Key. Nothing here interprets what the state MEANS — 'online' is only "the TCP
-    connection succeeded", never "you can log in".
-#>
+# Keyed TCP and ping results only. No login or authentication.
 function Get-PFHostReachability {
     param(
         [object[]]$Targets = @(),
@@ -96,32 +69,7 @@ function Get-PFHostReachability {
         [int]$ThrottleLimit = 8
     )
 
-    if (-not @($Targets).Count) { return @{} }
-
-    $results = @($Targets) | ForEach-Object -ThrottleLimit $ThrottleLimit -Parallel {
-        $connectTimeout = $using:TimeoutMs
-        $pingTimeout    = $using:PingTimeoutMs
-        $state  = 'offline'
-        $client = [System.Net.Sockets.TcpClient]::new()
-        try {
-            $task = $client.ConnectAsync($_.TargetHost, $_.Port)
-            if ($task.Wait($connectTimeout) -and $client.Connected) { $state = 'online' }
-        } catch {} finally { $client.Dispose() }
-        if ($state -ne 'online') {
-            # Port dead — does the MACHINE answer? That distinction is the difference
-            # between "sshd is not listening" and "nothing is there", and collapsing them
-            # sends someone to debug the wrong layer.
-            try {
-                $ping = [System.Net.NetworkInformation.Ping]::new()
-                if ($ping.Send($_.TargetHost, $pingTimeout).Status -eq 'Success') { $state = 'no-ssh' }
-            } catch {}
-        }
-        [pscustomobject]@{ Key = $_.Key; State = $state }
-    }
-
-    $map = @{}
-    foreach ($r in $results) { $map[$r.Key] = $r.State }
-    return $map
+    Get-PFReachabilityMap -Targets $Targets -TimeoutMs $TimeoutMs -PingTimeoutMs $PingTimeoutMs -ThrottleLimit $ThrottleLimit
 }
 
 # Status for every saved server AT ONCE.
@@ -491,4 +439,4 @@ Register-PFCommand -Name 'srv info'   -Section '🌐 SSH SERVERS' -Synopsis 'aut
 Register-PFCommand -Name 'srv add'    -Section '🌐 SSH SERVERS' -Synopsis 'save a connection by name - tested before saving' -Example 'srv add proxmox you@192.168.1.50'
 Register-PFCommand -Name 'srv rm'     -Section '🌐 SSH SERVERS' -Synopsis 'forget a connection (-f skips the confirm)'
 Register-PFCommand -Name 'srv rename' -Section '🌐 SSH SERVERS' -Synopsis 'rename a server - history and status travel with it' -Example 'srv rename lab proxmox'
-Register-PFCommand -Name 'srv list'   -Section '🌐 SSH SERVERS' -Synopsis 'server aliases with online / ssh-down / offline status'
+Register-PFCommand -Name 'srv list'   -Section '🌐 SSH SERVERS' -Synopsis 'TCP and ping checks only, login remains unverified'

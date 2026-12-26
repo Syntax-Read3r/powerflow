@@ -23,23 +23,27 @@ function open-pwd {
         $currentPath = (Get-Location).Path
 
         # Check if the path exists
-        if (-not (Test-Path $currentPath)) {
+        if (-not (Test-Path -LiteralPath $currentPath)) {
             Write-Host "❌ Current directory does not exist: $currentPath" -ForegroundColor Red
             return
         }
 
         # Open in File Explorer
+        $ErrorActionPreference = 'Stop'
         Open-Path $currentPath
 
-        Write-Host "📁 Opened File Explorer: $currentPath" -ForegroundColor Green
+        Write-Host "📁 Requested file manager for $currentPath" -ForegroundColor Green
 
     } catch {
-        Write-Host "❌ Failed to open File Explorer: $($_.Exception.Message)" -ForegroundColor Red
+        Write-Host "❌ Failed to open folder: $($_.Exception.Message)" -ForegroundColor Red
     }
 }
 
-function op {
-    open-pwd
+# Keep the 1Password CLI and user-defined commands reachable across reloads.
+$opCommand = Get-Command op -ErrorAction SilentlyContinue
+$opAvailable = !$opCommand -or ($opCommand.CommandType -eq 'Function' -and $opCommand.ScriptBlock.File -eq $PSCommandPath)
+if ($opAvailable) {
+    function op { open-pwd }
 }
 
 function Invoke-PFPasteFile {
@@ -143,6 +147,6 @@ function cf {
 function pf { Invoke-PFParamCommand -Target 'Invoke-PFPasteFile' -Command 'pf' -Argv $args }
 
 # ── pwsh-h registration ───────────────────────────────────────────────────────
-Register-PFCommand -Name 'open-pwd'   -Aliases @('op') -Section '📂 ENHANCED FILE OPERATIONS' -Synopsis 'open the current folder in the file manager'
-Register-PFCommand -Name 'copy-file'  -Aliases @('cf') -Section '📂 ENHANCED FILE OPERATIONS' -Synopsis 'copy a file path for paste: cf <filename>'
-Register-PFCommand -Name 'paste-file' -Aliases @('pf') -Section '📂 ENHANCED FILE OPERATIONS' -Synopsis 'paste the clipboard file into this folder'
+Register-PFCommand -Name 'open-pwd'   -Aliases $(if ($opAvailable) { 'op' }) -Section '📂 ENHANCED FILE OPERATIONS' -Synopsis 'open the current folder in the file manager'
+Register-PFCommand -Name 'copy-file'  -Aliases @('cf') -Section '📂 ENHANCED FILE OPERATIONS' -Synopsis 'copy a file path for pf' -Example 'cf "one file.txt"'
+Register-PFCommand -Name 'paste-file' -Aliases @('pf') -Section '📂 ENHANCED FILE OPERATIONS' -Synopsis 'paste a copied file here or into a destination' -Example 'pf · pf ./backup'

@@ -24,11 +24,14 @@ try {
     Set-Content -LiteralPath $PROFILE -Value '# initial test profile'
     Install-TestBuild
     $first=Get-PFInstalledManifest
-    $required=Join-Path $root 'components/core/recovery.ps1'
-    $moved=$required+'.held'
-    Move-Item -LiteralPath $required -Destination $moved
-    try { Assert-Core (!(Test-PFUpdateFiles $root)) 'partial profile missing an ordered import' }
-    finally { Move-Item -LiteralPath $moved -Destination $required }
+    foreach ($relative in 'components/core/recovery.ps1','platform/common/container.ps1','platform/common/proxmox-management.ps1',
+        'platform/common/ssh-session.ps1','platform/common/reachability.ps1','platform/linux/adapters/reachability.ps1') {
+        $required=Join-Path $root $relative
+        $moved=$required+'.held'
+        Move-Item -LiteralPath $required -Destination $moved
+        try { Assert-Core (!(Test-PFUpdateFiles $root)) 'partial profile missing an ordered import' }
+        finally { Move-Item -LiteralPath $moved -Destination $required }
+    }
     Assert-Core ($first.version -eq $installed -and !$first.lastUpgrade -and $first.backup) 'first installation and backup'
     Assert-Core (@($first.files -match 'components[\\/]core[\\/]releases.json$').Count -eq 1) 'catalogue packaged'
     $first.version='5.9.1'

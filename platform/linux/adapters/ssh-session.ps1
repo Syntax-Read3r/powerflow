@@ -31,10 +31,7 @@ function Get-PFPrivateSshAskPassPath {
     catch { return $null }
 }
 
-function Get-PFPrivateSshSessionResult {
-    if ($script:PFPrivateSshLastResult) { return $script:PFPrivateSshLastResult }
-    return [pscustomobject]@{ Success = $false; FailureKind = 'not-run'; ExitCode = $null }
-}
+. (Join-Path $PSScriptRoot '../../common/ssh-session.ps1')
 
 function Invoke-PFPrivateSshSession {
     param(

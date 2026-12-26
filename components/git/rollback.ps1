@@ -5,7 +5,7 @@
 # File     : components/git/rollback.ps1
 # Purpose  : Safe rollback to previous commits using dedicated rollback branches
 # Functions: git-rba, git-rb
-# Depends  : none
+# Depends  : components/git/commit.ps1
 # ==============================================================================
 
 function git-rba {
@@ -30,17 +30,11 @@ function git-rba {
 
     # Check for changes
     $status = git status --short
+    if ($LASTEXITCODE -ne 0) { Write-Host '❌ git status failed' -ForegroundColor Red; return }
     if (-not $status) {
         Write-Host "ℹ️  No changes to commit, working tree clean" -ForegroundColor Yellow
         Write-Host "🚀 Pushing existing commits to origin..." -ForegroundColor Blue
-        git push origin $currentBranch
-        # Captured on the NEXT line: `git config` below would replace it, and the success
-        # banner at the end of this block used to print regardless — over a rejected
-        # non-fast-forward, a missing upstream or an auth failure, complete with a pull-request
-        # link for commits that never left the machine.
-        $pushed = ($LASTEXITCODE -eq 0)
-
-        if (-not $pushed) {
+        if (!(Invoke-PFGitPush -Arguments @('origin',$currentBranch)).Success) {
             Write-PFFailure -Message 'Push failed — nothing was sent to origin.' `
                             -Hint 'The git output above says why. Nothing local has changed.'
             return
@@ -63,101 +57,10 @@ function git-rba {
     # Get commit history for current rollback branch only
     $commits = git log --oneline --color=always -n 2 $currentBranch 2>$null
 
-    # Format commits with numbering (latest first)
-    $commitLines = @()
-    if ($commits) {
-        $commitArray = @($commits)
-        for ($i = 0; $i -lt $commitArray.Count; $i++) {
-            $commitLines += "   $($i + 1). $($commitArray[$i])"
-        }
-    } else {
-        $commitLines += "   (No previous commits)"
-    }
-
-    # Enhanced file status formatting
-    $fileLines = @()
-    $status | ForEach-Object {
-        $statusCode = $_.Substring(0, 2)
-        $fileName = $_.Substring(3)
-
-        switch ($statusCode.Trim()) {
-            "M"  { $fileLines += "   📝 $fileName (modified)" }
-            "A"  { $fileLines += "   ➕ $fileName (added)" }
-            "D"  { $fileLines += "   🗑 $fileName (deleted)" }
-            "R"  { $fileLines += "   🔄 $fileName (renamed)" }
-            "C"  { $fileLines += "   📋 $fileName (copied)" }
-            "??" { $fileLines += "   ❓ $fileName (untracked)" }
-            default { $fileLines += "   📄 $fileName ($statusCode)" }
-        }
-    }
-
-    # Minimalistic formatted display for fzf
-    $formLines = @(
-        "",
-        "🔄 Rollback Branch: $currentBranch",
-        "",
-        "📋 Files to be committed:"
-    ) + $fileLines + @(
-        "",
-        "📚 Recent commit history (this branch):"
-    ) + $commitLines + @(
-        "",
-        "💬 Type your commit message above and press Enter"
-    )
-
-    # Launch fzf with --print-query to get typed input, not selected line
-    $fzfOutput = $formLines | fzf `
-        --ansi `
-        --reverse `
-        --border=rounded `
-        --height=80% `
-        --prompt="📝 Commit Message: " `
-        --header="🚀 Git Add → Commit → Push Workflow" `
-        --header-first `
-        --color="header:bold:blue,prompt:bold:green,border:cyan,spinner:yellow" `
-        --margin=1 `
-        --padding=1 `
-        --print-query `
-        --expect=enter
-
-    # --print-query echoes what was typed even with no match, so an empty result here is
-    # genuinely 'nothing entered'. Captured because the signal should be read, not assumed.
-    $fzfExit = $LASTEXITCODE
-    # Extract the commit message from fzf output
-    $commitMessage = ""
-    if ($fzfOutput) {
-        $lines = @($fzfOutput)
-        if ($lines.Count -gt 0) {
-            $commitMessage = $lines[0].Trim()
-        }
-    }
-
-    # Validate commit message
-    if ([string]::IsNullOrWhiteSpace($commitMessage) -or $commitMessage.Length -lt 3) {
-        Write-Host "↩ Commit message too short or cancelled" -ForegroundColor DarkGray
-        return
-    }
-
-    # Execute the rollback workflow with progress indicators
-    Write-Host "📂 Adding all changes..." -ForegroundColor Yellow
-    git add .
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "❌ git add failed" -ForegroundColor Red
-        return
-    }
-    Write-Host "✅ Files staged successfully" -ForegroundColor Green
-
-    Write-Host "💾 Committing changes..." -ForegroundColor Yellow
-    git commit -m $commitMessage
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "❌ git commit failed" -ForegroundColor Red
-        return
-    }
-    Write-Host "✅ Commit created successfully" -ForegroundColor Green
+    if (!(Invoke-PFGitCommit -Status $status -Commits $commits -Branch $currentBranch -Rollback)) { return }
 
     Write-Host "🚀 Pushing to origin $currentBranch..." -ForegroundColor Yellow
-    git push origin $currentBranch
-    if ($LASTEXITCODE -eq 0) {
+    if ((Invoke-PFGitPush -Arguments @('origin',$currentBranch)).Success) {
         Write-Host "✅ Successfully pushed to '$currentBranch'" -ForegroundColor Green
     } else {
         Write-Host "❌ git push failed" -ForegroundColor Red

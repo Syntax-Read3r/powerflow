@@ -38,8 +38,12 @@
 #
 # On Linux these two lines are simply absent, so `rm` and `mv` mean what a Linux user's
 # reflexes say they mean. `del` and `mvf` work identically on both.
-Set-Alias rm del  -Scope Global -Force   # PowerFlow's delete (see components/files/operations.ps1)
-Set-Alias mv mvf  -Scope Global -Force   # PowerFlow's move/cut workflow
+# Preserve user-defined aliases and functions on reload. Only replace the
+# standard PowerShell aliases or our own previous bindings.
+$bindRm = !(Test-Path Function:rm) -and (!(Test-Path Alias:rm) -or (Get-Alias rm).Definition -in 'Remove-Item','del')
+$bindMv = !(Test-Path Function:mv) -and (!(Test-Path Alias:mv) -or (Get-Alias mv).Definition -in 'Move-Item','mvf')
+if ($bindRm) { Set-Alias rm del -Scope Global -Force }
+if ($bindMv) { Set-Alias mv mvf -Scope Global -Force }
 
 # ── Unix-style helpers Windows does not ship ──────────────────────────────────
 Set-Alias grep Select-String -Scope Global -Force   # search text in files
@@ -60,9 +64,13 @@ function which {
 # ── pwsh-h registration ───────────────────────────────────────────────────────
 # Registered as Windows-only aliases of the canonical commands, so pwsh-h tells a Windows
 # user that `rm` works without telling a Linux user the same untruth.
+if ($bindRm) {
 Register-PFCommand -Name 'del' -Section '📂 ENHANCED FILE OPERATIONS' `
     -Synopsis 'delete with GNU flags; refuses a dir without -r' -Example 'rm -rf node_modules' `
     -Aliases @('rm') -Platform 'Windows'
+}
+if ($bindMv) {
 Register-PFCommand -Name 'mvf' -Section '📂 ENHANCED FILE OPERATIONS' `
     -Synopsis '2+ args move like bash; 1 arg cuts (mv-t pastes)' -Example 'mv old.txt new.txt' `
     -Aliases @('mv') -Platform 'Windows'
+}

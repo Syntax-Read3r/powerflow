@@ -28,7 +28,7 @@ if [[ ! -f "$INSTALL_SH" || ! -d "$HERE/components" || ! -d "$HERE/platform" ]];
     # A downloaded standalone launcher must use its matching release.
     STAGE="$(mktemp -d)"
     INSTALL_SH="$STAGE/install.sh"
-    curl --proto '=https' --proto-redir '=https' -fsSL https://github.com/Syntax-Read3r/powerflow/releases/download/v5.9.3/install.sh -o "$INSTALL_SH"
+    curl --proto '=https' --proto-redir '=https' -fsSL https://github.com/Syntax-Read3r/powerflow/releases/download/v5.9.4/install.sh -o "$INSTALL_SH"
 fi
 
 # ── Pick a dialog toolkit ─────────────────────────────────────────────────────

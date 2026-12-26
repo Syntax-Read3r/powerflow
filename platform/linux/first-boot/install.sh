@@ -20,7 +20,7 @@ for item in "$lib" "$snippet" "$jobs"; do
 done
 mkdir -m 700 -- "$lib" "$jobs"
 for file in platform/linux/first-boot/{host,jobs}.ps1 platform/linux/adapters/proxmox-management.ps1 \
-    platform/common/{guest-ssh,proxmox-agent,proxmox-resource-pools,proxmox-first-boot}.ps1 \
+    platform/common/{proxmox-management,guest-ssh,proxmox-agent,proxmox-resource-pools,proxmox-first-boot}.ps1 \
     components/proxmox/{shared,disk-model,vm-read,guest-connection,guest-change,guest-agent,guest,resource-pool-catalog,clone-plan,clone-deployment}.ps1; do
     install -D -m 600 -- "$file" "$lib/$file"
 done

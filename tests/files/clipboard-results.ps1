@@ -48,7 +48,10 @@ function Register-PFCommand {}
     }
     if (@(Copy-ToClipboard 'hello').Count -or (Get-FromClipboard) -cne 'hello') { throw 'Clipboard stream changed' }
     if ($IsWindows) {
+        . "$repo/platform/windows/adapters/terminal.ps1"
         . "$repo/windows-only/wsl.ps1"
+        function Get-TerminalSettingsPath { "$repo/README.md" }
+        function ConvertFrom-Json { @{ profiles=@{list=@(@{name='Ubuntu'})} } }
         function wt { $global:LASTEXITCODE=0 }
         function Start-Process {}
         function Copy-ToClipboard { throw 'denied' }

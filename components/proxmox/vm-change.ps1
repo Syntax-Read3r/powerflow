@@ -718,42 +718,7 @@ function Invoke-PmxVmCpuSet {
     if (-not [int]::TryParse("$($parsed.Options.Cores)", [ref]$cores) -or $cores -lt 1 -or $cores -gt 1024) {
         Write-Host '❌ --cores must be an integer from 1 to 1024.' -ForegroundColor Red; return
     }
-    $session = Get-PmxManagementSession
-    if (-not $session.Success) { Write-PmxDisconnectedState -Session $session; return }
-    $resolved = Resolve-PmxManagedVm -Selector "$($parsed.Options.Vm)" -Session $session
-    if (-not $resolved.Success) { Write-PmxResolveFailure -Resolved $resolved; return }
-    if ($resolved.Vm.Template) { Write-Host '❌ Clone the template before changing its CPU allocation.' -ForegroundColor Red; return }
-    $desired = Get-PmxDesiredVmConfig -Session $session -Vm $resolved.Vm
-    if (-not $desired.Success) { Write-Host "❌ $($desired.Error)" -ForegroundColor Red; return }
-    $current = [int](Get-PmxObjectProperty $desired.Config 'cores' 1)
-    $sockets = [int](Get-PmxObjectProperty $desired.Config 'sockets' 1)
-    if ($current -eq $cores) { Write-Host "✅ VM $($resolved.Vm.VmId) already has $cores core(s) per socket; nothing changed." -ForegroundColor Green; return }
-    $digest = Get-PmxConfigDigest $desired.Config
-    if (-not $digest) { Write-Host '❌ Proxmox did not return a configuration digest; refusing a race-prone update.' -ForegroundColor Red; return }
-    $nodeStatus = Invoke-ProxmoxManagementQuery -Operation 'node-status' -Connection $session.Connection -Parameters @{ Node = $resolved.Vm.Node }
-    $logical = if ($nodeStatus.Success) { [int](Get-PmxObjectProperty (Get-PmxObjectProperty $nodeStatus.Data 'cpuinfo' $null) 'cpus' 0) } else { 0 }
-    $total = $cores * [math]::Max(1, $sockets)
-    $warnings = @("Proxmox cores are per socket: $cores × $sockets socket(s) = $total vCPU(s).")
-    if ($logical -gt 0 -and $total -ge [math]::Ceiling($logical * 0.8)) { $warnings += "This assigns $total of the node's $logical logical CPUs." }
-    $parameters = @{ Vmid = $resolved.Vm.VmId; Cores = $cores; Digest = $digest }
-    $snapshot = $resolved.Vm
-    $revalidate = {
-        $freshVm = Resolve-PmxManagedVm -Selector "$($snapshot.VmId)" -Session $session
-        if (-not $freshVm.Success -or -not (Test-PmxVmSnapshotIdentity $snapshot $freshVm.Vm)) { return [pscustomobject]@{ Success = $false; Error = 'VM identity changed after confirmation' } }
-        $freshConfig = Get-PmxDesiredVmConfig -Session $session -Vm $freshVm.Vm
-        if (-not $freshConfig.Success) { return [pscustomobject]@{ Success = $false; Error = $freshConfig.Error } }
-        $freshDigest = Get-PmxConfigDigest $freshConfig.Config
-        if ($freshDigest -cne $digest -or [int](Get-PmxObjectProperty $freshConfig.Config 'cores' 1) -ne $current) { return [pscustomobject]@{ Success = $false; Error = 'VM CPU configuration changed after confirmation' } }
-        return [pscustomobject]@{ Success = $true; Error = ''; Parameters = @{ Vmid = $snapshot.VmId; Cores = $cores; Digest = $freshDigest } }
-    }.GetNewClosure()
-    $verify = {
-        $freshConfig = Get-PmxDesiredVmConfig -Session $session -Vm $snapshot
-        if (-not $freshConfig.Success -or [int](Get-PmxObjectProperty $freshConfig.Config 'cores' 0) -ne $cores) { return [pscustomobject]@{ Success = $false; Error = 'desired core count was not returned' } }
-        return [pscustomobject]@{ Success = $true; Error = ''; Message = "VM $($snapshot.VmId) now requests $cores core(s) per socket ($total vCPU total)." }
-    }.GetNewClosure()
-    $fields = [ordered]@{ VM = "$($snapshot.VmId) $($snapshot.Name)"; Current = "$current core(s) per socket"; Requested = "$cores core(s) per socket"; 'Total vCPUs' = $total }
-    $null = Invoke-PmxAmberMutation -Session $session -Operation 'vm-set-cpu' -Parameters $parameters `
-        -Title 'CHANGE VM CPU' -Fields $fields -Warnings $warnings -Options $parsed.Options -Revalidate $revalidate -Verify $verify -VmId "$($snapshot.VmId)"
+    Invoke-PmxAllocationChange -Options $parsed.Options -Kind CPU -Requested $cores
 }
 
 function Invoke-PmxVmMemorySet {
@@ -764,40 +729,74 @@ function Invoke-PmxVmMemorySet {
     if (-not $parsed.Success) { Write-Host "❌ $($parsed.Error)" -ForegroundColor Red; return }
     $size = ConvertFrom-PmxSize -Value "$($parsed.Options.Size)" -Kind memory
     if (-not $size.Success -or $size.MiB -gt [int]::MaxValue) { Write-Host "❌ $($size.Error)" -ForegroundColor Red; return }
+    Invoke-PmxAllocationChange -Options $parsed.Options -Kind memory -Requested $size.MiB -Size $size
+}
+
+# Both edits target the desired configuration (including pending settings).
+# Never infer that a running guest has already adopted the new hardware.
+function Invoke-PmxAllocationChange {
+    param([hashtable]$Options, [ValidateSet('CPU','memory')][string]$Kind, [int]$Requested, $Size)
     $session = Get-PmxManagementSession
     if (-not $session.Success) { Write-PmxDisconnectedState -Session $session; return }
-    $resolved = Resolve-PmxManagedVm -Selector "$($parsed.Options.Vm)" -Session $session
+    $resolved = Resolve-PmxManagedVm -Selector "$($Options.Vm)" -Session $session
     if (-not $resolved.Success) { Write-PmxResolveFailure -Resolved $resolved; return }
-    if ($resolved.Vm.Template) { Write-Host '❌ Clone the template before changing its memory allocation.' -ForegroundColor Red; return }
-    $desired = Get-PmxDesiredVmConfig -Session $session -Vm $resolved.Vm
-    if (-not $desired.Success) { Write-Host "❌ $($desired.Error)" -ForegroundColor Red; return }
-    $current = [long](Get-PmxObjectProperty $desired.Config 'memory' 0)
-    if ($current -eq $size.MiB) { Write-Host "✅ VM $($resolved.Vm.VmId) already requests $($size.Canonical); nothing changed." -ForegroundColor Green; return }
-    $digest = Get-PmxConfigDigest $desired.Config
-    if (-not $digest) { Write-Host '❌ Proxmox did not return a configuration digest; refusing a race-prone update.' -ForegroundColor Red; return }
-    $nodeStatus = Invoke-ProxmoxManagementQuery -Operation 'node-status' -Connection $session.Connection -Parameters @{ Node = $resolved.Vm.Node }
-    $nodeMemory = if ($nodeStatus.Success) { [long](Get-PmxObjectProperty (Get-PmxObjectProperty $nodeStatus.Data 'memory' $null) 'total' 0) } else { 0L }
-    $warnings = @("Requested memory: $($size.Canonical); Proxmox value: $($size.MiB) MiB.")
-    if ($nodeMemory -gt 0 -and $size.Bytes -ge ($nodeMemory * 0.8)) { $warnings += "This assigns at least 80% of the node's $(Format-PmxBytes $nodeMemory) memory." }
-    $parameters = @{ Vmid = $resolved.Vm.VmId; MemoryMiB = [int]$size.MiB; Digest = $digest }
     $snapshot = $resolved.Vm
+    if ($snapshot.Template) { Write-Host "❌ Clone the template before changing its $Kind allocation." -ForegroundColor Red; return }
+    $desired = Get-PmxDesiredVmConfig -Session $session -Vm $snapshot
+    if (!$desired.Success) { Write-Host "❌ $($desired.Error)" -ForegroundColor Red; return }
+    if ($desired.Config.lock) { Write-Host '❌ VM configuration is locked. Wait for the current task to finish.' -ForegroundColor Red; return }
+
+    $cpu = $Kind -eq 'CPU'
+    $property = if ($cpu) { 'cores' } else { 'memory' }
+    $parameter = if ($cpu) { 'Cores' } else { 'MemoryMiB' }
+    $default = if ($cpu) { 1 } else { 0 }
+    $current = [long](Get-PmxObjectProperty $desired.Config $property $default)
+    $sockets = if ($cpu) { [int](Get-PmxObjectProperty $desired.Config 'sockets' 1) }
+    $label = if ($cpu) { "$Requested core(s) per socket" } else { $size.Canonical }
+    if ($current -eq $Requested) { Write-Host "✅ VM $($snapshot.VmId) already requests $label. Nothing changed." -ForegroundColor Green; return }
+    $digest = Get-PmxConfigDigest $desired.Config
+    if (!$digest) { Write-Host '❌ Proxmox did not return a configuration digest. Refusing a race-prone update.' -ForegroundColor Red; return }
+    $nodeStatus = Invoke-ProxmoxManagementQuery -Operation 'node-status' -Connection $session.Connection -Parameters @{ Node = $snapshot.Node }
+    if ($cpu) {
+        $cores = $Requested
+        $logical = if ($nodeStatus.Success) { [int](Get-PmxObjectProperty (Get-PmxObjectProperty $nodeStatus.Data 'cpuinfo' $null) 'cpus' 0) } else { 0 }
+        $total = $cores * [math]::Max(1, $sockets)
+        $warnings = @("Proxmox cores are per socket: $cores × $sockets socket(s) = $total vCPU(s).")
+        if ($logical -gt 0 -and $total -ge [math]::Ceiling($logical * 0.8)) { $warnings += "This assigns $total of the node's $logical logical CPUs." }
+        $fields = [ordered]@{ VM = "$($snapshot.VmId) $($snapshot.Name)"; Current = "$current core(s) per socket"; Requested = "$cores core(s) per socket"; 'Total vCPUs' = $total }
+        $label += " ($total vCPU total)"
+    } else {
+        $nodeMemory = if ($nodeStatus.Success) { [long](Get-PmxObjectProperty (Get-PmxObjectProperty $nodeStatus.Data 'memory' $null) 'total' 0) } else { 0L }
+        $warnings = @("Requested memory: $($size.Canonical); Proxmox value: $($size.MiB) MiB.")
+        if ($nodeMemory -gt 0 -and $size.Bytes -ge ($nodeMemory * 0.8)) { $warnings += "This assigns at least 80% of the node's $(Format-PmxBytes $nodeMemory) memory." }
+        $fields = [ordered]@{ VM = "$($snapshot.VmId) $($snapshot.Name)"; Current = "$(Format-PmxBytes ($current * 1MB)) ($current MiB)"; Requested = "$($size.Canonical) ($($size.MiB) MiB)" }
+    }
+    $parameters = @{ Vmid = $snapshot.VmId; Digest = $digest }
+    $parameters[$parameter] = $Requested
     $revalidate = {
         $freshVm = Resolve-PmxManagedVm -Selector "$($snapshot.VmId)" -Session $session
-        if (-not $freshVm.Success -or -not (Test-PmxVmSnapshotIdentity $snapshot $freshVm.Vm)) { return [pscustomobject]@{ Success = $false; Error = 'VM identity changed after confirmation' } }
-        $freshConfig = Get-PmxDesiredVmConfig -Session $session -Vm $freshVm.Vm
-        if (-not $freshConfig.Success) { return [pscustomobject]@{ Success = $false; Error = $freshConfig.Error } }
-        $freshDigest = Get-PmxConfigDigest $freshConfig.Config
-        if ($freshDigest -cne $digest -or [long](Get-PmxObjectProperty $freshConfig.Config 'memory' 0) -ne $current) { return [pscustomobject]@{ Success = $false; Error = 'VM memory configuration changed after confirmation' } }
-        return [pscustomobject]@{ Success = $true; Error = ''; Parameters = @{ Vmid = $snapshot.VmId; MemoryMiB = [int]$size.MiB; Digest = $freshDigest } }
+        if (!$freshVm.Success -or !(Test-PmxVmSnapshotIdentity $snapshot $freshVm.Vm)) { return [pscustomobject]@{ Success=$false; Error='VM identity changed after confirmation' } }
+        $fresh = Get-PmxDesiredVmConfig -Session $session -Vm $freshVm.Vm
+        if (!$fresh.Success) { return [pscustomobject]@{ Success=$false; Error=$fresh.Error } }
+        if ($fresh.Config.lock -or (Get-PmxConfigDigest $fresh.Config) -cne $digest -or
+            [long](Get-PmxObjectProperty $fresh.Config $property $default) -ne $current -or
+            ($cpu -and [int](Get-PmxObjectProperty $fresh.Config 'sockets' 1) -ne $sockets)) {
+            return [pscustomobject]@{ Success=$false; Error="VM $Kind configuration changed after confirmation" }
+        }
+        $validated = @{ Vmid=$snapshot.VmId; Digest=$digest }
+        $validated[$parameter] = $Requested
+        return [pscustomobject]@{ Success=$true; Error=''; Parameters=$validated }
     }.GetNewClosure()
     $verify = {
-        $freshConfig = Get-PmxDesiredVmConfig -Session $session -Vm $snapshot
-        if (-not $freshConfig.Success -or [long](Get-PmxObjectProperty $freshConfig.Config 'memory' 0) -ne $size.MiB) { return [pscustomobject]@{ Success = $false; Error = 'desired memory value was not returned' } }
-        return [pscustomobject]@{ Success = $true; Error = ''; Message = "VM $($snapshot.VmId) now requests $($size.Canonical)." }
+        $readback = Get-PmxDesiredVmConfig -Session $session -Vm $snapshot
+        if (!$readback.Success -or [long](Get-PmxObjectProperty $readback.Config $property 0) -ne $Requested -or
+            ($cpu -and [int](Get-PmxObjectProperty $readback.Config 'sockets' 1) -ne $sockets)) {
+            return [pscustomobject]@{ Success=$false; Error="desired $Kind configuration was not returned" }
+        }
+        return [pscustomobject]@{ Success=$true; Error=''; Message="VM $($snapshot.VmId) now requests $label." }
     }.GetNewClosure()
-    $fields = [ordered]@{ VM = "$($snapshot.VmId) $($snapshot.Name)"; Current = "$(Format-PmxBytes ($current * 1MB)) ($current MiB)"; Requested = "$($size.Canonical) ($($size.MiB) MiB)" }
-    $null = Invoke-PmxAmberMutation -Session $session -Operation 'vm-set-memory' -Parameters $parameters `
-        -Title 'CHANGE VM MEMORY' -Fields $fields -Warnings $warnings -Options $parsed.Options -Revalidate $revalidate -Verify $verify -VmId "$($snapshot.VmId)"
+    $null = Invoke-PmxAmberMutation -Session $session -Operation "vm-set-$($Kind.ToLowerInvariant())" -Parameters $parameters `
+        -Title "CHANGE VM $($Kind.ToUpperInvariant())" -Fields $fields -Warnings $warnings -Options $Options -Revalidate $revalidate -Verify $verify -VmId "$($snapshot.VmId)"
 }
 
 function Get-PmxLifecycleInvocation {

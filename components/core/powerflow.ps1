@@ -123,7 +123,7 @@ if ($script:PFShortNames.Count) {
                         if ($wordToComplete -like 'v*') { "v$($release.version)" } else { $release.version }
                     }
                 }
-                'help' { (Get-PFCommandRegistry).Name }
+                'help' { foreach ($entry in Get-PFCommandRegistry) { $entry.Name; $entry.Aliases } }
             }
         }
         $choices | Where-Object { $_ -and $_.StartsWith($wordToComplete,[StringComparison]::OrdinalIgnoreCase) }

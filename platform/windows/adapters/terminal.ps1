@@ -27,9 +27,46 @@ function Send-TerminalKeys {
 # Translate a Windows path to its WSL /mnt/<drive>/... equivalent.
 function ConvertTo-WslPath {
     param([Parameter(Mandatory)][string]$Path)
-    $drive = $Path.Substring(0, 1).ToLower()
+    if ($Path -notmatch '\A[A-Za-z]:[\\/][^\r\n\x00]*\z') { throw 'Open a local Windows drive folder first.' }
+    $drive = $Path.Substring(0, 1).ToLowerInvariant()
     $rest  = $Path.Substring(3) -replace '\\', '/'
     return "/mnt/$drive/$rest"
+}
+
+function Open-PFWslTerminal {
+    param([string]$ProfileName, [string]$Path=(Get-Location).Path)
+    try {
+        $ErrorActionPreference='Stop'
+        $wslPath=(ConvertTo-WslPath $Path).Replace("'", "'\''")
+        $settings=Get-TerminalSettingsPath
+        if (!$settings -or !(Test-Path -LiteralPath $settings -PathType Leaf)) { throw 'Windows Terminal settings.json was not found.' }
+        $config=Get-Content -Raw -LiteralPath $settings | ConvertFrom-Json
+        $profiles=if ($config.profiles.list) { $config.profiles.list } else { $config.profiles }
+        $choices=@($profiles | Where-Object {
+            !$_.hidden -and $_.name -and $(if ($ProfileName) { $_.name -eq $ProfileName } else { $_.name -match '^Ubuntu(?:$|[- ])' })
+        })
+        if ($choices.Count -ne 1) {
+            throw 'Choose exactly one visible Windows Terminal profile with open-wsl-simple -ProfileName "Profile name".'
+        }
+        $name=[string]$choices[0].name
+        $selector=$name
+        $id=[guid]::Empty
+        if ([guid]::TryParse($choices[0].guid,[ref]$id)) { $selector=$id.ToString('B') }
+        elseif ($selector -match '[;"\p{C}]|^-') { throw 'Select a Terminal profile with a valid GUID.' }
+        if (!(Test-TerminalSupport)) { throw 'Install Windows Terminal and enable the wt app execution alias.' }
+        wt -w 0 nt -p $selector
+        if ($LASTEXITCODE -ne 0) { throw 'Windows Terminal rejected the tab request.' }
+        $command="cd '$wslPath'"
+        Write-Host "🐧 Requested $name. Navigate with $command" -ForegroundColor Cyan
+        try {
+            Copy-ToClipboard $command
+            Write-Host '📋 Command copied to clipboard.' -ForegroundColor Green
+        } catch { Write-Host 'Clipboard copy failed. Use the command above.' -ForegroundColor Yellow }
+        return $true
+    } catch {
+        Write-Host "❌ Could not open WSL. $($_.Exception.Message)" -ForegroundColor Red
+        return $false
+    }
 }
 
 # Open a new terminal tab running $Shell, starting in $Path.
@@ -40,66 +77,29 @@ function New-TerminalTab {
         [string]$Path  = (Get-Location).Path
     )
 
+    if (!(Test-TerminalSupport)) { Write-Host 'Windows Terminal is unavailable. Check the wt app execution alias.' -ForegroundColor Yellow; return $false }
     switch ($Shell.ToLower()) {
         { $_ -in @('ubuntu', 'u', 'wsl', 'bash') } {
-            Write-Host "🐧 Opening Ubuntu WSL tab..." -ForegroundColor Cyan
-            $success = $false
-
-            # Method 1: exact profile GUID (most reliable)
-            try {
-                Start-Process "wt" -ArgumentList "-w", "0", "nt", "-p", "{07b52e3e-de2c-5db4-bd2d-ba144ed6c273}" -NoNewWindow -ErrorAction Stop
-                Write-Host "✅ Opened Ubuntu-20.04 tab by GUID" -ForegroundColor Green
-                $success = $true
-            } catch { }
-
-            # Method 2 / 3: by profile name
-            if (-not $success) {
-                foreach ($profileName in @('Ubuntu-20.04', 'Ubuntu 20.04.6 LTS', 'Ubuntu')) {
-                    try {
-                        Start-Process "wt" -ArgumentList "-w", "0", "nt", "-p", $profileName -NoNewWindow -ErrorAction Stop
-                        Write-Host "✅ Opened with profile: $profileName" -ForegroundColor Green
-                        $success = $true
-                        break
-                    } catch { continue }
-                }
-            }
-
-            if ($success) {
-                $wslPath = (ConvertTo-WslPath $Path).Replace("'", "'\''")
-                Write-Host ""
-                Write-Host "📁 To navigate to your current directory, run this in the Ubuntu tab:" -ForegroundColor Yellow
-                Write-Host "cd '$wslPath'" -ForegroundColor White
-                try {
-                    Copy-ToClipboard "cd '$wslPath'"
-                    Write-Host "📋 Command copied to clipboard!" -ForegroundColor Green
-                } catch { Write-Host 'Clipboard copy failed. Check clipboard access.' -ForegroundColor Yellow }
-            }
-            else {
-                Write-Host "❌ All methods failed. Opening default WSL..." -ForegroundColor Red
-                try {
-                    Start-Process "wt" -ArgumentList "-w", "0", "nt", "wsl" -NoNewWindow -ErrorAction Stop
-                    Write-Host "⚠️  Opened default WSL instead" -ForegroundColor Yellow
-                } catch {
-                    Write-Host "❌ Even default WSL failed" -ForegroundColor Red
-                }
-            }
-            return $success
+            return Open-PFWslTerminal -Path $Path
         }
 
         { $_ -in @('pwsh', 'powershell', 'ps') } {
             wt -w 0 nt -p "PowerShell" --startingDirectory "$Path"
+            if ($LASTEXITCODE -ne 0) { Write-Host 'Windows Terminal rejected the tab request.' -ForegroundColor Red; return $false }
             Write-Host "💻 Opened new PowerShell tab in: $Path" -ForegroundColor Green
             return $true
         }
 
         { $_ -in @('cmd', 'command') } {
             wt -w 0 nt -p "Command Prompt" --startingDirectory "$Path"
+            if ($LASTEXITCODE -ne 0) { Write-Host 'Windows Terminal rejected the tab request.' -ForegroundColor Red; return $false }
             Write-Host "⚡ Opened new Command Prompt tab in: $Path" -ForegroundColor Green
             return $true
         }
 
         default {
             wt -w 0 nt --startingDirectory "$Path"
+            if ($LASTEXITCODE -ne 0) { Write-Host 'Windows Terminal rejected the tab request.' -ForegroundColor Red; return $false }
             Write-Host "🆕 Opened new tab in: $Path" -ForegroundColor Green
             return $true
         }

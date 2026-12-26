@@ -74,7 +74,9 @@ $script:PF_HelpChapters = @(
     -Section   one of $script:PF_HelpSections (new sections: add there first)
     -Example   optional, shown in the detail view and fzf preview
     -Platform  Both (default) · Windows · Linux — filtered at render time
-    -Aliases   short forms; rendered inline and counted by the CI drift gate
+    -Aliases   short forms rendered inline and counted by the CI drift gate
+    -ManualParent   group under this entry in the overview only
+    -ManualHint     show any injected arguments or different defaults
 #>
 function Register-PFCommand {
     param(
@@ -83,7 +85,9 @@ function Register-PFCommand {
         [Parameter(Mandatory)][string]$Section,
         [string]$Example,
         [ValidateSet('Both', 'Windows', 'Linux')][string]$Platform = 'Both',
-        [string[]]$Aliases = @()
+        [string[]]$Aliases = @(),
+        [string]$ManualParent,
+        [string]$ManualHint
     )
 
     $script:PF_CommandRegistry[$Name] = [pscustomobject]@{
@@ -93,6 +97,8 @@ function Register-PFCommand {
         Example  = $Example
         Platform = $Platform
         Aliases  = $Aliases
+        ManualParent = $ManualParent
+        ManualHint = $ManualHint
     }
 }
 
@@ -109,3 +115,23 @@ function Get-PFCommandRegistry {
 
 function Get-PFHelpSections { return $script:PF_HelpSections }
 function Get-PFHelpChapters { return $script:PF_HelpChapters }
+
+# Overview only. Injected arguments, defaults and legacy warnings still belong
+# to the original handlers and stay visible in search, sections and detail.
+function Get-PFManualEntries {
+    $entries = @(Get-PFCommandRegistry)
+    $related = @{}
+    foreach ($row in $entries) {
+        if (!$row.ManualParent -or $row.ManualParent -notin $entries.Name) { continue }
+        $label = (@($row.Name) + $row.Aliases) -join ' / '
+        if ($row.ManualHint) { $label += " $($row.ManualHint)" }
+        $related[$row.ManualParent] += @($label)
+    }
+    foreach ($entry in $entries) {
+        if ($entry.Name -in 'git-f','git-next','git-bd-force') { continue }
+        if ($entry.ManualParent -and $related.ContainsKey($entry.ManualParent)) { continue }
+        if ($related.ContainsKey($entry.Name)) {
+            $entry | Select-Object *, @{n='Related';e={$related[$entry.Name]}}
+        } else { $entry }
+    }
+}

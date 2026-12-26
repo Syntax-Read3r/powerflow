@@ -304,10 +304,20 @@ function Test-PmxGuestName {
 }
 
 function Get-PmxAgentSetting {
-    param($Value)
-    if ($Value -is [array]) { return 'Unknown' }
+    param($Value,[switch]$AllowBoolean)
+    if ($Value -is [bool] -and $AllowBoolean) {
+        if ($Value) { return 'Enabled' }
+        return 'Disabled'
+    }
+    if ($Value -isnot [string] -and $Value -isnot [int] -and $Value -isnot [long]) { return 'Unknown' }
     $options = "$Value".Split(',')
     if (@($options | Where-Object { $_ -cnotmatch '\A(?:(?:(?:enabled|freeze-fs-on-backup|fstrim_cloned_disks)=)?[01]|type=(?:isa|virtio))\z' }).Count) { return 'Unknown' }
+    $keys = @{}
+    foreach ($option in $options) {
+        $key = if ($option.Contains('=')) { $option.Split('=')[0] } else { 'enabled' }
+        if ($keys.ContainsKey($key)) { return 'Unknown' }
+        $keys[$key] = $true
+    }
     $flags = @($options | Where-Object { $_ -match '^(?:enabled=|[01]$)' })
     if ($flags.Count -ne 1 -or $flags[0] -cnotmatch '\A(?:enabled=)?([01])\z') { return 'Unknown' }
     if ($Matches[1] -eq '1') { return 'Enabled' }

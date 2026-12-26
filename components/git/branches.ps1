@@ -20,18 +20,17 @@ function git-branch {
 
     # Get main branch name (main or master)
     $mainBranch = $null
-    if (git show-ref --verify --quiet refs/heads/main) {
-        $mainBranch = "main"
-    } elseif (git show-ref --verify --quiet refs/heads/master) {
-        $mainBranch = "master"
+    foreach ($candidate in 'main','master') {
+        git show-ref --verify --quiet "refs/heads/$candidate"
+        if ($LASTEXITCODE -eq 0) { $mainBranch=$candidate; break }
     }
 
     # Create branch list with simple markers (avoiding emoji encoding issues)
     $branches = @()
-    git branch -a --format="%(refname:short)|%(HEAD)|local" | ForEach-Object {
-        $parts = $_ -split '\|'
+    git branch --list --format="%(refname:lstrip=2)|%(HEAD)|local" | ForEach-Object {
+        $parts = $_ -split '\|(?=[* ]\|local$)'
         $branchName = $parts[0]
-        $isCurrent = $parts[1] -eq '*'
+        $isCurrent = $parts[1] -eq '*|local'
         $marker = if ($isCurrent) { "* " } else { "  " }
         $branches += [PSCustomObject]@{
             DisplayName = "$marker$branchName"
@@ -62,19 +61,21 @@ function git-branch {
     # anything else that runs replaces it.
     $fzfExit = $LASTEXITCODE
 
-    if (-not $selected) {
+    if ($fzfExit -ne 0 -or !$selected) {
         Write-Host "No branch selected" -ForegroundColor DarkGray
         return
     }
 
     # Find the selected branch object
-    $selectedBranch = $branches | Where-Object { $_.DisplayName -eq $selected }
+    $matchesByName = @($branches | Where-Object { $_.DisplayName -ceq $selected })
+    if ($matchesByName.Count -ne 1) { Write-Host 'Ambiguous branch selection.' -ForegroundColor Yellow; return }
+    $selectedBranch = $matchesByName[0]
     $branchName = $selectedBranch.ActualName
     $isRemote = $selectedBranch.IsRemote
     $isCurrent = $selectedBranch.IsCurrent
 
     # Copy branch name to clipboard (clean name without remote prefix for local operations)
-    $cleanBranchName = $branchName -replace '^origin/', ''
+    $cleanBranchName = if ($isRemote) { $branchName -creplace '^origin/', '' } else { $branchName }
     try {
         Copy-ToClipboard $cleanBranchName
         Write-Host "📋 Copied branch: $cleanBranchName" -ForegroundColor Green
@@ -99,6 +100,10 @@ function git-branch {
     $actions | ForEach-Object { Write-Host $_ -ForegroundColor White }
     $choice = Read-Host "`nSelect action (1-5)"
 
+    if ($choice -in '3','4' -and $isRemote -and $branchName -cnotlike 'origin/*') {
+        Write-Host 'Remote deletion is available only for origin.' -ForegroundColor Yellow
+        return
+    }
     switch ($choice) {
         "1" {
             # Switch to branch
@@ -143,6 +148,19 @@ function git-branch {
     }
 }
 
+function Test-PFGitDeletionTarget {
+    param([string]$BranchName)
+    if (!$BranchName -or $BranchName.StartsWith('-')) { Write-Host 'Invalid branch name.' -ForegroundColor Red; return $false }
+    git check-ref-format "refs/heads/$BranchName" 2>$null
+    if ($LASTEXITCODE -ne 0) { Write-Host 'Invalid branch name.' -ForegroundColor Red; return $false }
+    $current = git branch --show-current 2>$null
+    if ($LASTEXITCODE -ne 0 -or !$current -or $BranchName -eq $current) {
+        Write-Host 'Switch to a different branch before deleting.' -ForegroundColor Yellow
+        return $false
+    }
+    return $true
+}
+
 function Invoke-DeleteBranch {
     param(
         [string]$BranchName,
@@ -150,21 +168,15 @@ function Invoke-DeleteBranch {
         [string]$MainBranch
     )
 
-    # Check if branches exist
-    $localExists = git branch --list $BranchName | ForEach-Object { $_.Trim() -replace '^\*?\s*', '' } | Where-Object { $_ -eq $BranchName }
-    $remoteExists = git branch -r --list "origin/$BranchName" | ForEach-Object { $_.Trim() -replace 'origin/', '' } | Where-Object { $_ -eq $BranchName }
-
-    # Check if branch is merged into main
+    if ($Location -notin 'local','remote','both' -or !(Test-PFGitDeletionTarget $BranchName)) { return }
+    git show-ref --verify --quiet "refs/heads/$BranchName"
+    $localExists = $LASTEXITCODE -eq 0
+    git show-ref --verify --quiet "refs/remotes/origin/$BranchName"
+    $remoteExists = $LASTEXITCODE -eq 0
     $isMerged = $false
     if ($MainBranch -and $localExists) {
-        try {
-            $mergeBase = git merge-base $BranchName $MainBranch 2>$null
-            $branchCommit = git rev-parse $BranchName 2>$null
-            $isMerged = $mergeBase -eq $branchCommit
-        } catch {
-            # If we can't determine, assume not merged for safety
-            $isMerged = $false
-        }
+        git merge-base --is-ancestor "refs/heads/$BranchName" "refs/heads/$MainBranch" 2>$null
+        $isMerged = $LASTEXITCODE -eq 0
     }
 
     # Show what exists
@@ -219,6 +231,18 @@ function Invoke-DeleteBranch {
         return
     }
 
+    if ($Location -in 'both','local' -and !$isMerged -and
+        (Read-Host "Merge not verified. Type FORCE to delete '$BranchName' locally") -cne 'FORCE') {
+        Write-Host 'Deletion cancelled' -ForegroundColor Yellow
+        return
+    }
+    if ($Location -in 'both','remote' -and
+        (Read-Host "Type REMOTE to delete origin/$BranchName") -cne 'REMOTE') {
+        Write-Host 'Deletion cancelled' -ForegroundColor Yellow
+        return
+    }
+    if (!(Test-PFGitDeletionTarget $BranchName)) { return }
+
     # Perform deletion
     $localSuccess = $true
     $remoteSuccess = $true
@@ -238,9 +262,10 @@ function Invoke-DeleteBranch {
         }
     }
 
+    if (!$localSuccess) { return }
     if (($Location -eq "remote" -or $Location -eq "both") -and $remoteExists) {
         Write-Host "Deleting remote branch..." -ForegroundColor Yellow
-        git push origin --delete $BranchName
+        git push origin --delete "refs/heads/$BranchName"
         if ($LASTEXITCODE -eq 0) {
             Write-Host "✅ Remote branch deleted successfully" -ForegroundColor Green
         } else {
@@ -279,13 +304,7 @@ function git-cm {
 function git-bd {
     param([Parameter(Mandatory = $true)][string]$branchName)
 
-    # Get current branch for safety check
-    $currentBranch = git rev-parse --abbrev-ref HEAD
-
-    if ($branchName -eq $currentBranch) {
-        Write-Host "⚠️  You are currently on '$branchName'. Switch to another branch before deleting." -ForegroundColor Yellow
-        return
-    }
+    if (!(Test-PFGitDeletionTarget $branchName)) { return }
 
     # Attempt safe deletion (only if merged)
     git branch -d $branchName
@@ -307,14 +326,7 @@ function git-bd {
 function git-bd-force {
     param([Parameter(Mandatory = $true)][string]$branchName)
 
-    # Get current branch name for safety check
-    $currentBranch = git rev-parse --abbrev-ref HEAD
-
-    # Prevent deletion of currently checked out branch
-    if ($branchName -eq $currentBranch) {
-        Write-Host "⚠️  You are currently on '$branchName'. Switch to another branch before force-deleting." -ForegroundColor Yellow
-        return
-    }
+    if (!(Test-PFGitDeletionTarget $branchName)) { return }
 
     # Attempt force deletion
     git branch -D $branchName

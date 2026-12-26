@@ -98,6 +98,13 @@ function New-TestEngine {
     }
 }
 
+function Get-ContainerAdapterSource([string]$Platform) {
+    $path = Get-ContainerAdapterPath $Platform
+    $source = Get-Content -LiteralPath $path -Raw
+    Assert-True ($source.Contains("../../common/container.ps1")) "$Platform imports common inventory"
+    return $source + "`n" + (Get-Content -LiteralPath "$(Get-RepoRoot)/platform/common/container.ps1" -Raw)
+}
+
 <#
 .SYNOPSIS
     Shim docker and podman as functions so the adapter's real body runs without an engine.

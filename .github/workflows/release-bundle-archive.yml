@@ -71,6 +71,11 @@ jobs:
           $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $zipName))
           try {
             $names = @($archive.Entries.FullName -replace '\\','/')
+            foreach ($family in 'proxmox-management','container','ssh-session','reachability') {
+              foreach ($dir in 'common','linux/adapters','windows/adapters') {
+                if ($names -notcontains "platform/$dir/$family.ps1") { throw "Missing $dir/$family.ps1" }
+              }
+            }
             if ($names -match '^docs/(plan|log|agent-memory)/|\.zip$' -or $names -notcontains 'docs/git-rl/README.md') {
               throw 'Unexpected distribution contents.'
             }

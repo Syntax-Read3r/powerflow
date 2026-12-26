@@ -549,7 +549,7 @@ Register-PFCommand -Name 'storage' -Section '🗄️ DISK RECLAIM' `
 Register-PFCommand -Name 'storage report' -Section '🗄️ DISK RECLAIM' `
     -Synopsis 'volumes, memory, swap and disk layout in one read-only view' -Example 'storage report --educate'
 Register-PFCommand -Name 'storage apps' -Section '🗄️ DISK RECLAIM' `
-    -Synopsis 'installed apps by size band' -Example 'storage apps 2gb-4gb'
+    -Synopsis 'overview by default, pass a size band to browse apps' -Example 'storage apps 2gb-4gb'
 Register-PFCommand -Name 'storage big' -Section '🗄️ DISK RECLAIM' `
     -Synopsis 'large folders and files (vhdx, node_modules, caches)' -Example 'storage big 50gb-200gb'
 Register-PFCommand -Name 'storage docker' -Section '🗄️ DISK RECLAIM' `

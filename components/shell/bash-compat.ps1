@@ -125,7 +125,8 @@ function source {
 # common thing anyone does with an alias in bash.
 #
 # So bash-style aliases are compiled into FUNCTIONS, which can.
-$script:PF_BashAliases = @{}
+if (!$script:PF_BashAliases) { $script:PF_BashAliases = @{} }
+if (!$script:PF_BashAliasBindings) { $script:PF_BashAliasBindings = @{} }
 
 <#
 .SYNOPSIS
@@ -167,9 +168,18 @@ function alias {
 
     # Compile to a function so arguments actually work, and forward @args so
     # `ll /tmp` becomes `ls -la /tmp`.
-    $script:PF_BashAliases[$name] = $body
-    $fn = "function global:$name { $body @args }"
-    Invoke-Expression $fn
+    $previous = (Get-Item -LiteralPath "Function:$name" -ErrorAction SilentlyContinue).ScriptBlock
+    $binding = $script:PF_BashAliasBindings[$name]
+    if ($binding -and $binding.Created -eq $previous) { $previous = $binding.Previous }
+    try {
+        $created = [scriptblock]::Create("$body @args")
+        Set-Item -LiteralPath "Function:global:$name" -Value $created -ErrorAction Stop
+        $script:PF_BashAliasBindings[$name] = @{ Created=$created; Previous=$previous }
+        $script:PF_BashAliases[$name] = $body
+    } catch {
+        Write-Host "Could not create alias '$name'." -ForegroundColor Yellow
+        return
+    }
 
     Write-Host "✅ alias $name=" -NoNewline -ForegroundColor Green
     Write-Host "'$body'" -ForegroundColor White
@@ -178,17 +188,34 @@ function alias {
 function unalias {
     foreach ($a in $args) {
         $name = [string]$a
-        if ($script:PF_BashAliases.ContainsKey($name)) {
-            $script:PF_BashAliases.Remove($name)
-            Remove-Item "Function:\global:$name" -Force -ErrorAction SilentlyContinue
+        try {
+            if ($script:PF_BashAliases.ContainsKey($name)) {
+                $binding = $script:PF_BashAliasBindings[$name]
+                $current = (Get-Item -LiteralPath "Function:$name" -ErrorAction SilentlyContinue).ScriptBlock
+                if (!$binding -or $current -ne $binding.Created) {
+                    Write-Host "The binding for '$name' changed. Left it untouched." -ForegroundColor Yellow
+                    continue
+                }
+                if ($binding.Previous) {
+                    Set-Item -LiteralPath "Function:global:$name" -Value $binding.Previous -ErrorAction Stop
+                } else {
+                    Remove-Item -LiteralPath "Function:$name" -ErrorAction Stop
+                }
+                if ((Get-Item -LiteralPath "Function:$name" -ErrorAction SilentlyContinue).ScriptBlock -eq $binding.Created) {
+                    throw 'The alias is still present.'
+                }
+                $script:PF_BashAliasBindings.Remove($name)
+                $script:PF_BashAliases.Remove($name)
+            } elseif (Test-Path -LiteralPath "Alias:$name") {
+                Remove-Item -LiteralPath "Alias:$name" -Force -ErrorAction Stop
+                if (Test-Path -LiteralPath "Alias:$name") { throw 'The alias is still present.' }
+            } else {
+                Write-Host "❌ unalias: $name not found" -ForegroundColor Red
+                continue
+            }
             Write-Host "✅ unalias $name" -ForegroundColor Green
-        }
-        elseif (Test-Path "Alias:\$name") {
-            Remove-Item "Alias:\$name" -Force
-            Write-Host "✅ unalias $name" -ForegroundColor Green
-        }
-        else {
-            Write-Host "❌ unalias: $name not found" -ForegroundColor Red
+        } catch {
+            Write-Host "Could not remove alias '$name'." -ForegroundColor Yellow
         }
     }
 }

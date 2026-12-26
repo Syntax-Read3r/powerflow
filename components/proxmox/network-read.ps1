@@ -131,7 +131,7 @@ function Get-PmxVmNetworkModel {
     )
 
     $parameters = @{ Vmid = [int]$Vm.VmId; Node = "$($Vm.Node)" }
-    $configResult = Invoke-ProxmoxManagementQuery -Operation 'vm-config' -Connection $Session.Connection -Parameters $parameters
+    $configResult = Invoke-ProxmoxManagementQuery -Operation 'vm-config' -Connection $Session.Connection -Parameters ($parameters + @{Current=$true})
     if (-not $configResult.Success) {
         # Diagnostics is carried up, not dropped. Re-wrapping a result without it is how
         # "malformed JSON" reached the user with nothing to act on — the same information leak
@@ -208,6 +208,9 @@ function Get-PmxVmNetworkModel {
     }
     elseif ($status -ne 'running') {
         $agent = New-PmxNetworkAgentState ([bool]$agentConfig.Configured) $false 'stopped' 'Start the VM before requesting VM-reported addresses or stats.'
+    }
+    elseif ($agentConfig.Setting -eq 'Unknown') {
+        $agent = New-PmxNetworkAgentState $false $false 'unknown' 'The current VM agent setting is unclear. Check the active VM configuration before querying the agent.'
     }
     elseif (-not $agentConfig.Configured) {
         # 'not-configured', not 'disabled': nothing was turned off, the channel was never

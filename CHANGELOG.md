@@ -2,6 +2,20 @@
 
 All notable changes to PowerFlow will be documented in this file.
 
+## [5.9.4] - 2026-12-26
+
+### Command discovery and reliability
+
+**Upgrading from v5.9.3?** Run `pfw update`, review the proposed version and confirm with `y`. Open a new PowerShell session and use `pfw new` to replay the update summary offline. Your existing command names still work.
+
+- `pwsh-h` groups listing presets, storage commands and Git shortcuts. Search and `pfw help` completion include short names. An existing `op` command remains available alongside `open-pwd`.
+- `back` and `cd-` use session history in PowerShell 7. Linux help includes the existing tmux commands. WSL launchers check the chosen profile and report tab and clipboard failures separately.
+- `git-a` and `git-rba` stop when the message picker is cancelled or staging fails. A failed push is diagnosed from that attempt. The branch picker asks separately before deleting from origin. Type `REMOTE` only if you intend to delete the remote branch.
+- Proxmox network views skip the guest query when the active agent setting is unclear. CPU and memory changes check locks, identity and configuration again after confirmation.
+- Server status checks share bounded TCP and ping probes. Linux shutdown resolves the native application even when running as root. Lesson-only mode remains read-only with extra arguments.
+- `unalias` verifies removal, restores a previous function and preserves any function that replaced the alias.
+- The installer checks shared adapter files before replacing a profile. Earlier release notes remain available offline.
+
 ## [5.9.3] - 2026-12-26
 
 ### File, installation and Git safety

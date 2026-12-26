@@ -15,10 +15,10 @@ function Open-Path {
 
     if (Get-Command xdg-open -ErrorAction SilentlyContinue) {
         xdg-open $Path 2>/dev/null
+        if ($LASTEXITCODE -ne 0) { throw 'File manager launch failed.' }
     }
     else {
-        Write-Host "⚠️  xdg-open not found — cannot open a file manager." -ForegroundColor Yellow
-        Write-Host "   Path: $Path" -ForegroundColor DarkGray
+        throw 'Install xdg-open to open a file manager.'
     }
 }
 
@@ -36,9 +36,9 @@ function Open-Editor {
         nano $Path
     }
     else {
-        Write-Host "⚠️  No editor found. Set \$env:EDITOR or install VS Code." -ForegroundColor Yellow
-        Write-Host "   Path: $Path" -ForegroundColor DarkGray
+        throw 'Set $env:EDITOR or install VS Code or nano.'
     }
+    if ($LASTEXITCODE -ne 0) { throw 'The editor failed to open the file.' }
 }
 
 function Open-Url {

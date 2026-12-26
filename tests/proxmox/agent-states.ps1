@@ -86,3 +86,8 @@ Assert-PmxTest ($agentField -match '-not \$Model\.Agent\.Available') `
     'the reason should be appended only when the agent is NOT available - success needs no excuse'
 
 Write-PmxTestPass 'PF-UX-003: agent states are distinct and each names its cause'
+foreach ($raw in 'garbage','1,enabled=0','enabled=0,enabled=1','1,type=isa,type=virtio','1,1',$true,$false,@(1)) {
+    Assert-PmxEqual 'Unknown' (Get-PmxAgentSetting $raw) "Malformed or untyped setting $raw"
+}
+Assert-PmxEqual 'Enabled' (Get-PmxAgentSetting $true -AllowBoolean) 'Network typed true'
+Assert-PmxEqual 'Disabled' (Get-PmxAgentSetting $false -AllowBoolean) 'Network typed false'

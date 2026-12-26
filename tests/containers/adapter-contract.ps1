@@ -15,7 +15,7 @@ $contract = @('Get-ContainerEngineNames', 'Get-ContainerEngineInfo', 'Get-Contai
 
 $signatures = @{}
 foreach ($platform in @('linux', 'windows')) {
-    $text  = Get-Content -LiteralPath (Get-ContainerAdapterPath $platform) -Raw
+    $text  = Get-ContainerAdapterSource $platform
     $found = @([regex]::Matches($text, '(?m)^function\s+([A-Za-z][\w-]*)') | ForEach-Object { $_.Groups[1].Value })
     $signatures[$platform] = $found
     foreach ($name in $contract) {
@@ -33,7 +33,7 @@ $assertions += 2
 # a backtick-t reaches the engine literally, no real tabs are emitted, and the parser then
 # skips every container. Measured against both engines — this is a regression guard.
 foreach ($platform in @('linux', 'windows')) {
-    $text = Get-Content -LiteralPath (Get-ContainerAdapterPath $platform) -Raw
+    $text = Get-ContainerAdapterSource $platform
     $line = [regex]::Match($text, "(?m)^\s*'\{\{\.Names\}\}.*\{\{\.Labels\}\}'").Value
     Assert-True ($line.Length -gt 0) "$platform : could not find the container template"
     Assert-True ($line.Contains('\t')) "$platform : template must use \t so the ENGINE expands the tab"
@@ -162,7 +162,7 @@ foreach ($platform in @('linux', 'windows')) {
     # --- podman must NEVER be elevated ------------------------------------------------
     # `sudo podman ps` queries ROOT'S SEPARATE container store — different containers, not
     # the same ones with more rights. Elevating would show the wrong set and call it success.
-    $text = Get-Content -LiteralPath (Get-ContainerAdapterPath $platform) -Raw
+    $text = Get-ContainerAdapterSource $platform
     $sudoLines = @([regex]::Matches($text, '(?m)^.*&\s*sudo.*$') | ForEach-Object { $_.Value })
     foreach ($line in $sudoLines) {
         Assert-True ($line -notmatch 'podman') "$platform : found an elevated podman call: $($line.Trim())"
@@ -176,7 +176,7 @@ foreach ($platform in @('linux', 'windows')) {
 # ---------------------------------------------------------------------------------
 # Windows never elevates, for either engine.
 # ---------------------------------------------------------------------------------
-$windowsText = Get-Content -LiteralPath (Get-ContainerAdapterPath 'windows') -Raw
+$windowsText = Get-ContainerAdapterSource 'windows'
 Assert-True ($windowsText -notmatch '&\s*sudo') 'the Windows container adapter must never invoke sudo'
 $assertions++
 

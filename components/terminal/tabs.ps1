@@ -38,13 +38,17 @@ function prev-t {
     }
 }
 
+function Test-PFTabIndex {
+    param([int]$Index)
+    if ($Index -ge 1 -and $Index -le 9) { return $true }
+    Write-Host "❌ Tab index must be between 1–9" -ForegroundColor Red
+    return $false
+}
+
 function open-t {
     param([int]$index)
 
-    if ($index -lt 1 -or $index -gt 9) {
-        Write-Host "❌ Tab index must be between 1–9" -ForegroundColor Red
-        return
-    }
+    if (!(Test-PFTabIndex $index)) { return }
 
     if (Switch-TerminalTab -Index $index) {
         Write-Host "🔀 Switched to tab $index" -ForegroundColor Cyan
@@ -54,10 +58,7 @@ function open-t {
 function close-t {
     param([int]$index)
 
-    if ($index -lt 1 -or $index -gt 9) {
-        Write-Host "❌ Tab index must be between 1–9" -ForegroundColor Red
-        return
-    }
+    if (!(Test-PFTabIndex $index)) { return }
 
     if (Close-TerminalTabAt -Index $index) {
         Write-Host "🗑 Closed tab $index" -ForegroundColor Yellow
@@ -65,9 +66,9 @@ function close-t {
 }
 
 # ── pwsh-h registration ───────────────────────────────────────────────────────
-Register-PFCommand -Name 'open-nt'   -Section '🪟 TERMINAL TABS' -Synopsis 'open a new terminal tab' -Platform 'Windows'
-Register-PFCommand -Name 'close-ct'  -Section '🪟 TERMINAL TABS' -Synopsis 'close the current tab' -Platform 'Windows'
-Register-PFCommand -Name 'next-t'    -Aliases @('prev-t') -Section '🪟 TERMINAL TABS' -Synopsis 'switch to the next / previous tab' -Platform 'Windows'
-Register-PFCommand -Name 'open-t'    -Section '🪟 TERMINAL TABS' -Synopsis 'switch to tab N' -Example 'open-t 3' -Platform 'Windows'
-Register-PFCommand -Name 'close-t'   -Section '🪟 TERMINAL TABS' -Synopsis 'close tab N' -Platform 'Windows'
-Register-PFCommand -Name 'send-keys' -Section '🪟 TERMINAL TABS' -Synopsis 'send keystrokes to another tab' -Platform 'Windows'
+Register-PFCommand -Name 'open-nt'   -Section '🪟 TERMINAL TABS' -Synopsis 'open a tab in Windows Terminal or a tmux window on Linux'
+Register-PFCommand -Name 'close-ct'  -Section '🪟 TERMINAL TABS' -Synopsis 'exit this PowerShell session'
+Register-PFCommand -Name 'next-t'    -Aliases @('prev-t') -Section '🪟 TERMINAL TABS' -Synopsis 'switch to the next / previous tab'
+Register-PFCommand -Name 'open-t'    -Section '🪟 TERMINAL TABS' -Synopsis 'switch to tab N' -Example 'open-t 3'
+Register-PFCommand -Name 'close-t'   -Section '🪟 TERMINAL TABS' -Synopsis 'close tab N'
+Register-PFCommand -Name 'send-keys' -Section '🪟 TERMINAL TABS' -Synopsis 'send explicit keystrokes to the active terminal'

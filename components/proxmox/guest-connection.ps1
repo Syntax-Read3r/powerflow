@@ -129,7 +129,7 @@ function Invoke-PmxGuestAgentRead {
     if ($Operation -notin @('whoami','os','uptime','network','hostname','hostname check')) { return [pscustomobject]@{ Success = $false; Kind = 'unsupported-agent-action' } }
     if (-not $Target.Running -or $Target.Vm.Template -or $Target.Locked) { return [pscustomobject]@{ Success = $false; Kind = 'guest-unavailable' } }
     $parameters = @{ Vmid = $Target.Vm.VmId; Node = $Target.Vm.Node }
-    $configAgent = "$(Get-PmxObjectProperty $Target.Details.Config 'agent' '0')"
+    $configAgent = $Target.Details.Config.agent
     if ((Get-PmxAgentSetting $configAgent) -ne 'Enabled') { return [pscustomobject]@{ Success = $false; Kind = 'agent-disabled' } }
     if ($Operation -eq 'network') {
         $result = Invoke-ProxmoxManagementQuery -Operation 'vm-guest-network' -Connection $Session.Connection -Parameters $parameters

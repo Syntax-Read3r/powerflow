@@ -8,56 +8,17 @@
 # Depends  : components/git/remote.ps1
 # ==============================================================================
 
-function git-a {
+function Invoke-PFGitPush {
+    param([string[]]$Arguments=@())
+    # Capture this attempt once. A diagnostic retry could publish without consent.
+    $output = @(git push @Arguments 2>&1)
+    $code = $LASTEXITCODE
+    foreach ($line in $output) { Write-Host "$line" }
+    return [pscustomobject]@{ Success=($code -eq 0); Message=($output -join "`n") }
+}
 
-    # Check if we're in a git repository
-    if (-not (git rev-parse --git-dir 2>$null)) {
-        Write-Host "❌ Not in a Git repository" -ForegroundColor Red
-        Write-Host "📁 Current directory: $(Get-Location)" -ForegroundColor Cyan
-
-        # Offer to initialize git repository
-        $initChoice = Read-Host "Would you like to initialize a Git repository here? (y/N)"
-        if ($initChoice -eq 'y') {
-            Write-Host "🚀 Initializing Git repository..." -ForegroundColor Yellow
-            git init
-            if ($LASTEXITCODE -eq 0) {
-                Write-Host "✅ Git repository initialized successfully" -ForegroundColor Green
-                # Continue with the workflow
-            } else {
-                Write-Host "❌ Failed to initialize Git repository" -ForegroundColor Red
-                return
-            }
-        } else {
-            return
-        }
-    }
-
-    # Check for changes
-    $status = git status --short
-    if (-not $status) {
-        Write-Host "✅ No changes to commit - working tree is clean" -ForegroundColor Green
-        return
-    }
-
-    # Get current branch and check remote status
-    $branch = git rev-parse --abbrev-ref HEAD 2>$null
-    if (-not $branch) {
-        # Fresh repo, no commits yet - default to main
-        $branch = "main"
-        git checkout -b main 2>$null
-    }
-
-    $remoteUrl = git remote get-url origin 2>$null
-
-    # Display repository status
-    if ($remoteUrl) {
-        Write-Host "📡 Remote: $remoteUrl" -ForegroundColor DarkCyan
-    } else {
-        Write-Host "📁 Local repository (no remote configured)" -ForegroundColor Yellow
-    }
-
-    $commits = git log --oneline --color=always -n 2 2>$null
-
+function Invoke-PFGitCommit {
+    param([string[]]$Status,[string[]]$Commits,[string]$Branch,[switch]$HasRemote,[switch]$Rollback)
     # Format commits with numbering (latest first)
     $commitLines = @()
     if ($commits) {
@@ -89,17 +50,9 @@ function git-a {
     $workflowHeader = "🚀 Git Add → Commit → Push Workflow"
 
     # Minimalistic formatted display for fzf
-    $formLines = @(
-        "",
-        "🌿 Branch: $branch"
-    )
+    $formLines = @('', $(if ($Rollback) { "🔄 Rollback Branch: $branch" } else { "🌿 Branch: $branch" }))
 
-    # Add remote status to the display
-    if ($remoteUrl) {
-        $formLines += "📡 Remote: $($remoteUrl -replace 'https://github.com/', '')"
-    } else {
-        $formLines += "📁 Status: Local-only (no remote)"
-    }
+    if (!$Rollback) { $formLines += $(if ($HasRemote) { "📡 Remote: origin" } else { "📁 Status: Local-only (no remote)" }) }
 
     $formLines += @(
         "",
@@ -130,6 +83,11 @@ function git-a {
     # anything else that runs replaces it.
     $fzfExit = $LASTEXITCODE
 
+    if ($fzfExit -notin 0,1) {
+        Write-Host '↩ Commit message cancelled or picker failed' -ForegroundColor DarkGray
+        return $false
+    }
+
     # Extract the commit message from fzf output
     $userMessage = ""
     if ($fzfOutput) {
@@ -142,28 +100,84 @@ function git-a {
     # Validate user message
     if ([string]::IsNullOrWhiteSpace($userMessage) -or $userMessage.Length -lt 3) {
         Write-Host "↩ Commit message too short or cancelled" -ForegroundColor DarkGray
-        return
+        return $false
     }
 
-    $commitMessage = "commit - $userMessage"
+    $commitMessage = if ($Rollback) { $userMessage } else { "commit - $userMessage" }
 
     # Execute the workflow with progress indicators
     Write-Host "📂 Adding all changes..." -ForegroundColor Yellow
-    git add .
+    # The picker supplies a message only. Never interpret rendered status as paths.
+    git --literal-pathspecs add '--' . | Out-Host
     if ($LASTEXITCODE -ne 0) {
         Write-Host "❌ git add failed" -ForegroundColor Red
-        return
+        return $false
     }
     Write-Host "✅ Files staged successfully" -ForegroundColor Green
 
     Write-Host "💾 Committing changes..." -ForegroundColor Yellow
     Write-Host "📝 Full commit message: $commitMessage" -ForegroundColor DarkGray
-    git commit -m $commitMessage
+    git commit -m $commitMessage | Out-Host
     if ($LASTEXITCODE -ne 0) {
         Write-Host "❌ git commit failed" -ForegroundColor Red
-        return
+        return $false
     }
     Write-Host "✅ Commit created successfully" -ForegroundColor Green
+    return $true
+}
+
+function git-a {
+
+    # Check if we're in a git repository
+    if (-not (git rev-parse --git-dir 2>$null)) {
+        Write-Host "❌ Not in a Git repository" -ForegroundColor Red
+        Write-Host "📁 Current directory: $(Get-Location)" -ForegroundColor Cyan
+
+        # Offer to initialize git repository
+        $initChoice = Read-Host "Would you like to initialize a Git repository here? (y/N)"
+        if ($initChoice -eq 'y') {
+            Write-Host "🚀 Initializing Git repository..." -ForegroundColor Yellow
+            git init
+            if ($LASTEXITCODE -eq 0) {
+                Write-Host "✅ Git repository initialized successfully" -ForegroundColor Green
+                # Continue with the workflow
+            } else {
+                Write-Host "❌ Failed to initialize Git repository" -ForegroundColor Red
+                return
+            }
+        } else {
+            return
+        }
+    }
+
+    # Check for changes
+    $status = git status --short
+    if ($LASTEXITCODE -ne 0) { Write-Host '❌ git status failed' -ForegroundColor Red; return }
+    if (-not $status) {
+        Write-Host "✅ No changes to commit - working tree is clean" -ForegroundColor Green
+        return
+    }
+
+    # Get current branch and check remote status
+    $branch = git rev-parse --abbrev-ref HEAD 2>$null
+    if (-not $branch) {
+        # Fresh repo, no commits yet - default to main
+        $branch = "main"
+        git checkout -b main 2>$null
+    }
+
+    $remoteUrl = git remote get-url origin 2>$null
+
+    # Display repository status
+    if ($remoteUrl) {
+        Write-Host "📡 Remote: origin" -ForegroundColor DarkCyan
+    } else {
+        Write-Host "📁 Local repository (no remote configured)" -ForegroundColor Yellow
+    }
+
+    $commits = git log --oneline --color=always -n 2 2>$null
+
+    if (!(Invoke-PFGitCommit -Status $status -Commits $commits -Branch $branch -HasRemote:([bool]$remoteUrl))) { return }
 
     # Check if remote exists BEFORE attempting to push
     $remoteUrl = git remote get-url origin 2>$null
@@ -199,31 +213,21 @@ function git-a {
     # Now attempt the push
     Write-Host "🚀 Pushing to remote..." -ForegroundColor Yellow
 
-    if ($hasUpstream) {
-        # Normal push if upstream is set
-        git push
-    } else {
-        # Set upstream on first push to this branch
-        Write-Host "🔗 Setting upstream branch..." -ForegroundColor Cyan
-        git push -u origin $branch
-    }
-
-    if ($LASTEXITCODE -ne 0) {
+    $push = if ($hasUpstream) { Invoke-PFGitPush }
+    else { Invoke-PFGitPush -Arguments @('-u','origin',$branch) }
+    if (!$push.Success) {
         Write-Host "❌ git push failed" -ForegroundColor Red
-
-        # If push fails, check if it's because remote doesn't actually exist (e.g., deleted on GitHub)
-        $pushError = git push 2>&1 | Out-String
-        if ($pushError -match "repository not found|remote.*does not exist") {
+        if ($push.Message -match "repository not found|remote.*does not exist") {
             Write-Host "⚠️  Remote repository no longer exists on GitHub" -ForegroundColor Yellow
             Write-Host "💡 The remote URL is configured but the repository may have been deleted" -ForegroundColor DarkGray
 
             $recreate = Read-Host "Would you like to create a new repository? (y/N)"
             if ($recreate -eq 'y') {
                 git remote remove origin
+                if ($LASTEXITCODE -ne 0) { Write-Host 'Could not remove the old remote.' -ForegroundColor Red; return }
                 if (Create-RemoteRepository) {
                     Write-Host "🚀 Retrying push to newly created remote..." -ForegroundColor Yellow
-                    git push -u origin $branch
-                    if ($LASTEXITCODE -eq 0) {
+                    if ((Invoke-PFGitPush -Arguments @('-u','origin',$branch)).Success) {
                         Write-Host "✅ Successfully pushed to '$branch'" -ForegroundColor Green
                     }
                 }
@@ -246,4 +250,3 @@ function git-a {
 
 # ── pwsh-h registration ───────────────────────────────────────────────────────
 Register-PFCommand -Name 'git-a'      -Section '🎯 ENHANCED GIT WORKFLOW' -Synopsis 'add - commit - push, interactively' -Example 'git-a'
-

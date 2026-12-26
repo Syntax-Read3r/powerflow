@@ -104,7 +104,9 @@ function Invoke-ProxmoxManagementQuery {
     param([string]$Operation, $Connection, [hashtable]$Parameters)
     switch ($Operation) {
         'vm-config' {
-            $agentValue = if ($script:networkQueryMode -eq 'disabled') { '0' } else { '1' }
+            Assert-PmxTest ($Parameters.Current -eq $true) 'Never treat pending agent settings as active'
+            $agentValue = if ($script:networkQueryMode -eq 'invalid') { 'enabled=1,enabled=0' }
+                elseif ($script:networkQueryMode -eq 'disabled') { '0' } else { '1' }
             return [pscustomobject]@{
                 Success = $true; Data = [pscustomobject]@{ agent = $agentValue; net0 = 'virtio=AA:BB:CC:DD:EE:FF,bridge=vmbr0' }
                 Error = ''; NativeCommand = 'pvesh fixture'; FailureKind = ''
@@ -134,6 +136,14 @@ $script:networkQueryMode = 'stopped'; $script:runtimeQueryCount = 0
 $stoppedModel = Get-PmxVmNetworkModel -Session $session -Vm $runningVm -View combined
 Assert-PmxTest ($stoppedModel.Model.Agent.Status -ceq 'stopped' -and $script:runtimeQueryCount -eq 0) `
     'Stopped VM queried runtime data or lost its non-fatal agent state.'
+$script:networkQueryMode = 'invalid'; $script:runtimeQueryCount = 0
+$unknownModel = Get-PmxVmNetworkModel -Session $session -Vm $runningVm -View addresses
+Assert-PmxTest ($unknownModel.Model.Agent.Status -eq 'unknown' -and !$script:runtimeQueryCount) 'Unclear agents must never be queried'
+foreach ($raw in 'garbage',@(1),'1,enabled=0') {
+    $setting = Get-PmxVmAgentConfiguration ([pscustomobject]@{agent=$raw})
+    Assert-PmxTest (!$setting.Configured -and $setting.Setting -eq 'Unknown') 'Contradiction must not be disabled'
+}
+Assert-PmxTest ((Get-PmxVmAgentConfiguration ([pscustomobject]@{})).Setting -eq 'Missing') 'Missing is distinct from unknown'
 $script:networkQueryMode = 'disabled'; $script:runtimeQueryCount = 0
 $disabledModel = Get-PmxVmNetworkModel -Session $session -Vm $runningVm -View addresses
 # 'not-configured', not 'disabled' (PF-UX-003): nothing was turned off, the channel was never

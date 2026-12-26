@@ -54,6 +54,12 @@ exceptions that resolve naturally in that order:
 Both callers only invoke those functions at *runtime*, not at load time, so alphabetical
 ordering is safe.
 
+Each platform adapter for `proxmox-management`, `container`, `ssh-session` and
+`reachability` dot-sources the matching `platform/common/*.ps1` in its caller’s
+scope. The Proxmox first-boot installer also packages the management helpers.
+The reachability workers import their own copy per runspace. The updater checks
+all four families before replacing the installed profile.
+
 The installer and uninstaller load `platform/common/installation-inventory.ps1`
 from their own distribution. The update adapter loads the release verification
 functions in `install.ps1` on demand. Neither step runs during normal startup.
@@ -91,8 +97,8 @@ Shared domain logic, loaded in dependency order:
    then `replacement`, `operations`, `rename`, `clipboard`. The three handlers share file identity, collision checks and verified publication through the platform file adapters.
 5. **git** — `remote.ps1` **before** `commit.ps1`, because `git-a` calls
    `Create-RemoteRepository`. And `version-files.ps1` **before** `release.ps1`, because
-   `git-rl` calls `Get-ProjectVersion` to find the project's version file. The rest are
-   standalone.
+   `git-rl` calls `Get-ProjectVersion` to find the project's version file. Load `commit.ps1` before `rollback.ps1` for the shared
+   commit-message, staging and push checks.
 6. **github** — after git; `repositories` → `browser` → `review` → `command`.
    Shared authentication/data precedes browser actions, review delegates to that browser,
    and the thin `github` dispatcher loads last. Legacy `gh-l` wrappers use the same flow.

@@ -125,6 +125,13 @@ function Expand-PFVerifiedRelease {
             'platform/common/installation-inventory.ps1','platform/common/powerflow-update.ps1','components/core/releases.json') {
             if (!$seen.ContainsKey($required)) { throw "Incomplete release. Missing $required" }
         }
+        if ([version]$Selection.Version -ge [version]'5.9.4') {
+            foreach ($family in 'container','proxmox-management','ssh-session','reachability') {
+                foreach ($dir in 'common','linux/adapters','windows/adapters') {
+                    if (!$seen.ContainsKey("platform/$dir/$family.ps1")) { throw "Incomplete release. Missing $dir/$family.ps1" }
+                }
+            }
+        }
         [IO.Compression.ZipFileExtensions]::ExtractToDirectory($zip,$Destination)
     } finally { $zip.Dispose() }
     $settings=Get-Content -LiteralPath (Join-Path $Destination 'config/PowerFlow.settings.ps1')
@@ -180,7 +187,7 @@ if ($Force) { $Yes = $true }   # -Force kept for backward compatibility
 
 if (!$Prefix -and (!$PSScriptRoot -or !(Test-Path -LiteralPath (Join-Path $PSScriptRoot 'components')))) {
     # A standalone bootstrap is pinned to the release that shipped it.
-    $bootstrapVersion='5.9.3'
+    $bootstrapVersion='5.9.4'
     if ($ExpectedVersion -and $ExpectedVersion -cne $bootstrapVersion) { throw 'The selected release does not match this bootstrap.' }
     $selected=Get-PFReleaseSelection $bootstrapVersion
     $code=Invoke-PFReleaseInstall $selected $ExpectedVersion -AssumeYes:$Yes -SkipDeps:$NoDeps -OfferKey:$YubiKey -StageRoot $StageRoot

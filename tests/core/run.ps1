@@ -35,4 +35,5 @@ foreach ($suite in 'release-source','installation-inventory','installation-recov
         Write-Host "PASS  $suite"
     }
 }
+& "$PSScriptRoot/command-compatibility.ps1"
 Write-Host "Core suite passed ($checks checks)."

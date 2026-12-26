@@ -9,7 +9,7 @@
 # ==============================================================================
 
 # Version management
-$script:POWERFLOW_VERSION = "5.9.3"
+$script:POWERFLOW_VERSION = "5.9.4"
 $script:POWERFLOW_REPO = "Syntax-Read3r/powerflow"
 $script:CHECK_PROFILE_UPDATES = $true
 $script:CHECK_DEPENDENCIES = $true
@@ -21,7 +21,6 @@ $script:DB_PASSWORD = ''
 
 # Suppress progress bars for faster installation
 $ProgressPreference = 'SilentlyContinue'
-
 
 
 

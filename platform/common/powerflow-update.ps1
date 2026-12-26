@@ -69,6 +69,11 @@ function Test-PFUpdateFiles {
         'platform/windows/adapters/powerflow-update.ps1','platform/linux/adapters/powerflow-update.ps1') {
         if (!(Test-Path -LiteralPath (Join-Path $Root $file) -PathType Leaf)) { return $false }
     }
+    foreach ($family in 'container','proxmox-management','ssh-session','reachability') {
+        foreach ($dir in 'common','linux/adapters','windows/adapters') {
+            if (!(Test-Path -LiteralPath (Join-Path $Root "platform/$dir/$family.ps1") -PathType Leaf)) { return $false }
+        }
+    }
     # Verify every ordered import, including unrelated domains, before replacing the old tree.
     $boot=Join-Path $Root 'Microsoft.PowerShell_profile.ps1'
     $imports=@(Select-String -LiteralPath $boot -Pattern '^\s*"(components[\\/][^"]+\.ps1)"' -ErrorAction Stop)

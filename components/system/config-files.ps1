@@ -9,43 +9,31 @@
 #            (platform/<os>/adapters/)
 # ==============================================================================
 
-function pwsh-profile {
-    if (Test-Path $PROFILE) {
-        Open-Editor $PROFILE
-        Write-Host "📄 Opened PowerShell profile: $PROFILE" -ForegroundColor Cyan
-    } else {
-        Write-Host "⚠️ Profile does not exist at: $PROFILE" -ForegroundColor Yellow
-    }
+function Open-PFConfigurationFile {
+    param([ValidateSet('Profile','Starship','Terminal')][string]$Kind)
+    try {
+        $ErrorActionPreference='Stop'
+        $path=switch ($Kind) {
+            Profile { $PROFILE }
+            Starship { Get-StarshipConfigPath }
+            Terminal { Get-TerminalSettingsPath }
+        }
+        if (!$path) {
+            Write-Host 'Windows Terminal settings are unavailable here. Configure your terminal emulator directly.' -ForegroundColor Yellow
+            return
+        }
+        if (!(Test-Path -LiteralPath $path -PathType Leaf)) {
+            Write-Host "Could not find $Kind settings at $path." -ForegroundColor Yellow
+            return
+        }
+        Open-Editor $path
+        Write-Host "📄 Opened $Kind settings in your editor." -ForegroundColor Cyan
+    } catch { Write-Host "Could not open $Kind settings. $($_.Exception.Message)" -ForegroundColor Red }
 }
 
-function pwsh-starship {
-    $starshipPath = Get-StarshipConfigPath
-
-    if (Test-Path $starshipPath) {
-        Open-Editor $starshipPath
-        Write-Host "🚀 Opened Starship config: $starshipPath" -ForegroundColor Cyan
-    } else {
-        Write-Host "❌ Could not find starship.toml at: $starshipPath" -ForegroundColor Red
-    }
-}
-
-function pwsh-settings {
-    $settingsPath = Get-TerminalSettingsPath
-
-    # Linux has no Windows Terminal — the adapter returns $null.
-    if (-not $settingsPath) {
-        Write-Host "ℹ️  Windows Terminal settings are not available on this platform." -ForegroundColor Cyan
-        Write-Host "💡 Configure your terminal emulator directly." -ForegroundColor DarkGray
-        return
-    }
-
-    if (Test-Path $settingsPath) {
-        Open-Editor $settingsPath
-        Write-Host "⚙️  Opened Windows Terminal settings.json" -ForegroundColor Cyan
-    } else {
-        Write-Host "❌ Could not find Windows Terminal settings.json" -ForegroundColor Red
-    }
-}
+function pwsh-profile  { Open-PFConfigurationFile Profile }
+function pwsh-starship { Open-PFConfigurationFile Starship }
+function pwsh-settings { Open-PFConfigurationFile Terminal }
 
 # ── pwsh-h registration ───────────────────────────────────────────────────────
 Register-PFCommand -Name 'pwsh-profile'  -Section '⚙️ CONFIGURATION & SETTINGS' -Synopsis 'open the PowerShell profile in your editor'

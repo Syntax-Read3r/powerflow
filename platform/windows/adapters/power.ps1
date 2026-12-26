@@ -10,7 +10,7 @@
 
 # Schedule a shutdown $Minutes from now. Returns $true on success.
 function Invoke-Shutdown {
-    param([Parameter(Mandatory)][int]$Minutes)
+    param([Parameter(Mandatory)][ValidateRange(10,360)][int]$Minutes)
 
     $seconds = $Minutes * 60
     shutdown.exe /s /t $seconds | Out-Null
