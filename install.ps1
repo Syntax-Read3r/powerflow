@@ -132,6 +132,11 @@ function Expand-PFVerifiedRelease {
                 }
             }
         }
+        if ([version]$Selection.Version -ge [version]'5.9.5') {
+            foreach ($file in 'components/shared/terminal.ps1','components/proxmox/resource-readings.ps1') {
+                if (!$seen.ContainsKey($file)) { throw "Incomplete release. Missing $file" }
+            }
+        }
         [IO.Compression.ZipFileExtensions]::ExtractToDirectory($zip,$Destination)
     } finally { $zip.Dispose() }
     $settings=Get-Content -LiteralPath (Join-Path $Destination 'config/PowerFlow.settings.ps1')
@@ -187,7 +192,7 @@ if ($Force) { $Yes = $true }   # -Force kept for backward compatibility
 
 if (!$Prefix -and (!$PSScriptRoot -or !(Test-Path -LiteralPath (Join-Path $PSScriptRoot 'components')))) {
     # A standalone bootstrap is pinned to the release that shipped it.
-    $bootstrapVersion='5.9.4'
+    $bootstrapVersion='5.9.5'
     if ($ExpectedVersion -and $ExpectedVersion -cne $bootstrapVersion) { throw 'The selected release does not match this bootstrap.' }
     $selected=Get-PFReleaseSelection $bootstrapVersion
     $code=Invoke-PFReleaseInstall $selected $ExpectedVersion -AssumeYes:$Yes -SkipDeps:$NoDeps -OfferKey:$YubiKey -StageRoot $StageRoot

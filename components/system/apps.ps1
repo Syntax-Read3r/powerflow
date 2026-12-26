@@ -18,33 +18,30 @@
 # enormous, which is unreviewable — and an unreviewable list in front of a delete
 # action is how people destroy things. So:
 #
-#   * Nothing below 1 GB is ever considered. If the disk is full, a 50 MB utility
+#   * Nothing below 1 GiB is ever considered. If the disk is full, a 50 MB utility
 #     is not the problem and does not belong in the list.
 #   * A query must fit ENTIRELY inside ONE band. Bands widen as items get rarer,
 #     so every band returns a list you can actually read.
 #
-#     installed-apps 2gb-4gb     -> OK   (inside 1–5 GB)
-#     installed-apps 3gb-10gb    -> NO   (spans 1–5 GB and 5–20 GB)
-#     installed-apps 500mb-2gb   -> NO   (below the 1 GB floor)
+#     installed-apps 2gb-4gb     -> OK   (inside 1–5 GiB)
+#     installed-apps 3gb-10gb    -> NO   (spans 1–5 GiB and 5–20 GiB)
+#     installed-apps 500mb-2gb   -> NO   (below the 1 GiB floor)
 # ==============================================================================
 
 $script:PF_MinimumSize = 1GB
 
 function Get-SizeBands {
     return @(
-        [pscustomobject]@{ Id = 1; Min = 1GB;  Max = 5GB;                  Label = '1 – 5 GB';   Note = 'most large apps' }
-        [pscustomobject]@{ Id = 2; Min = 5GB;  Max = 20GB;                 Label = '5 – 20 GB';  Note = 'IDEs, toolchains, games' }
-        [pscustomobject]@{ Id = 3; Min = 20GB; Max = 50GB;                 Label = '20 – 50 GB'; Note = 'rare — large suites' }
-        [pscustomobject]@{ Id = 4; Min = 50GB; Max = [int64]::MaxValue;    Label = '50 GB +';    Note = 'VMs, disk images' }
+        [pscustomobject]@{ Id = 1; Min = 1GB;  Max = 5GB;                  Label = '1 – 5 GiB';   Note = 'most large apps' }
+        [pscustomobject]@{ Id = 2; Min = 5GB;  Max = 20GB;                 Label = '5 – 20 GiB';  Note = 'IDEs, toolchains, games' }
+        [pscustomobject]@{ Id = 3; Min = 20GB; Max = 50GB;                 Label = '20 – 50 GiB'; Note = 'rare — large suites' }
+        [pscustomobject]@{ Id = 4; Min = 50GB; Max = [int64]::MaxValue;    Label = '50 GiB +';    Note = 'VMs, disk images' }
     )
 }
 
 function Format-Size {
-    param([int64]$Bytes)
-    if ($Bytes -ge 1TB) { return ('{0:N2} TB' -f ($Bytes / 1TB)) }
-    if ($Bytes -ge 1GB) { return ('{0:N2} GB' -f ($Bytes / 1GB)) }
-    if ($Bytes -ge 1MB) { return ('{0:N0} MB' -f ($Bytes / 1MB)) }
-    return ('{0:N0} KB' -f ($Bytes / 1KB))
+    param($Bytes)
+    Format-PFCapacity $Bytes 2 -Fixed -WholeSmall
 }
 
 # How long ago was this installed? "Big AND old" is the strongest signal that
@@ -90,7 +87,7 @@ function Show-SizeBandMenu {
     Write-Host ""
     Write-Host "📊 Choose a size band" -ForegroundColor Cyan
     Write-Host "════════════════════" -ForegroundColor Cyan
-    Write-Host "   Nothing below 1 GB is listed — if the disk is full, small apps are not the cause." -ForegroundColor DarkGray
+    Write-Host "   Nothing below 1 GiB is listed — if the disk is full, small apps are not the cause." -ForegroundColor DarkGray
     Write-Host ""
 
     foreach ($b in (Get-SizeBands)) {
@@ -134,7 +131,7 @@ function Resolve-SizeRange {
         return (Show-SizeBandMenu "The minimum ($(Format-Size $min)) must be smaller than the maximum ($(Format-Size $max)).")
     }
     if ($min -lt $script:PF_MinimumSize) {
-        return (Show-SizeBandMenu "$(Format-Size $min) is below the 1 GB floor. Anything smaller cannot be what filled the disk.")
+        return (Show-SizeBandMenu "$(Format-Size $min) is below the 1 GiB floor. Anything smaller cannot be what filled the disk.")
     }
 
     # The range must sit entirely inside ONE band. This is the safety rule: it stops
@@ -215,7 +212,7 @@ function Show-BandOverview {
     $grand = ($summary | Measure-Object -Property Bytes -Sum).Sum
 
     Write-Host ""
-    Write-Host "╭─ 🗄️  DISK OVERVIEW  (nothing under 1 GB is counted)" -ForegroundColor Cyan
+    Write-Host "╭─ 🗄️  DISK OVERVIEW  (nothing under 1 GiB is counted)" -ForegroundColor Cyan
     Write-Host "│" -ForegroundColor Cyan
     Write-Host ("│  {0,-12} {1,6}   {2,12}" -f 'BAND', 'APPS', 'TOTAL') -ForegroundColor DarkGray
 
@@ -270,7 +267,7 @@ function Show-BandOverview {
 .EXAMPLE
     installed-apps            # choose a size band, then browse it
 .EXAMPLE
-    installed-apps 2gb-4gb    # apps between 2 GB and 4 GB
+    installed-apps 2gb-4gb    # apps between 2 GiB and 4 GiB
 .EXAMPLE
     installed-apps 50gb-200gb # the really big offenders
 #>
@@ -296,7 +293,7 @@ function Show-PFInstalledApps {
                  Where-Object { $_.SizeBytes -ge $script:PF_MinimumSize })
 
         if ($all.Count -eq 0) {
-            Write-Host "✅ Nothing installed at 1 GB or above." -ForegroundColor Green
+            Write-Host "✅ Nothing installed at 1 GiB or above." -ForegroundColor Green
             return
         }
 
@@ -348,7 +345,7 @@ Set-Alias d-b disk-big
     Find the folders and files that are actually eating the disk.
 .DESCRIPTION
     Registry enumeration only sees installed applications. It will never surface a
-    169 GB docker_data.vhdx, a 30 GB node_modules, or a Downloads folder full of
+    169 GiB docker_data.vhdx, a 30 GiB node_modules, or a Downloads folder full of
     ISOs — none of those are "apps". This scans the places where bulk really
     accumulates and reports anything inside the chosen size band.
 .EXAMPLE
@@ -391,7 +388,7 @@ function Show-PFDiskBig {
         $n++
         Write-Progress -Activity "Scanning for large items" -Status $root -PercentComplete (($n / $roots.Count) * 100)
 
-        # Only look at the IMMEDIATE children of each hot spot. A 169 GB vhdx shows up
+        # Only look at the IMMEDIATE children of each hot spot. A 169 GiB vhdx shows up
         # as a big file; a bloated node_modules shows up as a big folder. Going deeper
         # would just re-report the same bytes at every level.
         Get-ChildItem -LiteralPath $root -Force -ErrorAction SilentlyContinue | ForEach-Object {

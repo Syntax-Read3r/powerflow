@@ -40,7 +40,7 @@ try {
         Assert-Core $refused "reject $bad"
         $asset[$bad]=$old
     }
-    foreach ($case in 'valid','bad-hash','missing','missing-common','duplicate','traversal','wrong-version','link','catalogue') {
+    foreach ($case in 'valid','bad-hash','missing','missing-common','missing-view','duplicate','traversal','wrong-version','link','catalogue') {
         $archive=Join-Path $root "$case.zip"
         $destination=Join-Path $root $case
         $zip=[IO.Compression.ZipFile]::Open($archive,'Create')
@@ -49,9 +49,11 @@ try {
                 'platform/common/legacy-installation.json','docs/git-rl/README.md','components/files/replacement.ps1',
                 'platform/linux/adapters/file-replacement.ps1','platform/windows/adapters/file-replacement.ps1',
                 'platform/common/installation-inventory.ps1','platform/common/powerflow-update.ps1','components/core/releases.json',
+                'components/shared/terminal.ps1','components/proxmox/resource-readings.ps1',
                 'platform/common/container.ps1','platform/common/proxmox-management.ps1','platform/common/ssh-session.ps1','platform/common/reachability.ps1',
                 'platform/linux/adapters/container.ps1','platform/linux/adapters/proxmox-management.ps1','platform/linux/adapters/ssh-session.ps1','platform/linux/adapters/reachability.ps1',
                 'platform/windows/adapters/container.ps1','platform/windows/adapters/proxmox-management.ps1','platform/windows/adapters/ssh-session.ps1','platform/windows/adapters/reachability.ps1') {
+                if ($case -eq 'missing-view' -and $file -eq 'components/proxmox/resource-readings.ps1') { continue }
                 if ($case -eq 'missing-common' -and $file -eq 'platform/common/container.ps1') { continue }
                 if ($case -eq 'missing' -and $file -eq 'install.ps1') { continue }
                 if ($case -eq 'catalogue' -and $file -eq 'components/core/releases.json') {

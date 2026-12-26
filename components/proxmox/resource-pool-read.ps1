@@ -83,10 +83,11 @@ function Write-PmxPoolGuest {
     $node = if ($Guest.node) { $Guest.node } else { 'unknown node' }
     $identity = "$Indent- $($Guest.vmid)  $type  $($Guest.status)"
     $location = "$name  @ $node"
-    if ($identity.Length + $location.Length + 2 -gt 60) {
-        Write-Host $identity
-        Write-Host "$Indent  $location"
-    } else { Write-Host "$identity  $location" }
+    $view=Get-PFView -Width (Get-PmxTextWidth)
+    if ((Get-PFCells "$identity  $location") -gt $view.Width) {
+        Write-PFLine $identity '' $view '' "$Indent  "
+        Write-PFLine $location '' $view "$Indent  " "$Indent  "
+    } else { Write-PFLine "$identity  $location" '' $view }
 }
 
 function Get-PmxPoolWarnings {
@@ -128,7 +129,7 @@ function Write-PmxPoolTable {
             $total = $pool.subtreeGuestCount
             if ($null -eq $direct) { $direct = $total = '?' }
             if ($list) {
-                Write-Host ('  {0,6}  {1,7}  {2}' -f $direct,$total,$pool.poolId)
+                Write-PFLine ('  {0,6}  {1,7}  {2}' -f $direct,$total,$pool.poolId) '' (Get-PFView -Width (Get-PmxTextWidth)) '' '    '
                 continue
             }
             $parts = $pool.poolId.Split('/')

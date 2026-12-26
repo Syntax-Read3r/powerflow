@@ -16,7 +16,7 @@ foreach ($suite in 'release-source','installation-inventory','installation-recov
         $script:PowerFlowRoot=$repo
         $script:PowerFlowOS=if ($IsWindows) { 'windows' } else { 'linux' }
         . (Join-Path $repo 'config/PowerFlow.settings.ps1')
-        foreach ($component in 'help/registry','shared/outcome','shared/educate','shared/flags','core/version',
+        foreach ($component in 'help/registry','shared/terminal','shared/outcome','shared/educate','shared/flags','core/version',
             'core/whats-new','files/clipboard','help/menu') {
             . (Join-Path $repo "components/$component.ps1")
         }
@@ -35,5 +35,6 @@ foreach ($suite in 'release-source','installation-inventory','installation-recov
         Write-Host "PASS  $suite"
     }
 }
+& "$PSScriptRoot/terminal-layout.ps1"
 & "$PSScriptRoot/command-compatibility.ps1"
 Write-Host "Core suite passed ($checks checks)."

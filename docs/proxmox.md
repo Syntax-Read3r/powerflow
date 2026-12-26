@@ -5,6 +5,12 @@ Run `pmx help` on Windows or Linux for the complete offline reference. Inline
 Help subgroups have been retired. Extra words after `pmx help` produce a short
 usage hint. The operating commands and their existing pickers still work.
 
+## Node and storage readings
+
+`pmx status`, `pmx node` and `pmx node status` show memory and root disk usage with independent availability and totals. On a Proxmox host, bare `pmx` also shows guest, storage, cluster and ZFS summaries. Failed reads leave counts unknown.
+
+Use `pmx storage list` for enabled VM image stores, including when running locally. Bare `pmx storage` on the host and `pmx pools` retain the local storage and physical ZFS views. Resource pools organise membership. `pmx guests` separates measured use from limits. See [reading terminal output](terminal-views.md) for examples, rounding, reservations and narrow layouts.
+
 ## VM consoles
 
 Use PowerShell in an existing root session on the Proxmox node that owns the VM.
@@ -831,4 +837,3 @@ The device uses the generic model name “SSD 4TB,” has a very short generic s
 Regardless of whether the underlying cause is counterfeit capacity, defective firmware or failed hardware, the SSD is materially misrepresented and unsuitable for normal storage use. I am requesting a full refund for the complete order. I have retained the SMART report, F3 output, filesystem-check output and Linux kernel failure logs as evidence.
 
 The strongest screenshots are the f3write failure, the kernel lines containing device offline and Remounting filesystem read-only, and the later errno=19: No such device read failure.
-

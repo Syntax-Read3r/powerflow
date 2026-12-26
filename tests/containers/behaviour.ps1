@@ -327,3 +327,21 @@ Assert-True ($code -notmatch '--volumes|--images|--networks') `
 $assertions += 2
 
 Write-Host "  store inventory: $assertions assertions total" -ForegroundColor Green
+
+& {
+    function Get-PFTerminalCapabilities { @{Width=40;Color=$false;Unicode=$false} }
+    $sample=@(foreach ($id in 'alpha','bravo') {
+        [pscustomobject]@{Name=('svc-'+'x'*26+'-'+$id);State='running';Status='Up 2 days';Project='demo';Ports=''}
+    })
+    $screen=@(Show-ContainerTable $sample 'demo' 6>&1)
+    foreach ($line in $screen) { Assert-True ((Get-PFCells "$line") -le 40) "Container row too wide [$line]" }
+    Assert-True (($screen -join ' ') -match 'alpha.*bravo') 'Common prefixes must stay distinct'
+    function fzf { end { $global:LASTEXITCODE=0; @($input)[1] } }
+    $selection=@(Select-ContainerTargets $sample)
+    Assert-True ($selection.Count -eq 1 -and $selection[0].Name -ceq $sample[1].Name) 'Select second of two similar names'
+    function fzf { end { $global:LASTEXITCODE=130; @($input)[0] } }
+    Assert-True (!(Select-ContainerTargets $sample)) 'A cancelled picker cannot select an echoed line'
+    $global:LASTEXITCODE=0
+    $inert=Show-ContainerNative '$(throw "must not execute")' 6>&1
+    Assert-True ("$inert" -match 'must not execute') 'Native display does not execute the preview'
+}

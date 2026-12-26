@@ -142,7 +142,13 @@ function Invoke-PmxConsoleCommand {
     if ($blocker) { Write-Host $blocker -ForegroundColor Yellow; return }
     $inventory=Get-PmxConsoleInventory
     if ($inventory.Error) { Write-Host $inventory.Error -ForegroundColor Yellow; return }
-    if ($check) { Show-PmxConsoleCheck $inventory; return }
+    if ($check) {
+        Show-PmxConsoleCheck $inventory {
+            param($Node,$Ids)
+            Invoke-PmxConsoleQuery Ports -Node $Node -Vmid $Ids
+        }
+        return
+    }
     $resolved=Resolve-PmxConsoleVm $inventory $selector
     if (!$resolved.Success) { Write-PmxResolveFailure $resolved; return }
     Open-PmxConsole $resolved.Vm $selector

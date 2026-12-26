@@ -122,6 +122,7 @@ $_pf_components = @(
     # outcome.ps1 FIRST among the shared helpers: it decides what a marker means, and
     # commands across every domain report through it.
     "components\shared\outcome.ps1"
+    "components\shared\terminal.ps1"
     "components\shared\educate.ps1"
     # flags.ps1 early — every command may route its flags through it.
     "components\shared\flags.ps1"
@@ -189,6 +190,7 @@ $_pf_components = @(
     "components\proxmox\shared.ps1"
     "components\proxmox\connection-state.ps1"
     "components\proxmox\config.ps1"
+    "components\proxmox\resource-readings.ps1"
     "components\proxmox\host.ps1"
     "components\proxmox\physical-disks.ps1"
     "components\proxmox\evidence.ps1"

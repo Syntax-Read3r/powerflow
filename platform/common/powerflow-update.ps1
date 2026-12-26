@@ -20,16 +20,25 @@ function Test-PFUpdateInteractive {
     return $true
 }
 
-function Get-PFNoticeWidth {
-    try { $width=$Host.UI.RawUI.WindowSize.Width } catch { $width=0 }
-    if ($width -lt 16) { return 80 }
-    return [Math]::Min(116,$width-1)
+function Get-PFTerminalCapabilities {
+    $width=0
+    $color=$unicode=$box=$light=$false
+    try {
+        $width=$Host.UI.RawUI.WindowSize.Width
+        $tty=![Console]::IsOutputRedirected -and $env:TERM -ne 'dumb' -and $PSStyle.OutputRendering -ne 'PlainText'
+        $color=$tty -and $Host.UI.SupportsVirtualTerminal -and $null -eq $env:NO_COLOR
+        $box=[Console]::OutputEncoding.CodePage -eq 65001 -and $env:TERM -ne 'dumb'
+        $unicode=$tty -and $box
+    } catch { $color=$unicode=$false }
+    if ($width -lt 16) { $width=80 }
+    if ($color) {
+        try { $light=[string]$Host.UI.RawUI.BackgroundColor -in 'White','Gray','Yellow','Cyan','Green' } catch { }
+    }
+    @{Width=[int]$width; Color=$color; Unicode=$unicode; Box=$box; Light=$light}
 }
 
-function Test-PFNoticeColor {
-    return (!$env:NO_COLOR -and $env:TERM -ne 'dumb' -and ![Console]::IsOutputRedirected -and
-        $PSStyle.OutputRendering -ne 'PlainText')
-}
+function Get-PFNoticeWidth { (Get-PFTerminalCapabilities).Width }
+function Test-PFNoticeColor { (Get-PFTerminalCapabilities).Color }
 
 function Test-PFReleaseVersion {
     param($Value)

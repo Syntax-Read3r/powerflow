@@ -1,3 +1,4 @@
+. "$PSScriptRoot/../../components/shared/terminal.ps1"
 $ErrorActionPreference = 'Stop'
 
 function Assert-True([bool]$Condition, [string]$Message) {

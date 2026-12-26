@@ -4,18 +4,15 @@
 # Depends: shared.ps1, resource-pool-read.ps1, fonts adapter
 
 function Get-PmxTreeStyle {
-    $interactive=$false
-    $box=$true
+    $view=Get-PFView
+    $box=$view.Box
+    $interactive=$view.Unicode
     $icons=$false
-    try {
-        $interactive=![Console]::IsOutputRedirected -and $Host.UI.SupportsVirtualTerminal -and $env:TERM -ne 'dumb' -and
-            $PSStyle.OutputRendering -ne 'PlainText'
-        $encoding=[Console]::OutputEncoding
-        $box=$encoding.GetString($encoding.GetBytes('├── ●')) -ceq '├── ●'
-        if ($interactive -and $box -and (Get-Command Test-NerdFont -ErrorAction SilentlyContinue)) { $icons=Test-NerdFont }
-    } catch { $icons=$false }
-    $style=@{More='├── ';Last='└── ';Guide='│   ';Tree='';Folder='';Icons=$icons;Box=$box
-        Color=($interactive -and !$env:NO_COLOR -and $PSStyle.OutputRendering -ne 'PlainText')}
+    if ($interactive -and (Get-Command Test-NerdFont -ErrorAction SilentlyContinue)) {
+        try { $icons=Test-NerdFont } catch { $icons=$false }
+    }
+    $style=@{More='├── ';Last='└── ';Guide='│   ';Tree='';Folder='';Icons=$icons;Box=$box;Color=$view.Color}
+
     if (!$box) { $style.More='|-- '; $style.Last='\-- '; $style.Guide='|   ' }
     elseif ($interactive) { $style.Tree='🌳  ' }
     if ($icons) { $style.Folder="$([char]0xf115)  " }
@@ -24,22 +21,13 @@ function Get-PmxTreeStyle {
 
 function Get-PmxCells {
     param([string]$Text)
-    if ($Text -notmatch '[^\x20-\x7e\u2500-\u257f\u25a0-\u25ff\ue000-\uf8ff]') { return $Text.Length }
-    $cells=0
-    $parts=[Globalization.StringInfo]::GetTextElementEnumerator($Text)
-    while ($parts.MoveNext()) {
-        $element=$parts.GetTextElement()
-        $code=[char]::ConvertToUtf32($element,0)
-        if ($element -match '^[\p{Mn}\p{Me}]') { continue }
-        if ($code -ge 0x1f300 -or $element -match '^[\u1100-\u115f\u2329\u232a\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe10-\ufe19\ufe30-\ufe6f\uff01-\uff60\uffe0-\uffe6]|\ufe0f') { $cells++ }
-        $cells++
-    }
-    $cells
+    Get-PFCells $Text
 }
 
 function Write-PmxTreeLine {
     param($Style,[string]$Text,[string]$Prefix='',[string]$Guide='',[string]$Color='Gray',[string]$Id,[string]$State,[string]$StateColor)
     $width=$Style.Width
+    $Text=ConvertTo-PFVisibleText $Text
     $plain=$Prefix+$Text
     if ((Get-PmxCells $plain) -le $width) {
         if (!$Style.Color) { Write-Host $plain; return }
@@ -56,30 +44,7 @@ function Write-PmxTreeLine {
         } else { Write-Host $Text -ForegroundColor $Color }
         return
     }
-    # On a narrow terminal keep whole names together whenever possible. Never slice a grapheme.
-    $line=$Prefix
-    $used=Get-PmxCells $Prefix
-    $base=Get-PmxCells $Guide
-    foreach ($token in [regex]::Matches($Text.Trim(),'[◆●○◷·@] +\S+|\? +Unknown|[0-9]+ +(?:guests?|running|stopped|templates?|other|unknown)\b|\S+')) {
-        $word=$token.Value
-        $size=Get-PmxCells $word
-        if ($used -gt $base -and $used+1+$size -gt $width) {
-            Write-Host $line
-            $line=$Guide
-            $used=$base
-        }
-        if ($used -gt $base) { $line+=' '; $used++ }
-        if ($used+$size -le $width) { $line+=$word; $used+=$size; continue }
-        $parts=[Globalization.StringInfo]::GetTextElementEnumerator($word)
-        while ($parts.MoveNext()) {
-            $part=$parts.GetTextElement()
-            $n=Get-PmxCells $part
-            if ($used+$n -gt $width) { Write-Host $line; $line=$Guide; $used=$base }
-            $line+=$part
-            $used+=$n
-        }
-    }
-    Write-Host $line
+    foreach ($line in Format-PFLines $Text $width $Prefix $Guide) { Write-Host $line }
 }
 
 function Get-PmxTreeRows {
@@ -178,11 +143,11 @@ function Write-PmxPoolTree {
     $rows=@(Get-PmxTreeRows $root $style)
     $column=0
     foreach ($row in $rows) {
-        if ($row.Id -and $row.Cells+2+$row.State.Length -le $style.Width) { $column=[math]::Max($column,$row.Cells+2) }
+        if ($row.Id -and $row.Cells+2+(Get-PmxCells $row.State) -le $style.Width) { $column=[math]::Max($column,$row.Cells+2) }
     }
     foreach ($row in $rows) {
         if (!$row.Id) { Write-PmxTreeLine $style $row.Text $row.Branch $row.Guide Blue; continue }
-        $spaces=if ($column+$row.State.Length -le $style.Width) { [math]::Max(1,$column-$row.Cells) } else { 1 }
+        $spaces=if ($column+(Get-PmxCells $row.State) -le $style.Width) { [math]::Max(1,$column-$row.Cells) } else { 1 }
         $line=$row.Text+(' '*$spaces)+$row.State
         Write-PmxTreeLine $style $line $row.Branch $row.Guide -Id $row.Id -State $row.State -StateColor $row.Color
         if ($style.Explain) { Write-PmxTreeLine $style $row.Detail $row.Guide $row.Guide DarkGray }

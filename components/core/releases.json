@@ -3,6 +3,13 @@
   "retired": [],
   "releases": [
     {
+      "version": "5.9.5",
+      "previous": "5.9.4",
+      "title": "Clear resource readings and terminal views",
+      "fixesOnly": true,
+      "features": []
+    },
+    {
       "version": "5.9.4",
       "previous": "5.9.3",
       "title": "Command discovery and reliability",

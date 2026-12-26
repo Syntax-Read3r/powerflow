@@ -27,24 +27,25 @@ $script:PowerFlowOS = 'windows'
 # runtime would reject. Sourcing it also lets the assertions below read the registry back.
 . (Join-Path $root 'components/shared/educate.ps1')
 . (Join-Path $root 'components/shared/volumes.ps1')
+. "$root/components/shared/terminal.ps1"
 . $componentPath
 
 # ---------------------------------------------------------------------------------
 # Size formatting. The unit has to shift, because a storage table is read by eye and
-# "1,863.0 GB" is measurably worse than "1.8 TB" for the one judgement being made.
+# "1,863.0 GiB" is measurably worse than "1.8 TiB" for the one judgement being made.
 # ---------------------------------------------------------------------------------
-Assert-Equal '1.8 TB' (Format-StorageSize 2000000000000) 'terabyte-scale should render as TB'
-Assert-Equal '85.1 GB' (Format-StorageSize 91400000000)  'gigabyte-scale should render as GB'
-Assert-Equal '512 MB'  (Format-StorageSize 536870912)    'megabyte-scale should render as MB'
-Assert-Equal '4 KB'    (Format-StorageSize 4096)         'kilobyte-scale should render as KB'
+Assert-Equal '1.8 TiB' (Format-StorageSize 2000000000000) 'terabyte-scale should render as TB'
+Assert-Equal '85.1 GiB' (Format-StorageSize 91400000000)  'gigabyte-scale should render as GB'
+Assert-Equal '512 MiB'  (Format-StorageSize 536870912)    'megabyte-scale should render as MB'
+Assert-Equal '4 KiB'    (Format-StorageSize 4096)         'kilobyte-scale should render as KB'
 Assert-Equal '512 B'   (Format-StorageSize 512)          'byte-scale should render as B'
 Assert-Equal '0 B'     (Format-StorageSize 0)            'zero should render, not blank'
 $assertions += 6
 
 # The unit boundaries are exact, which is where an off-by-one would hide.
-Assert-Equal '1.0 TB' (Format-StorageSize 1TB) 'exactly 1TB should be TB, not 1024 GB'
-Assert-Equal '1.0 GB' (Format-StorageSize 1GB) 'exactly 1GB should be GB, not 1024 MB'
-Assert-True ((Format-StorageSize (1GB - 1)) -like '*MB') 'one byte under 1GB should still be MB'
+Assert-Equal '1.0 TiB' (Format-StorageSize 1TB) 'exactly 1TB should be TB, not 1024 GiB'
+Assert-Equal '1.0 GiB' (Format-StorageSize 1GB) 'exactly 1GB should be GB, not 1024 MiB'
+Assert-True ((Format-StorageSize (1GB - 1)) -like '*MiB') 'one byte under 1GB should still be MB'
 $assertions += 3
 
 # ---------------------------------------------------------------------------------
@@ -61,8 +62,8 @@ Assert-Equal ('#' * 18) (Format-StorageBar -UsedFraction 1) 'a full volume shoul
 $assertions += 2
 
 # ---------------------------------------------------------------------------------
-# Headroom colouring. A percentage alone is the wrong signal: 10% of a 4 TB disk is
-# 400 GB and fine, while 10% of a 128 GB SSD is trouble. BOTH a ratio and an absolute
+# Headroom colouring. A percentage alone is the wrong signal: 10% of a 4 TiB disk is
+# 400 GiB and fine, while 10% of a 128 GiB SSD is trouble. BOTH a ratio and an absolute
 # floor must be crossed before it warns.
 # ---------------------------------------------------------------------------------
 Assert-Equal 'Red' (Get-StorageColour -UsedFraction 0.96 -FreeBytes 5GB) `
@@ -233,4 +234,47 @@ foreach ($topic in (Get-PFEducationTopics)) {
     $assertions += 2
 }
 
+$storageFixture = Join-Path ([IO.Path]::GetTempPath()) ('powerflow-storage-' + [guid]::NewGuid())
+$fixtureLibrary = Join-Path $storageFixture 'Library [test]'
+$fixtureChild = Join-Path $fixtureLibrary 'Large Game'
+try {
+    [IO.Directory]::CreateDirectory($fixtureChild) | Out-Null
+    [IO.File]::WriteAllBytes((Join-Path $fixtureChild 'nested.bin'), [byte[]]::new(4096))
+    [IO.File]::WriteAllBytes((Join-Path $fixtureLibrary 'small.bin'), [byte[]]::new(512))
+
+    $script:measured=0
+    $measureReal=(Get-Command Measure-FolderSize).ScriptBlock
+    function Measure-FolderSize($Path) { $script:measured++; & $measureReal -Path $Path }
+    $testVolume=@{Name='sample'; Root=$fixtureLibrary; SizeBytes=8KB; FreeBytes=3584}
+    $volumeTable=(Show-StorageVolumeDetail -Volume $testVolume -ShowNative 6>&1) -join "`n"
+    Assert-True ($volumeTable -match '8 KiB' -and
+        $volumeTable -match '(?s)4 KiB\s+\S+\s+dir\s+Large Game.*512 B\s+\S+\s+file small\.bin') `
+        'Volume view should sort children, including nested bytes in their parent row'
+    Assert-True ($script:measured -eq 1) 'Size each directory once'
+    Assert-True ($volumeTable -notmatch '\bnested\.bin\b') 'nested files must not get a separate row'
+    $assertions += 3
+}
+finally { if ([IO.Directory]::Exists($storageFixture)) { [IO.Directory]::Delete($storageFixture, $true) } }
+
 Write-Host "  storage behaviour: $assertions assertions passed" -ForegroundColor Green
+
+& {
+    function Get-PFTerminalCapabilities { @{Width=40;Color=$false;Unicode=$false} }
+    foreach ($free in $null,-1,9GB,'bad') {
+        function Get-StorageVolume { @{Name='partial';SizeBytes=8GB;FreeBytes=$free} }
+        $partial=(Show-StorageOverview 6>&1) -join ' '
+        Assert-True ($partial -match 'Unknown used' -and $partial -notmatch '100.0%|###') 'Missing or conflicting free space'
+    }
+    function Get-StorageVolume { @{Name=('mount-'+'a'*46+'-tail');SizeBytes=8GB;FreeBytes=2GB} }
+    function Get-StorageMemory { @{Supported=$true;TotalBytes=4GB;SwapLabel='swap';CacheBytes=1GB} }
+    function Get-StorageLayout { @{Supported=$false;Reason='not supported'} }
+    function Get-StorageNativeCommand { '$(throw "must not execute")' }
+    $report=@(Show-StorageReport -ShowNative 6>&1)
+    foreach ($item in $report) { Assert-True ((Get-PFCells "$item") -le 40) "Storage width [$item]" }
+    $text=$report -join ' '
+    Assert-True ($text -match '-tail' -and $text -match 'Unknown available' -and $text -match 'must not execute') 'Storage view retained identity and inert preview'
+    function Get-HomePath { $storageFixture }
+    . "$root/components/system/health.ps1"
+    $lines=@(Write-HealthRow 'Disk' "test`e[31m model`nname" 'check device' 'pc-whoami' 6>&1)
+    Assert-True (($lines -join ' ') -notmatch '\x1b|\n' -and ($lines -join ' ') -match 'check device.*pc-whoami') 'Health warning, hint and sanitised display'
+}

@@ -80,7 +80,7 @@ Shared domain logic, loaded in dependency order:
 1. **core** — `version`, `dependencies`, `recovery`. Loaded early because the startup
    checks at the bottom of the bootloader call them.
 2. **shared** — `strings.ps1` (`git/remote.ps1` calls its case converters), then
-   `outcome.ps1` and `educate.ps1` before `flags.ps1`. Next load the core
+   `outcome.ps1`, `terminal.ps1` and `educate.ps1` before `flags.ps1`. Next load the core
    `whats-new.ps1` renderer and `powerflow.ps1` dispatcher, then `volumes.ps1`.
    Both platforms import `platform/common/powerflow-update.ps1` through their
    adapters. The standalone installer imports the same helpers from its source tree.
@@ -107,7 +107,9 @@ Shared domain logic, loaded in dependency order:
 9. **system** — standalone; nothing depends on them.
 10. **network** — `server-privacy.ps1` before `servers.ps1`; the router delegates native SSH
     argument construction and authenticated endpoint display to that privacy boundary.
-11. **proxmox guest management** — after existing PMX shared, VM and mutation modules, load
+11. **Proxmox views** — load `resource-readings.ps1` after `shared.ps1` and `config.ps1`, before `host.ps1` and `vm-read.ps1`. The shared terminal functions use `Get-PFTerminalCapabilities` from the platform update adapter when loaded. Standalone first-boot jobs include `components/shared/terminal.ps1` and use its plain fallback.
+
+    **Proxmox guest management** — after existing PMX shared, VM and mutation modules, load
     `guest-catalog`, `guest-operations`, `guest-connection`, `guest-change`, `guest-agent` and `guest` before
     `help` and `command`. The Windows and Linux `guest-ssh` adapters load the common transport
     from `platform/common/guest-ssh.ps1`. Saved `srv` helpers resolve at call time.

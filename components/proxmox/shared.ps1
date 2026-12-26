@@ -13,6 +13,9 @@
 # Depends  : Proxmox adapter contract (platform/<os>/adapters/proxmox.ps1)
 # ==============================================================================
 
+# Standalone first-boot jobs and domain tests also load this component directly.
+if (!(Test-Path Function:Get-PFView)) { . "$PSScriptRoot/../shared/terminal.ps1" }
+
 function Get-PmxObjectProperty {
     param($Object, [Parameter(Mandatory)][string]$Name, $Default = $null)
     if ($null -ne $Object -and $Object.PSObject.Properties.Name -contains $Name) {
@@ -42,12 +45,7 @@ function Format-PmxUptime {
 
 function Write-PmxField {
     param([string]$Label, [string]$Value, [ConsoleColor]$Color = 'White')
-    # The trailing space is load-bearing. `{0,-13}` is a MINIMUM width — .NET never
-    # truncates — so a label at or over the width emitted no padding and no separator, and
-    # 'Capacity test' (13) rendered as "Capacity testblocked — mounted at /" on every
-    # `pmx disk` view. An explicit space keeps a longer label readable instead of merged.
-    Write-Host ('  {0,-13} ' -f $Label) -NoNewline -ForegroundColor DarkGray
-    Write-Host $Value -ForegroundColor $Color
+    Write-PFField $Label $Value $Color (Get-PFView -Width (Get-PmxTextWidth))
 }
 
 function Test-PmxReady {
@@ -70,23 +68,11 @@ function ConvertTo-PmxDisplayText {
     return ($text -replace '[\r\n\t\p{Cf}\u0080-\u009F\u2028\u2029]', ' ').Trim()
 }
 
-function Get-PmxTextWidth {
-    try { $width = $Host.UI.RawUI.WindowSize.Width } catch { $width = 0 }
-    if ($width -lt 32) { return 100 }
-    return [Math]::Min(112,[int]$width - 1)
-}
+function Get-PmxTextWidth { (Get-PFView).Width }
 
 function Format-PmxWrappedLine {
     param([string]$Text, [int]$Width, [string]$Prefix = '  ', [string]$Continuation = '    ')
-    while ($Text.Length + $Prefix.Length -gt $Width) {
-        $max = [Math]::Max(1,$Width - $Prefix.Length)
-        $cut = $Text.LastIndexOf(' ', $max)
-        if ($cut -lt 1) { $cut = $max }
-        $Prefix + $Text.Substring(0,$cut)
-        $Text = $Text.Substring($cut).TrimStart()
-        $Prefix = $Continuation
-    }
-    $Prefix + $Text
+    Format-PFLines $Text $Width $Prefix $Continuation
 }
 
 function Get-PmxGlobalSwitchMap {

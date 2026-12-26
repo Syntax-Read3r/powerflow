@@ -695,7 +695,7 @@ Proxmox node. VM management can run there too, or over SSH from Windows/Linux th
 | `pmx pool create Web/Reports --dry-run` | Preview one empty pool under an existing parent |
 | `pmx pool move 204 Development --dry-run` | Preview first assignment or transfer of one QEMU VM or template |
 | `pmx list` / `pmx vm list` | Read VM inventory (`pmx list` is the `qm list` spelling) |
-| `pmx status`             | The node dashboard, same view as `pmx node status` |
+| `pmx status`             | [Memory and root disk used, available, total and percentage](docs/terminal-views.md). Same as `pmx node status`. Use `pmx storage list` for VM image storage |
 | `pmx net status`         | **Which VMs can I actually get into:** state, agent, address and SSH per VM. Probes only agent-reported addresses — never scans — and `ready` means the TCP port answered, not that a login would succeed |
 | `pmx net <vm> status`    | The same for one VM, with every interface listed |
 | `pmx vm next-id`         | The authoritative next free VMID |

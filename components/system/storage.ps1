@@ -37,15 +37,9 @@
 # below delegate to them, so no muscle memory breaks.
 # ==============================================================================
 
-# Sizes are reported in the unit that keeps the number readable, because a storage table is
-# read by eye and "1,863.0 GB" is worse than "1.8 TB" for the only judgement being made.
 function Format-StorageSize {
-    param([double]$Bytes)
-    if ($Bytes -ge 1TB) { return ('{0:N1} TB' -f ($Bytes / 1TB)) }
-    if ($Bytes -ge 1GB) { return ('{0:N1} GB' -f ($Bytes / 1GB)) }
-    if ($Bytes -ge 1MB) { return ('{0:N0} MB' -f ($Bytes / 1MB)) }
-    if ($Bytes -ge 1KB) { return ('{0:N0} KB' -f ($Bytes / 1KB)) }
-    return ('{0:N0} B' -f $Bytes)
+    param($Bytes)
+    Format-PFCapacity $Bytes -Fixed -WholeSmall
 }
 
 # A bar answers "is this a problem" faster than a percentage does.
@@ -64,9 +58,26 @@ function Get-StorageColour {
     return 'Green'
 }
 
+# Sort only measured utilisation. A missing counter must never make a disk look full.
+function Get-StorageUsage {
+    param($Volume)
+    $total=ConvertTo-PFByteCount $Volume.SizeBytes
+    $free=ConvertTo-PFByteCount $Volume.FreeBytes
+    $used=if ($total -gt 0 -and $null -ne $free -and $free -le $total) { $total-$free }
+    $fraction=if ($null -ne $used) { $used/$total }
+    [pscustomobject]@{
+        Volume=$Volume
+        Used=$used
+        Fraction=$fraction
+        Color=if ($null -ne $fraction) { Get-StorageColour $fraction $free } else { 'Yellow' }
+        Percent=Format-PFUsedPercent $used $total
+        Capacity="$(Format-StorageSize $free) free of $(Format-StorageSize $total)"
+    }
+}
+
 function Show-StorageNative {
     param([string]$Command)
-    Write-Host "  $Command" -ForegroundColor DarkGray
+    Write-PFNativePreview $Command
 }
 
 <#
@@ -87,37 +98,36 @@ function Show-StorageOverview {
     if ($ShowNative) { Show-StorageNative (Get-StorageNativeCommand -Operation 'list') }
 
     Write-Host ''
-    Write-Host 'STORAGE' -ForegroundColor Cyan
+    $view=Get-PFView
+    Write-PFLine 'STORAGE' Cyan $view
     Write-Host ''
 
     # Fullest first: the volume you need to act on should not be the one you have to hunt for.
-    $ordered = @($volumes | Sort-Object -Property @{
-        Expression = { if ($_.SizeBytes -gt 0) { 1 - ($_.FreeBytes / $_.SizeBytes) } else { 0 } }
-        Descending = $true
-    })
-
-    foreach ($volume in $ordered) {
-        $used     = [double]($volume.SizeBytes - $volume.FreeBytes)
-        $fraction = if ($volume.SizeBytes -gt 0) { $used / $volume.SizeBytes } else { 0 }
-        $colour   = Get-StorageColour -UsedFraction $fraction -FreeBytes $volume.FreeBytes
+    $ordered=$volumes | ForEach-Object { Get-StorageUsage $_ } | Sort-Object Fraction -Descending
+    foreach ($usage in $ordered) {
+        $volume=$usage.Volume
+        $colour=$usage.Color
         $label    = if ($volume.Label) { $volume.Label } else { $volume.FileSystem }
         $marker   = if ($volume.IsSystem) { '*' } else { ' ' }
 
-        $line = '{0}{1,-12} {2,-16} {3} {4,3:N0}%  {5,9} free of {6,-9}' -f
-                    $marker,
-                    $volume.Name,
-                    $(if ("$label".Length -gt 15) { "$label".Substring(0, 14) + '.' } else { $label }),
-                    (Format-StorageBar -UsedFraction $fraction),
-                    ($fraction * 100),
-                    (Format-StorageSize $volume.FreeBytes),
-                    (Format-StorageSize $volume.SizeBytes)
-        Write-Host $line -ForegroundColor $colour
+        $name=ConvertTo-PFVisibleText $volume.Name
+        $label=ConvertTo-PFVisibleText $label
+        $capacity=$usage.Capacity
+        $percent=$usage.Percent
+        $bar=if ($null -ne $usage.Fraction) { Format-StorageBar $usage.Fraction }
+        $line='{0}{1,-12} {2,-16} {3} {4,7} used  {5}' -f $marker,$name,$label,$bar,$percent,$capacity
+        if ((Get-PFCells $line) -le $view.Width) { Write-PFLine $line $colour $view }
+        else {
+            Write-PFLine "$marker$name  $label" Cyan $view '' '  '
+            Write-PFLine "$percent used  $capacity" $colour $view '  ' '  '
+        }
     }
 
     Write-Host ''
+
     Write-Host '  * system volume' -ForegroundColor DarkGray
-    Write-Host '  storage <name>   what is on one volume        storage apps   installed apps by size' -ForegroundColor DarkGray
-    Write-Host '  storage big      large folders and files      storage docker container space' -ForegroundColor DarkGray
+    Write-PFLine '  storage <name>   what is on one volume        storage apps   installed apps by size' DarkGray $view '' '  '
+    Write-PFLine '  storage big      large folders and files      storage docker container space' DarkGray $view '' '  '
     Write-Host ''
 }
 
@@ -147,11 +157,10 @@ function Show-StorageVolumeDetail {
     param([Parameter(Mandatory)]$Volume, [switch]$ShowNative)
 
     Write-Host ''
-    $used     = [double]($Volume.SizeBytes - $Volume.FreeBytes)
-    $fraction = if ($Volume.SizeBytes -gt 0) { $used / $Volume.SizeBytes } else { 0 }
-    Write-Host ("$($Volume.Name)  $(Format-StorageSize $used) used of $(Format-StorageSize $Volume.SizeBytes)" +
-                "  ($(Format-StorageSize $Volume.FreeBytes) free)") -ForegroundColor Cyan
-    if ($Volume.Label) { Write-Host "  $($Volume.Label)" -ForegroundColor DarkGray }
+    $used=(Get-StorageUsage $Volume).Used
+    $view=Get-PFView
+    Write-PFLine "$($Volume.Name)  $(Format-StorageSize $used) used of $(Format-StorageSize $Volume.SizeBytes)  ($(Format-StorageSize $Volume.FreeBytes) free)" Cyan $view
+    if ($Volume.Label) { Write-PFLine $Volume.Label DarkGray $view '  ' '  ' }
     Write-Host ''
 
     if ($ShowNative) { Show-StorageNative (Get-StorageNativeCommand -Operation 'measure' -Root $Volume.Root) }
@@ -163,13 +172,13 @@ function Show-StorageVolumeDetail {
     $index = 0
     foreach ($child in $children) {
         $index++
-        Write-Progress -Activity "Sizing $($Volume.Name)" -Status $child.Name `
+        Write-Progress -Activity (ConvertTo-PFVisibleText "Sizing $($Volume.Name)") -Status (ConvertTo-PFVisibleText $child.Name) `
             -PercentComplete (($index / [Math]::Max(1, $children.Count)) * 100)
         $bytes = if ($child.PSIsContainer) { [int64](Measure-FolderSize -Path $child.FullName) } else { [int64]$child.Length }
         if ($bytes -le 0) { continue }
         $rows += [pscustomobject]@{ Name = $child.Name; Bytes = $bytes; IsFolder = $child.PSIsContainer }
     }
-    Write-Progress -Activity "Sizing $($Volume.Name)" -Completed
+    Write-Progress -Activity (ConvertTo-PFVisibleText "Sizing $($Volume.Name)") -Completed
 
     if (-not $rows.Count) {
         Write-Host '  Nothing measurable at the top level (permissions, or an empty volume).' -ForegroundColor Yellow
@@ -178,17 +187,19 @@ function Show-StorageVolumeDetail {
     }
 
     Write-Host ''
+    $view=Get-PFView
     foreach ($row in ($rows | Sort-Object Bytes -Descending | Select-Object -First 20)) {
         $share = if ($used -gt 0) { $row.Bytes / $used } else { 0 }
         $kind  = if ($row.IsFolder) { 'dir ' } else { 'file' }
-        Write-Host ('  {0,10}  {1}  {2} {3}' -f
-            (Format-StorageSize $row.Bytes),
-            (Format-StorageBar -UsedFraction $share -Width 12),
-            $kind,
-            $row.Name)
+        $size=Format-StorageSize $row.Bytes
+        $name=ConvertTo-PFVisibleText $row.Name
+        $line='  {0,10}  {1}  {2} {3}' -f $size,(Format-StorageBar -UsedFraction $share -Width 12),$kind,$name
+        if ($used -le 0 -or (Get-PFCells $line) -gt $view.Width) { $line="  $size  $kind $name" }
+        Write-PFLine $line '' $view '' '    '
     }
     Write-Host ''
-    Write-Host '  Only top-level children are sized - going deeper re-counts the same bytes.' -ForegroundColor DarkGray
+
+    Write-PFLine 'Only top-level children are sized - going deeper re-counts the same bytes.' DarkGray $view '  ' '  '
     Write-Host ''
 }
 
@@ -282,98 +293,68 @@ function Show-StorageReport {
     $layout  = Get-StorageLayout
 
     Write-Host ''
-    Write-Host '  🗄️  STORAGE AND MEMORY' -ForegroundColor Cyan
-    Write-Host '  ────────────────────────────────────────────────────────────' -ForegroundColor DarkGray
-
-    # ── 1. volumes: the question people actually open this for ────────────────
+    $view=Get-PFView
+    Write-PFLine '  STORAGE AND MEMORY' Cyan $view
     if ($volumes.Count) {
         Write-Host ''
-        Write-Host '  MOUNTED' -ForegroundColor White
-        $nameWidth = 4
-        foreach ($v in $volumes) { if ("$($v.Name)".Length -gt $nameWidth) { $nameWidth = "$($v.Name)".Length } }
-        # Used is DERIVED: the adapter contract is { Name; SizeBytes; FreeBytes }. Reading a
-        # $v.UsedBytes that does not exist yields $null, and $null/Size is 0 — which rendered
-        # every bar empty beside a free-space figure that said otherwise.
-        foreach ($v in ($volumes | Sort-Object {
-                if ($_.SizeBytes) { ($_.SizeBytes - $_.FreeBytes) / $_.SizeBytes } else { 0 } } -Descending)) {
-            $fraction = if ($v.SizeBytes) { ($v.SizeBytes - $v.FreeBytes) / $v.SizeBytes } else { 0 }
-            Write-Host ("    {0}  " -f "$($v.Name)".PadRight($nameWidth)) -NoNewline -ForegroundColor White
-            Write-Host ("{0}  " -f (Format-StorageBar -UsedFraction $fraction)) -NoNewline
-            Write-Host ("{0,4:N0}%  " -f ($fraction * 100)) -NoNewline `
-                -ForegroundColor (Get-StorageColour -UsedFraction $fraction -FreeBytes $v.FreeBytes)
-            Write-Host ("{0} free of {1}" -f (Format-StorageSize $v.FreeBytes), (Format-StorageSize $v.SizeBytes)) -ForegroundColor DarkGray
+        Write-PFLine '  MOUNTED' Cyan $view
+        $ordered=$volumes | ForEach-Object { Get-StorageUsage $_ } | Sort-Object Fraction -Descending
+        foreach ($usage in $ordered) {
+            Write-PFField $usage.Volume.Name "$($usage.Percent) used  $($usage.Capacity)" $usage.Color $view
         }
-    }
+    } else { Write-PFLine '  Mounted volumes unavailable.' Yellow $view }
 
-    # ── 2. memory and swap ────────────────────────────────────────────────────
+    Write-Host ''
+    Write-PFLine '  MEMORY' Cyan $view
     if ($memory.Supported) {
-        Write-Host ''
-        Write-Host '  MEMORY' -ForegroundColor White
-        # Measured, not hardcoded: the swap label is "swap" on Linux and "pagefile" on
-        # Windows, so a fixed width lines up on one platform and overflows on the other.
-        $labelWidth = @('RAM', 'cache', "$($memory.SwapLabel)") |
-                      ForEach-Object { $_.Length } | Sort-Object -Descending | Select-Object -First 1
-
-        # Memory gets its own colour rule rather than Get-StorageColour's: that one requires an
-        # absolute free-BYTES floor tuned for disks (25/50 GB), which RAM would essentially never
-        # cross, so every machine would read green no matter how squeezed it was.
-        $memFraction = if ($memory.TotalBytes) { $memory.UsedBytes / $memory.TotalBytes } else { 0 }
-        $memColour = if ($memFraction -ge 0.90) { 'Red' } elseif ($memFraction -ge 0.75) { 'Yellow' } else { 'Green' }
-        Write-Host ('    {0}  ' -f 'RAM'.PadRight($labelWidth)) -NoNewline -ForegroundColor White
-        Write-Host ("{0}  " -f (Format-StorageBar -UsedFraction $memFraction)) -NoNewline
-        Write-Host ("{0,4:N0}%  " -f ($memFraction * 100)) -NoNewline -ForegroundColor $memColour
-        Write-Host ("{0} available of {1}" -f (Format-StorageSize $memory.AvailableBytes), (Format-StorageSize $memory.TotalBytes)) -ForegroundColor DarkGray
-
-        # Cache is called out because it is the single most misread number here: it looks
-        # like consumed memory and is handed straight back when something needs it.
+        $ratio=Format-PFUsedPercent $memory.UsedBytes $memory.TotalBytes
+        $ink=if ($ratio -ne 'Unknown') {
+            $fraction=$memory.UsedBytes/$memory.TotalBytes
+            if ($fraction -ge 0.90) { 'Red' } elseif ($fraction -ge 0.75) { 'Yellow' } else { 'Green' }
+        }
+        Write-PFField 'RAM' "$ratio used  $(Format-StorageSize $memory.AvailableBytes) available of $(Format-StorageSize $memory.TotalBytes)" $ink $view
         if ($memory.CacheBytes -gt 0) {
-            Write-Host ('    {0}  ' -f 'cache'.PadRight($labelWidth)) -NoNewline -ForegroundColor DarkGray
-            Write-Host ("{0} — counted as used, but yours the moment anything asks" -f (Format-StorageSize $memory.CacheBytes)) -ForegroundColor DarkGray
+            Write-PFField 'Cache' "$(Format-StorageSize $memory.CacheBytes)  (reported separately)" '' $view
         }
-
         if ($memory.SwapTotalBytes -gt 0) {
-            # Swap in use at all is worth noticing, so this is stricter than the RAM rule:
-            # sustained swapping is the symptom people actually chase.
-            $swapFraction = $memory.SwapUsedBytes / $memory.SwapTotalBytes
-            $swapColour = if ($swapFraction -ge 0.50) { 'Red' } elseif ($swapFraction -ge 0.20) { 'Yellow' } else { 'Green' }
-            Write-Host ('    {0}  ' -f "$($memory.SwapLabel)".PadRight($labelWidth)) -NoNewline -ForegroundColor White
-            Write-Host ("{0}  " -f (Format-StorageBar -UsedFraction $swapFraction)) -NoNewline
-            Write-Host ("{0,4:N0}%  " -f ($swapFraction * 100)) -NoNewline -ForegroundColor $swapColour
-            Write-Host ("{0} used of {1}" -f (Format-StorageSize $memory.SwapUsedBytes), (Format-StorageSize $memory.SwapTotalBytes)) -ForegroundColor DarkGray
-            foreach ($area in @($memory.SwapAreas)) {
-                Write-Host ("      {0}  {1}" -f $area.Name, $area.Type) -ForegroundColor DarkGray
+            $ratio=Format-PFUsedPercent $memory.SwapUsedBytes $memory.SwapTotalBytes
+            $ink=if ($ratio -ne 'Unknown') {
+                $fraction=$memory.SwapUsedBytes/$memory.SwapTotalBytes
+                if ($fraction -ge 0.50) { 'Red' } elseif ($fraction -ge 0.20) { 'Yellow' } else { 'Green' }
             }
+            Write-PFField $memory.SwapLabel "$(Format-StorageSize $memory.SwapUsedBytes) used of $(Format-StorageSize $memory.SwapTotalBytes)  ($ratio)" $ink $view
+            foreach ($area in $memory.SwapAreas) { Write-PFLine "$($area.Name)  $($area.Type)" DarkGray $view '    ' '    ' }
+        } else {
+            $state=if ($null -eq $memory.SwapTotalBytes) { 'Unknown' } else { 'none configured' }
+            Write-PFField $memory.SwapLabel $state '' $view
         }
-        else {
-            Write-Host ('    {0}  none configured' -f "$($memory.SwapLabel)".PadRight($labelWidth)) -ForegroundColor DarkGray
-        }
-    }
+    } else { Write-PFLine '  Memory readings unavailable.' Yellow $view }
 
     # ── 3. the physical layout ────────────────────────────────────────────────
     if ($layout.Supported -and @($layout.Devices).Count) {
         Write-Host ''
         Write-Host '  LAYOUT' -ForegroundColor White
         foreach ($device in $layout.Devices) {
-            Write-Host ("    {0}  {1}" -f $device.Name, (Format-StorageSize $device.SizeBytes)) -ForegroundColor White
+            Write-PFLine ("    {0}  {1}" -f $device.Name, (Format-StorageSize $device.SizeBytes)) Cyan $view
             foreach ($part in @($device.Partitions)) {
                 $where = if ($part.MountPoint) { $part.MountPoint } else { 'not mounted' }
                 $fs    = if ($part.FsType) { $part.FsType } else { '—' }
-                Write-Host ("      {0,-10} {1,8}  {2,-8}  {3}" -f $part.Name, (Format-StorageSize $part.SizeBytes), $fs, $where) -ForegroundColor DarkGray
+                Write-PFLine ("{0,-10} {1,8}  {2,-8}  {3}" -f $part.Name, (Format-StorageSize $part.SizeBytes), $fs, $where) DarkGray $view '      ' '      '
             }
         }
     }
     elseif (-not $layout.Supported -and $layout.Reason) {
         Write-Host ''
-        Write-Host "  LAYOUT unavailable — $($layout.Reason)" -ForegroundColor DarkGray
+        Write-PFLine "  LAYOUT unavailable  $($layout.Reason)" DarkGray $view
     }
 
     if ($ShowNative) {
         Write-Host ''
-        Show-StorageNative
+        Show-StorageNative (Get-StorageNativeCommand -Operation 'report')
     }
 
     Write-Host ''
-    Write-Host '  storage <name> drills into one volume · storage big finds what is eating it' -ForegroundColor DarkGray
+    Write-PFLine '  storage <name> drills into one volume · storage big finds what is eating it' DarkGray $view '' '  '
 }
 
 Register-PFEducation -Topic 'storage-report' `
@@ -382,7 +363,7 @@ Register-PFEducation -Topic 'storage-report' `
         @{ Term = 'MOUNTED';   Means = 'Filesystems you can actually write to, fullest first.' }
         @{ Term = 'free';      Means = 'Space left on that volume — the number that runs out and stops things.' }
         @{ Term = 'RAM';       Means = 'Working memory. "Available" is what a new program could take right now.' }
-        @{ Term = 'cache';     Means = 'Memory holding recently-read files. It counts as used but is given back on demand.' }
+        @{ Term = 'cache';     Means = 'Memory used for caching. It can overlap with reported availability, so do not add it again.' }
         @{ Term = 'swap / pagefile'; Means = 'Disk standing in for RAM — swap on Linux, pagefile on Windows. A little is normal; climbing steadily is not.' }
         @{ Term = 'LAYOUT';    Means = 'The physical disks and the partitions cut from them.' }
         @{ Term = 'not mounted'; Means = 'A partition with no path attached, so nothing can read or write it yet.' }
@@ -407,24 +388,18 @@ function Show-StorageRoot {
     $eligible   = @($candidates | Where-Object { $_.Eligible })
 
     Write-Host ''
-    Write-Host '🗄️  STORAGE ROOT — where what grows could live' -ForegroundColor Cyan
-    Write-Host '────────────────────────────────────────────────────────────────────' -ForegroundColor DarkGray
-    Write-Host ('  {0,-6} {1,-16} {2,10} {3,10}  {4}' -f 'VOLUME', 'LABEL', 'SIZE', 'FREE', 'VERDICT') -ForegroundColor DarkGray
-    foreach ($c in $candidates) {
-        $verdict = if ($c.Eligible) { 'eligible' } else { $c.Reason }
-        $colour  = if ($c.Eligible) { 'Green' } elseif ($c.IsSystem) { 'White' } else { 'DarkGray' }
-        # Assigned, never inlined into the -f argument list: an `if` used directly as an
-        # argument expression is a 5.1 parse hazard, and this profile supports 5.1.
-        $label   = "$($c.Label)"
-        if ($label.Length -gt 16) { $label = $label.Substring(0, 16) }
-        Write-Host ('  {0,-6} {1,-16} {2,10} {3,10}  {4}' -f $c.Name, $label,
-                    (Format-StorageSize $c.SizeBytes), (Format-StorageSize $c.FreeBytes), $verdict) -ForegroundColor $colour
-    }
-
+    $view=Get-PFView
+    Write-PFLine 'Storage root' Cyan $view
+    $rows=@(foreach ($c in $candidates) {
+        $verdict=if ($c.Eligible) { 'eligible' } else { $c.Reason }
+        ,@($c.Name,$c.Label,(Format-StorageSize $c.SizeBytes),(Format-StorageSize $c.FreeBytes),$verdict)
+    })
+    Write-PFTable @('Volume','Label','Size','Free','Verdict') $rows @(2,3) $view -LabelHeading
     Write-Host ''
-    if (-not $eligible.Count) {
-        Write-Host '  No volume besides the system one qualifies — so the system drive is the answer here,' -ForegroundColor DarkGray
-        Write-Host '  and keeping what grows tidy matters more than moving it.' -ForegroundColor DarkGray
+    if (!$candidates.Count) {
+        Write-PFLine 'No volumes could be checked.' Yellow $view
+    } elseif (!$eligible.Count) {
+        Write-PFLine 'No other volume qualifies. Check the reasons above before choosing a storage location.' DarkGray $view '  ' '  '
     }
 
     # ---- what is still on the system drive ------------------------------------
@@ -435,34 +410,36 @@ function Show-StorageRoot {
     $linked    = @($stragglers | Where-Object { $_.Redirected })
     $totalSize = ($unmoved | Measure-Object SizeBytes -Sum).Sum
 
-    Write-Host '  ON THE SYSTEM DRIVE' -ForegroundColor Cyan
-    if (-not $unmoved.Count) {
-        Write-Host '    Nothing known is still parked there.' -ForegroundColor Green
-    }
-    else {
-        Write-Host ('    {0,-20} {1,10}  {2}' -f 'WHAT', 'SIZE', 'MOVED BY') -ForegroundColor DarkGray
-        foreach ($s in $unmoved) {
-            $how = if ($s.Variable) { $s.Variable } else { 'no variable — needs a link' }
-            Write-Host ('    {0,-20} {1,10}  {2}' -f $s.Name, (Format-StorageSize $s.SizeBytes), $how) `
-                       -ForegroundColor (Get-StorageColour ([double]$s.SizeBytes / 1GB * 10))
-            if ($ShowNative) { Write-Host ('      {0}' -f $s.Path) -ForegroundColor DarkGray }
-        }
-        Write-Host ('    {0,-20} {1,10}' -f 'total', (Format-StorageSize $totalSize)) -ForegroundColor White
+    Write-PFLine '  ON THE SYSTEM DRIVE' Cyan $view
+    if (!$unmoved.Count) {
+        Write-PFLine '    No known directories listed here.' '' $view
+    } else {
+        $rows=@(foreach ($s in $unmoved) {
+            $how=if ($s.Variable) { $s.Variable } else { 'no variable — needs a link' }
+            $row=@($s.Name,(Format-StorageSize $s.SizeBytes),$how)
+            if ($ShowNative) { $row+=$s.Path }
+            ,$row
+        })
+        $headers=@('What','Size','Moved by')
+        if ($ShowNative) { $headers+='Path' }
+        Write-PFTable $headers $rows @(1) $view
+        Write-PFField 'Total' (Format-StorageSize $totalSize) '' $view
     }
 
     # Already-redirected paths still EXIST on the system drive and still measure the same
     # size through the link. Reporting them as unmoved would nag about finished work.
     if ($linked.Count) {
         Write-Host ''
-        Write-Host '  ALREADY REDIRECTED (the directory is a link; the bytes are elsewhere)' -ForegroundColor Cyan
+        Write-PFLine 'ALREADY REDIRECTED (linked to another location)' Cyan $view '  ' '  '
         foreach ($s in $linked) {
-            Write-Host ('    {0,-20} {1,10}' -f $s.Name, (Format-StorageSize $s.SizeBytes)) -ForegroundColor DarkGray
+            Write-PFField $s.Name (Format-StorageSize $s.SizeBytes) '' $view
+            if ($ShowNative) { Write-PFLine $s.Path DarkGray $view '    ' '    ' }
         }
     }
 
     Write-Host ''
-    Write-Host '  Read-only — this command moves nothing.' -ForegroundColor DarkGray
-    Write-Host '  storage root --show-native   the full path of every row' -ForegroundColor DarkGray
+    Write-PFLine 'This report moves nothing.' DarkGray $view '  ' '  '
+    Write-PFLine 'storage root --show-native   show directory paths' DarkGray $view '  ' '  '
     Write-Host ''
 }
 
@@ -538,7 +515,7 @@ function storage {
         return
     }
 
-    Write-Host "No volume or command matching '$verb'." -ForegroundColor Red
+    Write-PFLine "No volume or command matching '$verb'." Red
     $names = @(Get-StorageVolume | ForEach-Object { $_.Name })
     if ($names.Count) { Write-Host "  Volumes here: $($names -join '  ')" -ForegroundColor DarkGray }
     Write-Host '  storage help' -ForegroundColor DarkGray

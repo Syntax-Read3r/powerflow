@@ -17,6 +17,7 @@ try {
     . "$root/components/help/registry.ps1"
     . "$root/components/core/dependencies.ps1"
     . "$root/components/shared/flags.ps1"
+    . "$root/components/shared/terminal.ps1"
     . "$root/components/help/menu.ps1"
     . "$root/components/yubikey/catalog.ps1"
     . "$root/components/yubikey/setup.ps1"

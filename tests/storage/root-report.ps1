@@ -1,3 +1,4 @@
+. "$PSScriptRoot/../../components/shared/terminal.ps1"
 $ErrorActionPreference = 'Stop'
 
 function Assert-True([bool]$Condition, [string]$Message) {
@@ -119,6 +120,13 @@ try {
 
     Assert-True ($out -match 'removable disk') 'the volume table reaches the rendered output'
     Assert-True ($out -match 'moves nothing') 'the view states that it is read-only'
+    function Get-PFTerminalCapabilities { @{Width=40} }
+    $script:Volumes[1].Label=('long-label-'+'a'*44+'-tail')
+    $script:Volumes[1].FreeBytes=$null
+    $narrow=@(Show-StorageRoot -ShowNative 6>&1)
+    foreach ($record in $narrow) { Assert-True ((Get-PFCells "$record") -le 40) "Root width [$record]" }
+    $text=$narrow -join ' '
+    Assert-True ($text -match '-tail' -and $text -match 'Free +Unknown' -and $text -match 'NPM_CONFIG_CACHE') 'Preserve the full label, unknown counter and action'
 }
 finally {
     Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue

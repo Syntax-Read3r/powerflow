@@ -2,6 +2,18 @@
 
 All notable changes to PowerFlow will be documented in this file.
 
+## [5.9.5] - 2026-12-26
+
+### Resource readings and terminal views
+
+**Upgrading from v5.9.4?** Run `pfw update`, review the proposed version and confirm with `y`. Open a new PowerShell session and try `pmx status` and `pmx storage list` on a configured connection.
+
+- `pmx status` and `pmx node status` separate memory and root disk usage, reported availability, totals and percentages. Use `pmx storage list` for VM image storage.
+- Failed or incomplete inventories show what is unknown. A missing reading can no longer appear as zero, an active storage device, free capacity or a guest with ID 0.
+- Node, storage, guest, disk and network views adapt to narrower terminals and keep long identifiers visible. Existing JSON, command names and confirmation rules are preserved.
+- The local Proxmox dashboard reuses cluster status. If a console inventory ends early, the remaining guests appear as `Unknown`. A configured socket still requires a guest login check.
+- Storage, application and health views label binary sizes in KiB, MiB, GiB, TiB and PiB. Existing size selectors still work. Missing disk space and memory counters stay unknown.
+
 ## [5.9.4] - 2026-12-26
 
 ### Command discovery and reliability

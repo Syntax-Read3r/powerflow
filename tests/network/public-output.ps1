@@ -34,6 +34,15 @@ try {
     Assert-PrivateEndpointAbsent $listText
     Assert-True ($listText -match 'lab' -and $listText -match 'online') 'list keeps alias and status'
 
+    Assert-True (!$script:sshCalls.Count) 'Rendering never authenticates'
+    & {
+        function Get-PFTerminalCapabilities { @{Width=40;Color=$false;Unicode=$false} }
+        function Get-PFServers { @{('server-'+'x'*42+'-end')=$servers.lab} }
+        $plain=@(srv list 6>&1)
+        foreach ($line in $plain) { Assert-True ((Get-PFCells "$line") -le 40) 'Long server alias overflow' }
+        Assert-PrivateEndpointAbsent ($plain -join ' ')
+        Assert-True (($plain -join ' ') -match '-end.*online' -and !$script:sshCalls.Count) 'Retain full public name only'
+    }
     $row = Format-PFServerPublicRow -Name 'lab' -State online -Server $servers.lab
     Assert-PrivateEndpointAbsent $row
     Assert-True ($row -eq "lab`t✅ online") 'picker row is alias and status only'

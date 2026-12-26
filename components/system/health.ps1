@@ -26,24 +26,15 @@ $script:PowerStateFile = Join-Path (Get-HomePath) '.powerflow-power-state.json'
 # ── shared rendering ──────────────────────────────────────────────────────────
 function Write-HealthRow {
     param([string]$Label, [string]$Value, [string]$Warn = $null, [string]$Hint = $null)
-    Write-Host ("   {0,-8} " -f $Label) -NoNewline -ForegroundColor DarkGray
-    Write-Host $Value -NoNewline -ForegroundColor White
-    if ($Warn) { Write-Host "   ⚠️ $Warn" -NoNewline -ForegroundColor Yellow }
-    Write-Host ""
-    if ($Hint) { Write-Host "            └─ details:  $Hint" -ForegroundColor DarkGray }
+    $view=Get-PFView
+    Write-PFField $Label $Value '' $view 9
+    if ($Warn) { Write-PFLine "Warning  $Warn" Yellow $view '    ' '    ' }
+    if ($Hint) { Write-PFLine "Details  $Hint" DarkGray $view '    ' '    ' }
 }
 
-# Whole-drive sizes, rendered for a one-line summary. Deliberately NOT Format-Size (which
-# apps.ps1 owns and installed-apps needs to 2dp): at drive scale "931.51 GB" is noise where
-# "932 GB" is the fact, and these rows are already long.
 function Format-DriveSize {
-    param([int64]$Bytes)
-    if ($Bytes -ge 1TB) { return ('{0:N1} TB' -f ($Bytes / 1TB)) }
-    if ($Bytes -ge 1GB) { return ('{0:N0} GB' -f ($Bytes / 1GB)) }
-    # The MB branch is not decoration: without it a small device renders as "0 GB" (a 107 MB
-    # volume did exactly that). Small drives are still real drives — a USB stick belongs in
-    # the list, correctly sized.
-    return ('{0:N0} MB' -f ($Bytes / 1MB))
+    param($Bytes)
+    Format-PFCapacity $Bytes -WholeSmall
 }
 
 function Get-CpuCapRecord {
@@ -175,8 +166,8 @@ function Show-PFMachineHealth {
     if ($name -eq '--ram') {
         Write-Host ""
         Write-Host "ℹ️  --ram has been replaced by named levels — they say the same thing, precisely:" -ForegroundColor Cyan
-        Write-Host "   pc-whoami --ram small    10 – 50 MB" -ForegroundColor DarkGray
-        Write-Host "   pc-whoami --ram tiny     under 10 MB" -ForegroundColor DarkGray
+        Write-Host "   pc-whoami --ram small    10 – 50 MiB" -ForegroundColor DarkGray
+        Write-Host "   pc-whoami --ram tiny     under 10 MiB" -ForegroundColor DarkGray
         Write-Host "   pc-whoami --ram          the map of every level" -ForegroundColor DarkGray
         Write-Host ""
         return
@@ -240,15 +231,15 @@ function Show-PFMachineHealth {
     foreach ($g in @($m.Gpus)) {
         $label = if ($g.Integrated) { 'iGPU' } else { 'GPU' }
         $bits  = @($g.Name)
-        if ($g.VramGB -gt 0) { $bits += "$($g.VramGB) GB" }
+        if ($g.VramGB -gt 0) { $bits += "$($g.VramGB) GiB" }
         Write-HealthRow $label ($bits -join ' · ') $(if (-not $g.Healthy) { 'driver reports a problem' })
     }
     if (-not @($m.Gpus).Count) { Write-HealthRow 'GPU' 'no display adapter detected' }
 
-    # RAM: a spec sheet, not just a number — "32 GB · DDR4-3600 · 4x8GB".
+    # RAM: a spec sheet, not just a number — "32 GiB · DDR4-3600 · 4x8GB".
     $mem  = $m.Memory
     if ($mem -and $mem.Detail) {
-        $bits = @("$($mem.TotalGB) GB")
+        $bits = @("$($mem.TotalGB) GiB")
         $bits += if ($mem.Type -and $mem.SpeedMTs) { "$($mem.Type)-$($mem.SpeedMTs)" }
                  elseif ($mem.Type)                { $mem.Type }
                  elseif ($mem.SpeedMTs)            { "$($mem.SpeedMTs) MT/s" }
@@ -261,7 +252,7 @@ function Show-PFMachineHealth {
         }
         Write-HealthRow 'RAM' (@($bits | Where-Object { $_ }) -join ' · ') $slow
     } else {
-        Write-HealthRow 'RAM' "$($m.RamGB) GB" $(if ($mem) { $mem.Note })
+        Write-HealthRow 'RAM' "$($m.RamGB) GiB" $(if ($mem) { $mem.Note })
     }
 
     # Storage: one row per physical drive — what it is, how big, how much is left. The
@@ -311,7 +302,7 @@ function Show-PFMachineHealth {
         if ($sl.PcieTotal) { $exp += "PCIe $($sl.PcieFree) of $($sl.PcieTotal) free" }
         if ($sl.MemTotal)  {
             $memFree = $sl.MemTotal - $sl.MemUsed
-            $exp += "RAM $memFree of $($sl.MemTotal) slots free" + $(if ($sl.MemMaxGB) { " (max $($sl.MemMaxGB) GB)" })
+            $exp += "RAM $memFree of $($sl.MemTotal) slots free" + $(if ($sl.MemMaxGB) { " (max $($sl.MemMaxGB) GiB)" })
         }
         if ($exp) { Write-HealthRow 'Slots' ($exp -join ' · ') }
     }
@@ -460,7 +451,7 @@ function Show-CrashDetail {
     Write-Host ""
     Write-Host "   Dump files: $($ev.Dumps.Count)" -ForegroundColor $(if ($ev.Dumps.Count) { 'Yellow' } else { 'Green' })
     foreach ($d in ($ev.Dumps | Select-Object -First 5)) {
-        Write-Host "     $($d.Time.ToString('MMM d HH:mm'))  $([math]::Round($d.SizeKB/1KB,1)) MB  $($d.Path)" -ForegroundColor DarkGray
+        Write-Host "     $($d.Time.ToString('MMM d HH:mm'))  $([math]::Round($d.SizeKB/1KB,1)) MiB  $($d.Path)" -ForegroundColor DarkGray
     }
 
     foreach ($n in $ev.Notes) { Write-Host "   ℹ️  $n" -ForegroundColor DarkGray }
@@ -486,19 +477,19 @@ function Show-CrashDetail {
 #
 #   162 program groups on the machine this was designed against
 #   the top 5 groups (3% of the list) held 56% of all RAM; the top 20 held 84%
-#   76 groups were under 25 MB and held 2.6% between them
+#   76 groups were under 25 MiB and held 2.6% between them
 #
 # Equal-count bands were tried first and are demonstrably wrong here: five slices of ~33 put a
-# 6 GB editor and an 86 MB helper in the same band (6,239 MB → 86 MB) while the bottom two
-# bands were sixty-odd entries under 18 MB — noise, not a level. Splitting by scale instead
+# 6 GiB editor and an 86 MiB helper in the same band (6,239 MiB → 86 MiB) while the bottom two
+# bands were sixty-odd entries under 18 MiB — noise, not a level. Splitting by scale instead
 # keeps the levels people act on (huge, large) short enough to read at a glance, which is the
 # whole point: a short list is a small blast radius.
 $script:PF_RamLevels = @(
-    [pscustomobject]@{ Name = 'huge';   Min = 1GB;   Max = [int64]::MaxValue; Label = '1 GB and up'   }
-    [pscustomobject]@{ Name = 'large';  Min = 250MB; Max = 1GB;               Label = '250 MB – 1 GB' }
-    [pscustomobject]@{ Name = 'medium'; Min = 50MB;  Max = 250MB;             Label = '50 – 250 MB'   }
-    [pscustomobject]@{ Name = 'small';  Min = 10MB;  Max = 50MB;              Label = '10 – 50 MB'    }
-    [pscustomobject]@{ Name = 'tiny';   Min = 0;     Max = 10MB;              Label = 'under 10 MB'   }
+    [pscustomobject]@{ Name = 'huge';   Min = 1GB;   Max = [int64]::MaxValue; Label = '1 GiB and up'   }
+    [pscustomobject]@{ Name = 'large';  Min = 250MB; Max = 1GB;               Label = '250 MiB – 1 GiB' }
+    [pscustomobject]@{ Name = 'medium'; Min = 50MB;  Max = 250MB;             Label = '50 – 250 MiB'   }
+    [pscustomobject]@{ Name = 'small';  Min = 10MB;  Max = 50MB;              Label = '10 – 50 MiB'    }
+    [pscustomobject]@{ Name = 'tiny';   Min = 0;     Max = 10MB;              Label = 'under 10 MiB'   }
 )
 
 function Get-RamLevel {
@@ -518,7 +509,7 @@ function Show-RamIndex {
     $mem   = (Get-MachineInfo).Memory
 
     Write-Host ""
-    Write-Host "🧠 MEMORY — $($all.Count) programs, $(Format-DriveSize $inUse) in use of $($mem.TotalGB) GB" -ForegroundColor Cyan
+    Write-Host "🧠 MEMORY — $($all.Count) programs, $(Format-DriveSize $inUse) in use of $($mem.TotalGB) GiB" -ForegroundColor Cyan
     Write-Host ""
 
     foreach ($lv in $script:PF_RamLevels) {
@@ -543,7 +534,7 @@ function Show-RamIndex {
 # pc-whoami --ram <level> — one band. READ-ONLY, on purpose.
 #
 # Grouped by program, because one browser is dozens of processes: per-PID rows would show
-# "chrome 180 MB" forty times and bury the 7 GB answer.
+# "chrome 180 MiB" forty times and bury the 7 GiB answer.
 #
 # Nothing can be killed from here. An earlier build let you close a whole group, which meant
 # one keystroke ended 48 VS Code processes — far too blunt an action to sit against a list
@@ -555,7 +546,7 @@ function Show-RamDetail {
     $mem = (Get-MachineInfo).Memory
 
     if ($Level) {
-        # Bounds are [Min, Max) — half-open on purpose, so a program of exactly 1 GB lands in
+        # Bounds are [Min, Max) — half-open on purpose, so a program of exactly 1 GiB lands in
         # 'huge' and in nothing else. Overlapping bands would double-count the totals.
         $rows     = @(Get-ProcessMemoryUsage -MinBytes 0 | Where-Object { $_.Bytes -ge $Level.Min -and $_.Bytes -lt $Level.Max })
         $headline = "$($Level.Name) — $($Level.Label)"

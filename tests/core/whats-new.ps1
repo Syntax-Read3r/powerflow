@@ -22,18 +22,19 @@ Assert-Core ($win -notmatch 'pmx console|more examples|Fixes and' -and $win -mat
     $win -match 'Linux.*root' -and $win -match 'pmx id' -and $win -match '(?m)^  pmx help$') 'Windows host guidance without local sessions'
 function Get-PFNoticeWidth { 18 }
 Assert-Core ((Get-CoreOutput { pfw new 5.9.0 }) -match "pmx tree --explain`n    Inspect") 'intact command on narrow terminal'
+function Get-PFNoticeWidth { 90 }
 $script:POWERFLOW_VERSION='dev'
 Assert-Core ((Get-CoreOutput { pfw new }) -match 'no release history') 'development build'
 
 $data=Get-Content -Raw -LiteralPath (Join-Path $repo 'components/core/releases.json') | ConvertFrom-Json
-Assert-Core ((Get-CoreOutput { pfw new 5.9.4 }) -match 'Fixes and improvements') 'current patch is available offline'
+Assert-Core ((Get-CoreOutput { pfw new 5.9.5 }) -match 'Fixes and improvements') 'current patch is available offline'
 $feature=($data.releases | Where-Object version -eq '5.9.2').features[0]
 Assert-Core ((Get-CoreOutput { pfw new 5.9.3 }) -match 'Fixes and improvements') 'maintenance release remains available offline'
 $feature.commands[0].description="`e[31mred`e[0m`n`u{202e}text"
 $feature.commands[0].example='$(pmx console) ; pmx'
 $feature.commands[1].syntax='pfw    update'
 $data.retired=@('powerflow.recovery')
-$data.releases+=@{version='5.10.0';previous='5.9.4';title='Maintenance';fixesOnly=$true;features=@()}
+$data.releases+=@{version='5.10.0';previous='5.9.5';title='Maintenance';fixesOnly=$true;features=@()}
 $source=@{json=($data | ConvertTo-Json -Depth 10)}
 function Get-Content { $source.json }
 $unsafe=Get-CoreOutput { pfw new 5.9.2 }

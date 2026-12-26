@@ -9,64 +9,95 @@
 # Depends  : shared.ps1, config.ps1, vm-read.ps1, Proxmox adapter contracts
 # ==============================================================================
 
-function Show-PmxPools {
-    $storage = @(Get-ProxmoxStorage)
-    $zpools = @(Get-ProxmoxZfsPools)
-    Write-Host ''
-    Write-Host '🗄️ PROXMOX STORAGE' -ForegroundColor Cyan
-    Write-Host '────────────────────────────────────────────────────────────────────────' -ForegroundColor DarkGray
-    if ($storage.Count) {
-        Write-Host ('  {0,-18} {1,-10} {2,10} {3,10}  {4}' -f 'NAME', 'TYPE', 'USED', 'TOTAL', 'STATE') -ForegroundColor DarkGray
-        foreach ($s in $storage) {
-            $state = if (-not $s.Enabled) { 'disabled' } elseif (-not $s.Active) { 'inactive' } else { 'active' }
-            $color = if ($s.Active -and $s.Enabled) { 'White' } else { 'Yellow' }
-            Write-Host ('  {0,-18} {1,-10} {2,10} {3,10}  {4}' -f $s.Name, $s.Type, (Format-PmxBytes $s.UsedBytes), (Format-PmxBytes $s.TotalBytes), $state) -ForegroundColor $color
-        }
-    } else { Write-Host '  No Proxmox storage data returned.' -ForegroundColor DarkGray }
+if (!(Test-Path Function:Get-PmxCapacityReading)) { . "$PSScriptRoot/resource-readings.ps1" }
 
+function Write-PmxCapacityNotes {
+    param($Notes,$View)
+    foreach ($note in @($Notes | Sort-Object -Unique)) {
+        if ($note) { Write-PFLine $note Yellow $View '  ' '  ' }
+    }
+}
+
+function Write-PmxStorageView {
+    param($Inventory,$View,[string]$Node)
+    $title=if ($Node) { (Get-PmxReadingName $Node)+$View.Separator+'VM storage' } else { 'Proxmox storage' }
+    if ($View.Unicode -and (Get-PFCells $title)+4 -le $View.Width) { $title='🗄  '+$title }
+    Write-PFLine $title Cyan $View
+    if ($Node) { Write-PFLine 'Enabled storage for VM images' DarkGray $View; Write-Host '' }
+    if ($Inventory.Error) { Write-PFLine $Inventory.Error Yellow $View }
+    if (!$Inventory.Rows.Count) {
+        if (!$Inventory.Error) { Write-PFLine 'No matching storage returned.' '' $View }
+        return
+    }
+    $notes=[Collections.Generic.List[string]]::new()
+    $rows=@(foreach ($item in $Inventory.Rows) {
+        $capacity=Get-PmxCapacityReading $item 2
+        $state=Get-PmxStorageState $item
+        if ($capacity.Note) { $notes.Add("$($item.storage)  $($capacity.Note)") }
+        ,@($item.storage,(Get-PmxReadingName $item.type),$state,$capacity.Used,$capacity.Available,$capacity.Total,$capacity.Percent)
+    })
+    Write-PFTable @('Storage ID','Type','State','Used','Available','Total','% used') $rows @(3,4,5,6) $View -HeadingFields 3 -Pairs
+    Write-PmxCapacityNotes $notes $View
+}
+
+function Show-PmxPools {
+    $view=Get-PFView -Width (Get-PmxTextWidth)
+    $storage=Get-PmxInventoryView (Get-ProxmoxViewData Storage) storage
+    $pools=Get-PmxInventoryView (Get-ProxmoxViewData Zfs) name
+    Write-PmxStorageView $storage $view
     Write-Host ''
-    Write-Host '🌊 ZFS POOLS' -ForegroundColor Cyan
-    if ($zpools.Count) {
-        foreach ($p in $zpools) {
-            $color = if ($p.Health -eq 'ONLINE') { 'Green' } else { 'Red' }
-            Write-Host ('  {0,-18} {1,-10} {2,10} used · {3,10} free · {4} full · {5} frag' -f $p.Name, $p.Health, (Format-PmxBytes $p.AllocatedBytes), (Format-PmxBytes $p.FreeBytes), $p.Capacity, $p.Fragmentation) -ForegroundColor $color
-        }
-    } else { Write-Host '  No ZFS pools present.' -ForegroundColor DarkGray }
-    Write-Host ''
+    Write-PFLine 'Physical ZFS pools' Cyan $view
+    if ($pools.Error) { Write-PFLine $pools.Error Yellow $view }
+    if (!$pools.Rows.Count) {
+        if (!$pools.Error) { Write-PFLine 'No ZFS pools present.' '' $view }
+        return
+    }
+    $notes=[Collections.Generic.List[string]]::new()
+    $rows=@(foreach ($pool in $pools.Rows) {
+        $c=Get-PmxCapacityReading $pool 1 alloc size free
+        if ($c.Note) { $notes.Add("$($pool.name)  $($c.Note)") }
+        $capacity=if ($null -ne $pool.cap -and !$c.Note) { Format-PmxReportedPercent $pool.cap } else { $c.Percent }
+        ,@($pool.name,(Get-PmxReadingName $pool.health),$c.Used,$c.Available,$c.Total,$capacity,(Format-PmxReportedPercent $pool.frag))
+    })
+    Write-PFTable @('Pool','Health','Allocated','Free','Size','Capacity','Fragmentation') $rows @(2,3,4,5,6) $view -HeadingFields 2
+    Write-PmxCapacityNotes $notes $view
 }
 
 function Show-PmxGuests {
     param([string]$Selector)
-    $guests = @(Get-ProxmoxGuests)
+    $view=Get-PFView -Width (Get-PmxTextWidth)
+    $inventory=Get-PmxInventoryView (Get-ProxmoxViewData Guests) vmid
+    if ($inventory.Error) {
+        Write-PFLine "Guests  $($inventory.Error)" Yellow $view
+        if ($Selector -or !$inventory.Rows.Count) { return }
+    }
+    $guests=@($inventory.Rows | Sort-Object { [long]$_.vmid })
     if ($Selector) {
-        # $hits, not $matches (an automatic variable — see Resolve-PmxDisk).
-        $hits = @($guests | Where-Object { "$($_.Id)" -eq $Selector -or $_.Name -ieq $Selector })
-        if ($hits.Count -ne 1) {
-            Write-Host "❌ Guest '$Selector' was not found uniquely." -ForegroundColor Red
-            return
+        $hits=@($guests | Where-Object { "$($_.vmid)" -eq $Selector -or $_.name -ieq $Selector })
+        if ($hits.Count -ne 1) { Write-PFLine "Guest '$Selector' was not found uniquely." Red $view; return }
+        $g=$hits[0]
+        $kind=if ($g.type -eq 'qemu') { 'VM' } else { 'CT' }
+        Write-PFLine "$kind $($g.vmid)  $(Get-PmxReadingName $g.name)" Cyan $view
+        Write-PFField 'Node' (Get-PmxReadingName $g.node) '' $view
+        Write-PFField 'Status' (Get-PmxReadingName $g.status) '' $view
+        Write-PFField 'CPU usage' (Format-PmxReportedPercent $g.cpu -Fraction) '' $view
+        Write-PFField 'vCPUs' (Format-PmxCpuReading $g.maxcpu) '' $view
+        Write-PFField 'Uptime' (Format-PmxReadingTime $g.uptime) '' $view
+        foreach ($entry in @(@('Memory','mem','maxmem'),@('Disk','disk','maxdisk'))) {
+            $reading=Get-PmxCapacityReading $g 1 $entry[1] $entry[2] 'unreported'
+            Write-PFField "$($entry[0]) used" $reading.Used '' $view
+            Write-PFField "$($entry[0]) limit" $reading.Total '' $view
+            if ($reading.Note) { Write-PFLine $reading.Note Yellow $view }
         }
-        $g = $hits[0]
-        Write-Host ''
-        Write-Host "🧱 $($g.Kind) $($g.Id) — $($g.Name)" -ForegroundColor Cyan
-        Write-PmxField 'Node' $g.Node
-        Write-PmxField 'Status' $g.Status $(if ($g.Status -eq 'running') { 'Green' } else { 'Yellow' })
-        Write-PmxField 'CPU' ('{0:N1}% of {1}' -f ($g.CpuUsage * 100), $g.CpuCount)
-        Write-PmxField 'Memory' "$(Format-PmxBytes $g.MemoryBytes) of $(Format-PmxBytes $g.MaxMemory)"
-        Write-PmxField 'Disk' "$(Format-PmxBytes $g.DiskBytes) of $(Format-PmxBytes $g.MaxDisk)"
-        Write-PmxField 'Uptime' (Format-PmxUptime $g.Uptime)
-        Write-Host ''
         return
     }
-
-    Write-Host ''
-    Write-Host "🧱 GUESTS — $(@($guests | Where-Object Status -eq 'running').Count) running of $($guests.Count)" -ForegroundColor Cyan
-    Write-Host '────────────────────────────────────────────────────────────────────────' -ForegroundColor DarkGray
-    Write-Host ('  {0,-7} {1,-4} {2,-25} {3,-10} {4,9} {5,10}' -f 'ID', 'KIND', 'NAME', 'STATUS', 'CPU', 'MEMORY') -ForegroundColor DarkGray
-    foreach ($g in $guests) {
-        $color = if ($g.Status -eq 'running') { 'White' } else { 'DarkGray' }
-        Write-Host ('  {0,-7} {1,-4} {2,-25} {3,-10} {4,8:N1}% {5,10}' -f $g.Id, $g.Kind, $g.Name, $g.Status, ($g.CpuUsage * 100), (Format-PmxBytes $g.MemoryBytes)) -ForegroundColor $color
-    }
-    Write-Host ''
+    if (!$inventory.Error) { Write-PFLine "Guests  $(Get-PmxRunningSummary $inventory)" Cyan $view }
+    $rows=@(foreach ($guest in $guests) {
+        $kind=if ($guest.type -eq 'qemu') { 'VM' } else { 'CT' }
+        $status=if ($guest.template -eq 1) { 'template' } else { Get-PmxReadingName $guest.status }
+        ,@($guest.vmid,$kind,$guest.name,$status,(Format-PmxReportedPercent $guest.cpu -Fraction),(Format-PFCapacity (ConvertTo-PmxReading $guest.mem)))
+    })
+    Write-PFTable @('ID','Kind','Name','Status','CPU usage','Memory used') $rows @(0,4,5) $view -HeadingFields 3
 }
 
 function Show-PmxUpdates {
@@ -86,38 +117,66 @@ function Show-PmxUpdates {
     Write-Host '  Read-only: pmx never installs upgrades.' -ForegroundColor DarkGray
 }
 
-function Show-PmxDashboard {
-    $node = Get-ProxmoxNodeSummary
-    if (-not $node) {
-        Write-Host '❌ Proxmox returned no node status.' -ForegroundColor Red
-        return
+function Write-PmxNodeView {
+    param($Data,[string]$Name,$View)
+    $title=(Get-PmxReadingName $Name)+$View.Separator+'Proxmox VE'
+    if ($View.Unicode -and (Get-PFCells $title)+4 -le $View.Width) { $title='⚡  '+$title }
+    Write-PFLine $title Cyan $View
+    Write-PFField 'Version' (Get-PmxReadingName $Data.pveversion) '' $View
+    Write-PFField 'Kernel' (Get-PmxReadingName $Data.kversion) '' $View
+    Write-PFField 'Uptime' (Format-PmxReadingTime $Data.uptime) '' $View
+    Write-PFField 'CPU usage' (Format-PmxReportedPercent $Data.cpu -Fraction) '' $View
+    $logical=if ($null -ne $Data.cpuinfo.cpus) { $Data.cpuinfo.cpus } else { $Data.maxcpu }
+    Write-PFField 'Logical CPUs' (Format-PmxCpuReading $logical) '' $View
+    if ($null -ne $Data.loadavg) {
+        $load=foreach ($sample in $Data.loadavg) {
+            if ("$sample" -match '^\d+(?:\.\d+)?$') { "$sample" } else { 'Unknown' }
+        }
+        Write-PFField 'Load average' ($load -join '  ') '' $View
     }
-    $guests = @(Get-ProxmoxGuests)
-    $storage = @(Get-ProxmoxStorage)
-    $zpools = @(Get-ProxmoxZfsPools)
-    $running = @($guests | Where-Object Status -eq 'running').Count
+    Write-Host ''
+    $notes=[Collections.Generic.List[string]]::new()
+    $rows=@(foreach ($entry in @(@('Memory',$Data.memory),@('Root disk',$Data.rootfs))) {
+        $nameText,$source=$entry
+        $c=Get-PmxCapacityReading $source
+        if ($c.Note) { $notes.Add("$nameText  $($c.Note)") }
+        if ($null -ne $source.free) { $notes.Add("$nameText  Free  $(Format-PFCapacity (ConvertTo-PmxReading $source.free))") }
+        ,@($nameText,$c.Used,$c.Available,$c.Total,$c.Percent)
+    })
+    Write-PFTable @('Resource','Used','Available','Total','% used') $rows @(1,2,3,4) $View -Pairs
+    Write-PmxCapacityNotes $notes $View
+    Write-Host ''
+    Write-PFField 'VM storage' 'pmx storage list' Cyan $View
+}
 
-    Write-Host ''
-    Write-Host "⚡ PROXMOX VE — $($node.Node)" -ForegroundColor Cyan
-    Write-Host '──────────────────────────────────────────────────────────────' -ForegroundColor DarkGray
-    Write-PmxField 'Version' $(if ($node.Version) { $node.Version } else { 'unknown' })
-    Write-PmxField 'Uptime' (Format-PmxUptime $node.UptimeSeconds)
-    Write-PmxField 'CPU' ('{0:N1}% · {1} logical CPUs · load {2}' -f ($node.CpuUsage * 100), $node.CpuCount, (@($node.LoadAverage) -join ' '))
-    Write-PmxField 'Memory' "$(Format-PmxBytes $node.MemoryUsedBytes) of $(Format-PmxBytes $node.MemoryTotalBytes)"
-    Write-PmxField 'Root disk' "$(Format-PmxBytes $node.RootUsedBytes) of $(Format-PmxBytes $node.RootTotalBytes)"
-    Write-PmxField 'Guests' "$running running of $($guests.Count)"
-    Write-PmxField 'Storage' "$(@($storage | Where-Object { $_.Active -and $_.Enabled }).Count) active of $($storage.Count)"
-    if ($zpools.Count) {
-        $bad = @($zpools | Where-Object Health -ne 'ONLINE')
-        Write-PmxField 'ZFS' $(if ($bad.Count) { "$($bad.Count) pool(s) need attention" } else { "$($zpools.Count) pool(s) online" }) $(if ($bad.Count) { 'Red' } else { 'Green' })
-    }
+function Show-PmxDashboard {
+    $node=Get-ProxmoxViewData Node
+    $view=Get-PFView -Width (Get-PmxTextWidth)
+    if (!$node.Success) { Write-PFLine 'Node status unknown. Check access to Proxmox.' Yellow $view; return }
+    $guests=Get-PmxInventoryView (Get-ProxmoxViewData Guests) vmid
+    $storage=Get-PmxInventoryView (Get-ProxmoxViewData Storage) storage
+    $pools=Get-PmxInventoryView (Get-ProxmoxViewData Zfs) name
+    Write-PmxNodeView $node.Data $node.Node $view
+    Write-PFField 'Guests' (Get-PmxRunningSummary $guests) '' $view
+    $states=@(foreach ($row in $storage.Rows) { Get-PmxStorageState $row })
+    $summary=if ($storage.Error) { $storage.Error } elseif ($states -like 'Unknown*') { 'Unknown (incomplete state)' }
+        else { "$(@($states -eq 'active').Count) active of $($states.Count)" }
+    Write-PFField 'Storage' $summary '' $view
+    $health=@(foreach ($pool in $pools.Rows) { Get-PmxReadingName $pool.health })
+    $summary=if ($pools.Error) { $pools.Error } elseif (!$health.Count) { 'No pools' }
+        elseif ($health -contains 'Unknown') { 'Unknown (incomplete health)' }
+        elseif ($health -ne 'ONLINE') { "$(@($health -ne 'ONLINE').Count) pool(s) need attention" }
+        else { "$($health.Count) pool(s) online" }
+    Write-PFField 'ZFS' $summary '' $view
     if ($node.Cluster) {
-        $q = if ($null -eq $node.Quorate) { 'quorum unknown' } elseif ($node.Quorate) { 'quorate' } else { 'NO QUORUM' }
-        Write-PmxField 'Cluster' "$($node.Cluster) · $q" $(if ($node.Quorate -eq $false) { 'Red' } else { 'White' })
-    }
-    Write-Host ''
-    Write-Host '  pmx disks  ·  pmx pools  ·  pmx guests  ·  pmx updates' -ForegroundColor DarkGray
-    Write-Host ''
+        $q=switch ([string]$node.Cluster.quorate) {
+            { $_ -in '1','True' } { 'quorate' }
+            { $_ -in '0','False' } { 'NO QUORUM' }
+            default { 'quorum unknown' }
+        }
+        Write-PFField 'Cluster' "$(Get-PmxReadingName $node.Cluster.name)  $q" $(if ($q -eq 'NO QUORUM') { 'Red' }) $view
+    } elseif (!$node.ClusterKnown) { Write-PFField 'Cluster' 'Unknown (query failed)' Yellow $view }
+    Write-PFLine 'pmx disks  |  pmx pools  |  pmx guests  |  pmx updates' DarkGray $view '  ' '  '
 }
 
 function Get-PmxManagementReadOptions {
@@ -139,21 +198,7 @@ function Show-PmxManagedNodeStatus {
     if (-not $mode.Success) { Write-Host "❌ $($mode.Error)" -ForegroundColor Red; return }
     if ($mode.Mode -eq 'json') { Write-PmxJson $result.Data; return }
 
-    $node = $result.Data
-    $cpuInfo = Get-PmxObjectProperty $node 'cpuinfo' $null
-    $memory = Get-PmxObjectProperty $node 'memory' $null
-    $rootfs = Get-PmxObjectProperty $node 'rootfs' $null
-    Write-Host ''
-    Write-Host "⚡ PROXMOX NODE — $((ConvertTo-PmxDisplayText $session.Node))" -ForegroundColor Cyan
-    Write-Host '──────────────────────────────────────────────────────────────' -ForegroundColor DarkGray
-    Write-PmxField 'Version' (ConvertTo-PmxDisplayText (Get-PmxObjectProperty $node 'pveversion' 'unknown'))
-    Write-PmxField 'Kernel' (ConvertTo-PmxDisplayText (Get-PmxObjectProperty $node 'kversion' 'unknown'))
-    Write-PmxField 'Uptime' (Format-PmxUptime ([long](Get-PmxObjectProperty $node 'uptime' 0)))
-    $cpuCount = if ($cpuInfo) { [int](Get-PmxObjectProperty $cpuInfo 'cpus' 0) } else { [int](Get-PmxObjectProperty $node 'maxcpu' 0) }
-    Write-PmxField 'CPU' ('{0:N1}% · {1} logical CPUs' -f ([double](Get-PmxObjectProperty $node 'cpu' 0) * 100), $cpuCount)
-    if ($memory) { Write-PmxField 'Memory' "$(Format-PmxBytes ([long](Get-PmxObjectProperty $memory 'used' 0))) of $(Format-PmxBytes ([long](Get-PmxObjectProperty $memory 'total' 0)))" }
-    if ($rootfs) { Write-PmxField 'Root disk' "$(Format-PmxBytes ([long](Get-PmxObjectProperty $rootfs 'used' 0))) of $(Format-PmxBytes ([long](Get-PmxObjectProperty $rootfs 'total' 0)))" }
-    Write-Host ''
+    Write-PmxNodeView $result.Data $session.Node (Get-PFView -Width (Get-PmxTextWidth))
 }
 
 function Show-PmxManagedStorage {
@@ -171,24 +216,8 @@ function Show-PmxManagedStorage {
     if (-not $mode.Success) { Write-Host "❌ $($mode.Error)" -ForegroundColor Red; return }
     if ($mode.Mode -eq 'json') { Write-PmxJson $storage; return }
 
-    Write-Host ''
-    Write-Host "🗄️ VM STORAGE — $((ConvertTo-PmxDisplayText $session.Node))" -ForegroundColor Cyan
-    Write-Host '────────────────────────────────────────────────────────────────────────────' -ForegroundColor DarkGray
-    Write-Host ('  {0,-18} {1,-11} {2,11} {3,11} {4,11}  {5}' -f 'STORAGE', 'TYPE', 'USED', 'AVAILABLE', 'TOTAL', 'STATE') -ForegroundColor DarkGray
-    foreach ($item in $storage) {
-        $total = [long](Get-PmxObjectProperty $item 'total' (Get-PmxObjectProperty $item 'maxdisk' 0))
-        $used = [long](Get-PmxObjectProperty $item 'used' (Get-PmxObjectProperty $item 'disk' 0))
-        $available = [long](Get-PmxObjectProperty $item 'avail' ([math]::Max(0L, $total - $used)))
-        $active = (Get-PmxObjectProperty $item 'active' 1) -eq 1 -or (Get-PmxObjectProperty $item 'status' '') -eq 'available'
-        $enabled = (Get-PmxObjectProperty $item 'enabled' 1) -eq 1
-        $state = if (-not $enabled) { 'disabled' } elseif ($active) { 'active' } else { 'inactive' }
-        Write-Host ('  {0,-18} {1,-11} {2,11} {3,11} {4,11}  {5}' -f
-            (ConvertTo-PmxDisplayText (Get-PmxObjectProperty $item 'storage' 'unknown')),
-            (ConvertTo-PmxDisplayText (Get-PmxObjectProperty $item 'type' 'unknown')),
-            (Format-PmxBytes $used), (Format-PmxBytes $available), (Format-PmxBytes $total), $state) `
-            -ForegroundColor $(if ($active -and $enabled) { 'White' } else { 'Yellow' })
-    }
-    Write-Host ''
+    $inventory=Get-PmxInventoryView $result storage
+    Write-PmxStorageView $inventory (Get-PFView -Width (Get-PmxTextWidth)) $session.Node
 }
 
 function Show-PmxDiscovery {

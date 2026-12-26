@@ -125,8 +125,8 @@ function ConvertTo-PmxVmNetworkListContract {
 function Write-PmxVmNetworkIdentity {
     param($Model, [string]$Title)
     Write-Host ''
-    Write-Host "🌐 $Title — $($Model.Vm.VmId) $((ConvertTo-PmxDisplayText $Model.Vm.Name))" -ForegroundColor Cyan
-    Write-Host '────────────────────────────────────────────────────────────────────────────' -ForegroundColor DarkGray
+    Write-PFLine "$Title  $($Model.Vm.VmId) $($Model.Vm.Name)" Cyan (Get-PFView -Width (Get-PmxTextWidth))
+
     Write-PmxField 'Status' (ConvertTo-PmxDisplayText $Model.Vm.Status) $(if ($Model.Vm.Status -eq 'running') { 'Green' } else { 'Yellow' })
     # The Reason is printed beside the state, because a state alone is what made this a dead
     # end: "Agent unavailable" told the user it had not worked and nothing about what to do.
@@ -141,68 +141,59 @@ function Write-PmxVmNetworkIdentity {
 function Show-PmxNetworkAdapterTable {
     param([object[]]$Adapters = @())
     Write-Host ''
-    Write-Host '  VIRTUAL ADAPTERS' -ForegroundColor Yellow
-    Write-Host ('  {0,-8} {1,-9} {2,-10} {3,-17} {4,-9} {5,-6} {6}' -f 'ADAPTER', 'MODEL', 'BRIDGE', 'MAC ADDRESS', 'FIREWALL', 'VLAN', 'LINK') -ForegroundColor DarkGray
-    if (-not $Adapters.Count) { Write-Host '  No configured virtual adapters.' -ForegroundColor DarkGray; return }
-    foreach ($adapter in $Adapters) {
-        $firewall = if ($null -eq $adapter.Firewall) { '—' } elseif ($adapter.Firewall) { 'on' } else { 'off' }
-        Write-Host ('  {0,-8} {1,-9} {2,-10} {3,-17} {4,-9} {5,-6} {6}' -f
-            $adapter.Adapter, $(if ($adapter.Model) { $adapter.Model } else { '—' }),
-            $(if ($adapter.Bridge) { $adapter.Bridge } else { '—' }),
-            $(if ($adapter.MacAddress) { $adapter.MacAddress } else { '—' }), $firewall,
-            $(if ($null -ne $adapter.Vlan) { $adapter.Vlan } else { '—' }), $adapter.Link) -ForegroundColor White
-    }
+    $view=Get-PFView -Width (Get-PmxTextWidth)
+    Write-PFLine '  VIRTUAL ADAPTERS' Cyan $view
+    if (!$Adapters.Count) { Write-PFLine '  No configured virtual adapters.' DarkGray $view; return }
+    $rows=@(foreach ($adapter in $Adapters) {
+        $firewall=if ($null -eq $adapter.Firewall) { 'Unknown' } elseif ($adapter.Firewall) { 'on' } else { 'off' }
+        ,@($adapter.Adapter,$adapter.Model,$adapter.Bridge,$adapter.MacAddress,$firewall,$adapter.Vlan,$adapter.Link)
+    })
+    Write-PFTable @('Adapter','Model','Bridge','MAC address','Firewall','VLAN','Link') $rows @(5) $view -LabelHeading
 }
 
 function Show-PmxNetworkAddressTable {
     param([object[]]$Interfaces = @())
     Write-Host ''
-    Write-Host '  VM ADDRESSES' -ForegroundColor Yellow
-    Write-Host ('  {0,-13} {1,-41} {2,-7} {3,-13} {4}' -f 'INTERFACE', 'ADDRESS', 'TYPE', 'SCOPE', 'ADAPTER') -ForegroundColor DarkGray
-    $count = 0
-    foreach ($interface in $Interfaces) {
-        foreach ($address in @($interface.Addresses)) {
-            $count++
-            Write-Host ('  {0,-13} {1,-41} {2,-7} {3,-13} {4}' -f $interface.Name, $address.Cidr,
-                $address.Type, $address.Scope, $(if ($interface.MatchedAdapter) { $interface.MatchedAdapter } else { '—' })) -ForegroundColor White
+    $view=Get-PFView -Width (Get-PmxTextWidth)
+    Write-PFLine '  VM ADDRESSES' Cyan $view
+    $rows=@(foreach ($interface in $Interfaces) {
+        foreach ($address in $interface.Addresses) {
+            ,@($interface.Name,$address.Cidr,$address.Type,$address.Scope,$interface.MatchedAdapter)
         }
-    }
-    if (-not $count) { Write-Host '  No addresses match the selected filters.' -ForegroundColor DarkGray }
+    })
+    if (!$rows.Count) { Write-PFLine '  No addresses match the selected filters.' DarkGray $view; return }
+    Write-PFTable @('Interface','Address','Type','Scope','Adapter') $rows @() $view -LabelHeading
 }
 
 function Format-PmxNetworkCounter {
     param($Value, [switch]$Bytes)
-    if ($null -eq $Value) { return '—' }
-    if ($Bytes) { return Format-PmxBytes ([long]$Value) }
+    if ($null -eq $Value) { return 'Unknown' }
+    if ($Bytes) { return Format-PFCapacity $Value }
     return ([long]$Value).ToString('N0')
 }
 
 function Get-PmxNetworkCounterSum {
     param($First, $Second)
-    if ($null -eq $First -and $null -eq $Second) { return $null }
-    return [long]$(if ($null -ne $First) { $First } else { 0 }) + [long]$(if ($null -ne $Second) { $Second } else { 0 })
+    if ($null -eq $First -or $null -eq $Second -or $First -gt ([long]::MaxValue-$Second)) { return $null }
+    return [long]$First+[long]$Second
 }
 
 function Show-PmxNetworkStatsTable {
     param([object[]]$Interfaces = @())
     Write-Host ''
-    Write-Host '  NETWORK STATS' -ForegroundColor Yellow
-    Write-Host ('  {0,-13} {1,11} {2,12} {3,11} {4,12} {5,9} {6,9}' -f
-        'INTERFACE', 'RX BYTES', 'RX PACKETS', 'TX BYTES', 'TX PACKETS', 'ERRORS', 'DROPPED') -ForegroundColor DarkGray
-    $count = 0
-    foreach ($interface in $Interfaces) {
-        if ($null -eq $interface.Stats) { continue }
-        $count++
-        $errors = Get-PmxNetworkCounterSum $interface.Stats.RxErrors $interface.Stats.TxErrors
-        $dropped = Get-PmxNetworkCounterSum $interface.Stats.RxDropped $interface.Stats.TxDropped
-        Write-Host ('  {0,-13} {1,11} {2,12} {3,11} {4,12} {5,9} {6,9}' -f $interface.Name,
-            (Format-PmxNetworkCounter $interface.Stats.RxBytes -Bytes),
-            (Format-PmxNetworkCounter $interface.Stats.RxPackets),
-            (Format-PmxNetworkCounter $interface.Stats.TxBytes -Bytes),
-            (Format-PmxNetworkCounter $interface.Stats.TxPackets),
-            (Format-PmxNetworkCounter $errors), (Format-PmxNetworkCounter $dropped)) -ForegroundColor White
-    }
-    if (-not $count) { Write-Host '  Traffic counters are unavailable.' -ForegroundColor DarkGray }
+    $view=Get-PFView -Width (Get-PmxTextWidth)
+    Write-PFLine '  NETWORK STATS' Cyan $view
+    $rows=@(foreach ($interface in $Interfaces) {
+        $stats=$interface.Stats
+        if ($null -eq $stats) { continue }
+        $errors=Get-PmxNetworkCounterSum $stats.RxErrors $stats.TxErrors
+        $dropped=Get-PmxNetworkCounterSum $stats.RxDropped $stats.TxDropped
+        ,@($interface.Name,(Format-PmxNetworkCounter $stats.RxBytes -Bytes),
+            (Format-PmxNetworkCounter $stats.RxPackets),(Format-PmxNetworkCounter $stats.TxBytes -Bytes),
+            (Format-PmxNetworkCounter $stats.TxPackets),(Format-PmxNetworkCounter $errors),(Format-PmxNetworkCounter $dropped))
+    })
+    if (!$rows.Count) { Write-PFLine '  Traffic counters are unavailable.' DarkGray $view; return }
+    Write-PFTable @('Interface','RX bytes','RX packets','TX bytes','TX packets','Errors','Dropped') $rows @(1,2,3,4,5,6) $view -LabelHeading
 }
 
 function Show-PmxVmNetworkResult {
@@ -222,8 +213,8 @@ function Show-PmxVmNetworkResult {
         Write-PmxField 'Primary candidate' $(if ($Model.AddressSelection.PrimaryCandidate) { $Model.AddressSelection.PrimaryCandidate } else { '—' })
     }
     if ($View -eq 'stats') { Show-PmxNetworkStatsTable $Model.Interfaces }
-    foreach ($warning in @($Model.Warnings)) { Write-Host "  ⚠ $((ConvertTo-PmxDisplayText $warning))" -ForegroundColor Yellow }
-    if ($Explain) { foreach ($line in @($Model.Explanations)) { Write-Host "  ℹ $((ConvertTo-PmxDisplayText $line))" -ForegroundColor DarkGray } }
+    foreach ($warning in @($Model.Warnings)) { Write-PFLine "Warning  $warning" Yellow (Get-PFView -Width (Get-PmxTextWidth)) }
+    if ($Explain) { foreach ($line in @($Model.Explanations)) { Write-PFLine $line DarkGray (Get-PFView -Width (Get-PmxTextWidth)) } }
     if ($ShowNative) {
         if ($View -in @('combined', 'adapters') -and $Model.Sources.Configured.NativeCommand) { Write-PmxField 'Native read' $Model.Sources.Configured.NativeCommand DarkGray }
         if ($View -in @('combined', 'addresses', 'stats') -and $Model.Sources.VmReported.NativeCommand) { Write-PmxField 'Native read' $Model.Sources.VmReported.NativeCommand DarkGray }
@@ -234,10 +225,10 @@ function Show-PmxVmNetworkResult {
 function Show-PmxVmNetworkListResult {
     param([Parameter(Mandatory)]$Model, [switch]$ShowNative, [switch]$Explain, [switch]$IPv6Only)
     Write-Host ''
-    Write-Host "🌐 VM NETWORKS — $($Model.Vms.Count) VMs" -ForegroundColor Cyan
-    Write-Host '────────────────────────────────────────────────────────────────────────────────────────' -ForegroundColor DarkGray
-    Write-Host ('  {0,-7} {1,-23} {2,-10} {3,-8} {4,-10} {5,-15} {6}' -f
-        'VMID', 'NAME', 'STATUS', 'ADAPTER', 'BRIDGE', $(if ($IPv6Only) { 'IPv6' } else { 'IPv4' }), 'AGENT') -ForegroundColor DarkGray
+    $view=Get-PFView -Width (Get-PmxTextWidth)
+    Write-PFLine "VM NETWORKS  $($Model.Vms.Count) VMs" Cyan $view
+    $rows=@(
+
     foreach ($vmModel in @($Model.Vms)) {
         $adapterRows = @($vmModel.Adapters)
         if (-not $adapterRows.Count) { $adapterRows = @($null) }
@@ -245,15 +236,17 @@ function Show-PmxVmNetworkListResult {
             $address = @($vmModel.Interfaces | Where-Object { -not $adapter -or $_.MatchedAdapter -ceq $adapter.Adapter } |
                 ForEach-Object Addresses | Where-Object { $_.Type -eq $(if ($IPv6Only) { 'IPv6' } else { 'IPv4' }) -and $_.Scope -notin @('loopback', 'unspecified') } |
                 Select-Object -First 1)
-            Write-Host ('  {0,-7} {1,-23} {2,-10} {3,-8} {4,-10} {5,-15} {6}' -f $vmModel.Vm.VmId,
+            ,@($vmModel.Vm.VmId,
                 $vmModel.Vm.Name, $(if ($vmModel.Vm.Template) { 'template' } else { $vmModel.Vm.Status }),
                 $(if ($adapter) { $adapter.Adapter } else { '—' }),
                 $(if ($adapter -and $adapter.Bridge) { $adapter.Bridge } else { '—' }),
-                $(if ($address.Count) { $address[0].Address } else { '—' }), $vmModel.Agent.Status) -ForegroundColor White
+                $(if ($address.Count) { $address[0].Address } else { '—' }), $vmModel.Agent.Status)
         }
-    }
-    foreach ($warning in @($Model.Warnings)) { Write-Host "  ⚠ $((ConvertTo-PmxDisplayText $warning))" -ForegroundColor Yellow }
-    if ($Explain) { Write-Host '  ℹ VM addresses are reported by the VM agent; blank addresses are not inferred from host tables.' -ForegroundColor DarkGray }
-    if ($ShowNative) { Write-Host '  Native reads are included only in JSON for the multi-VM view; use a focused VM command for readable details.' -ForegroundColor DarkGray }
+    })
+    $family=if ($IPv6Only) { 'IPv6' } else { 'IPv4' }
+    Write-PFTable @('VMID','Name','Status','Adapter','Bridge',$family,'Agent') $rows @(0) $view -HeadingFields 2 -LabelHeading
+    foreach ($warning in @($Model.Warnings)) { Write-PFLine "Warning  $warning" Yellow (Get-PFView -Width (Get-PmxTextWidth)) }
+    if ($Explain) { Write-PFLine 'VM addresses come from the guest agent. Missing addresses remain unknown.' DarkGray $view '  ' '  ' }
+    if ($ShowNative) { Write-PFLine 'Native reads are included only in JSON for the multi-VM view. Use a focused VM command for details.' DarkGray $view '  ' '  ' }
     Write-Host ''
 }

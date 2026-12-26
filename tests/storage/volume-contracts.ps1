@@ -166,3 +166,46 @@ foreach ($bad in @('', '   ', 'not json', '<xml/>', '{')) {
 }
 
 Write-Host "  storage volume contracts: $assertions assertions passed" -ForegroundColor Green
+
+# Neither platform may relabel free memory or add cache a second time.
+& {
+    . "$root/platform/windows/adapters/apps.ps1"
+    function Get-Volume {
+        @{DriveType='Fixed';DriveLetter='X';Size=8GB}
+        @{DriveType='Fixed';DriveLetter='Y';Size=8GB;SizeRemaining=0}
+    }
+    $volumes=@(Get-StorageVolume)
+    Assert-True ($volumes.Count -eq 2 -and $null -eq ($volumes | Where-Object Name -eq 'X:').FreeBytes -and
+        0 -eq ($volumes | Where-Object Name -eq 'Y:').FreeBytes) 'Windows missing SizeRemaining and measured zero differ'
+    function Get-Volume { throw 'Use fallback' }
+    function Get-PSDrive { @{Name='X';Used=2GB} }
+    $v=Get-StorageVolume
+    Assert-True ($v.Name -eq 'X:' -and $null -eq $v.SizeBytes -and $null -eq $v.FreeBytes) 'Incomplete fallback drive'
+    $script:hasCounter=$true
+    function Get-CimInstance {
+        param($ClassName,$ErrorAction)
+        switch ($ClassName) {
+            Win32_OperatingSystem { @{TotalVisibleMemorySize=8MB;FreePhysicalMemory=1MB} }
+            Win32_PerfRawData_PerfOS_Memory {
+                if ($script:hasCounter) { @{AvailableBytes=2GB;StandbyCacheNormalPriorityBytes=4GB} }
+            }
+            Win32_PageFileUsage { throw 'Unverified pagefile' }
+            default { throw 'Unexpected read' }
+        }
+    }
+    $m=Get-StorageMemory
+    Assert-Equal 2GB $m.AvailableBytes 'Use the reported Windows counter'
+    Assert-Equal 6GB $m.UsedBytes 'Reported availability sets the used fraction'
+    Assert-True ($null -eq $m.SwapTotalBytes) 'A failed pagefile read is not a measured zero'
+    $script:hasCounter=$false
+    $m=Get-StorageMemory
+    Assert-True ($null -eq $m.AvailableBytes -and $null -eq $m.UsedBytes) 'Free does not imply available'
+}
+& {
+    . "$root/platform/linux/adapters/apps.ps1"
+    function Test-Path($Path) { $Path -eq '/proc/meminfo' }
+    function Get-Content { 'MemTotal: 4096 kB','MemFree: 1024 kB' }
+    $m=Get-StorageMemory
+    Assert-True ($m.TotalBytes -eq 4MB -and $null -eq $m.AvailableBytes -and $null -eq $m.SwapTotalBytes) 'Linux missing available and swap'
+}
+Write-Host '  Reported memory, unverified swap and missing availability passed.'

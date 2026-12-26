@@ -1,0 +1,21 @@
+{
+  "node": {
+    "pveversion": "pve-manager/9.2.3/demo-build", "kversion": "7.0.12-1-pve",
+    "cpu": 0, "cpuinfo": {"cpus": 16}, "uptime": 500400, "loadavg": ["0.15", "0.11", "0.08"],
+    "memory": {"used": 37044092928, "total": 133573482496},
+    "rootfs": {"used": 4187592704, "total": 7586630232064}
+  },
+  "storage": [
+    {"storage":"image-a","type":"dir","enabled":1,"active":1,"used":4831838208,"avail":7575635115008,"total":7580466953216},
+    {"storage":"image-b","type":"zfspool","status":"available","used":40845138944,"avail":7575635115008,"total":7616480253952}
+  ],
+  "kib": [
+    {"used":4718592,"avail":7398081167,"total":7402799759},
+    {"used":39887831,"avail":7398081167,"total":7437968998}
+  ],
+  "partial": [
+    {"storage":"image-c","type":"dir","status":"inactive","avail":0},
+    {"storage":"image-d","type":"dir","used":42949672960,"total":107374182400}
+  ],
+  "reserved": {"used":12884901888,"avail":51539607552,"total":68719476736}
+}

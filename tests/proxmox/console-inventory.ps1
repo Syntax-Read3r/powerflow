@@ -75,3 +75,29 @@ Assert-ConsoleClosed 'Cannot list' { pmx console --check }
 $script:failure='Node'
 Assert-ConsoleClosed 'Cannot identify' { pmx console --check }
 Write-PmxTestPass 'Empty, failed and conflicting inventory, malformed and unreadable configurations'
+
+& {
+    $inventory=@{Node='demo-node';Vms=@(
+        @{VmId=100;Name='first';Status='running';Template=$false}
+        @{VmId=101;Name='second';Status='stopped';Template=$false}
+    )}
+    $event=@{Reads=0;Drawn=$false}
+    $draw=(Get-Command Write-PmxConsoleRow).ScriptBlock
+    function Write-PmxConsoleRow {
+        $event.Drawn=$true
+        & $draw @args
+    }
+    $output=Get-PoolText {
+        Show-PmxConsoleCheck $inventory {
+            param($Name,$Ids)
+            $event.Reads++
+            @{Success=$true;VmId=100;Data=@(@{key='serial0';pending='socket'})}
+            if (!$event.Drawn) { throw 'Buffered the inventory before first display' }
+            # Simulate a reader ending early. Second guest must remain visible.
+        }
+    }
+    Assert-PmxTest ($event.Reads -eq 1 -and $output -match 'first.*Pending' -and $output -match 'second.*Unknown' -and
+        $output -match '1 unknown' -and $output -match 'Guest logins were not tested') 'Incomplete streamed inventory'
+    $extraResults=Get-PoolText { Show-PmxConsoleCheck $inventory { 1,2,3 } }
+    Assert-PmxTest ($extraResults -match 'extra results ignored' -and $extraResults -match '2 unknown') 'Extra result changed guest count'
+}

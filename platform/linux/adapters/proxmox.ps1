@@ -4,7 +4,7 @@
 # Domain   : Platform / Linux
 # File     : platform/linux/adapters/proxmox.ps1
 # Purpose  : Structured Proxmox VE, disk, SMART, and destructive-test operations
-# Functions: Test-ProxmoxSupport, Get-ProxmoxNodeSummary, Get-ProxmoxDisks,
+# Functions: Test-ProxmoxSupport, Get-ProxmoxViewData, Get-ProxmoxNodeSummary, Get-ProxmoxDisks,
 #            Get-ProxmoxStorage, Get-ProxmoxZfsPools, Get-ProxmoxGuests,
 #            Get-ProxmoxUpdates, Get-ProxmoxSmartInfo, Get-ProxmoxSmartReport,
 #            Start-ProxmoxSmartTest, Get-ProxmoxDiskSafety,
@@ -17,7 +17,9 @@ function Test-ProxmoxSupport {
 }
 
 function Get-PmxNodeName {
-    $local = @(Invoke-PmxPveshJson -Arguments @('get', '/cluster/status')) |
+    param($Cluster)
+    if (!$PSBoundParameters.ContainsKey('Cluster')) { $Cluster=Invoke-PmxPveshJson -Arguments @('get','/cluster/status') }
+    $local = @($Cluster) |
         Where-Object { $_.type -eq 'node' -and ($_.local -eq 1 -or $_.local -eq $true) } |
         Select-Object -First 1
     if ($local -and $local.name) { return "$($local.name)" }
@@ -36,7 +38,7 @@ function Invoke-PmxPveshJson {
 }
 
 function Invoke-PmxPveshRequest {
-    param([Parameter(Mandatory)][string[]]$Arguments)
+    param([Parameter(Mandatory)][string[]]$Arguments,[switch]$KeepShape)
 
     if (-not (Test-ProxmoxSupport)) {
         return [pscustomobject]@{ Success = $false; Data = $null; Error = 'not a Proxmox VE host' }
@@ -47,11 +49,48 @@ function Invoke-PmxPveshRequest {
         return [pscustomobject]@{ Success = $false; Data = $null; Error = "pvesh exited $code" }
     }
     try {
-        $data = (($raw -join [Environment]::NewLine) | ConvertFrom-Json)
+        $data = (($raw -join [Environment]::NewLine) | ConvertFrom-Json -NoEnumerate:$KeepShape)
         return [pscustomobject]@{ Success = $true; Data = $data; Error = '' }
     } catch {
         return [pscustomobject]@{ Success = $false; Data = $null; Error = 'pvesh returned malformed JSON' }
     }
+}
+
+# Display reads preserve missing counters, null and [] independently. Numeric
+# models used for planning and device checks retain their original contracts.
+function Get-ProxmoxViewData {
+    param([ValidateSet('Node','Storage','Zfs','Guests')][string]$Kind)
+    $query=switch ($Kind) {
+        Node    { 'get','/nodes/localhost/status' }
+        Storage { 'get','/nodes/localhost/storage' }
+        Zfs     { 'get','/nodes/localhost/disks/zfs' }
+        Guests  { 'get','/cluster/resources','--type','vm' }
+    }
+    $response=Invoke-PmxPveshRequest -Arguments $query -KeepShape
+    if ($Kind -eq 'Node') {
+        if (!$response.Success -or $response.Data -isnot [pscustomobject]) { return @{Success=$false} }
+        $cluster=Invoke-PmxPveshRequest -Arguments @('get','/cluster/status') -KeepShape
+        $rows=if ($cluster.Success) { $cluster.Data }
+        return @{
+            Success=$true; Data=$response.Data; Node=Get-PmxNodeName -Cluster $rows
+            Cluster=$rows | Where-Object type -eq 'cluster' | Select-Object -First 1
+            ClusterKnown=($cluster.Success -and $cluster.Data -is [array])
+        }
+    }
+    if ($response.Success -and $response.Data -is [array]) { return $response }
+    if ($Kind -eq 'Zfs' -and (!$response.Success -or $null -eq $response.Data) -and
+        (Get-Command zpool -CommandType Application -ErrorAction SilentlyContinue)) {
+        $raw=@(& zpool 'list' '-Hp' '-o' 'name,health,size,alloc,free,fragmentation,capacity' 2>$null)
+        if ($LASTEXITCODE -eq 0) {
+            $rows=@(foreach ($line in $raw) {
+                $p="$line".Trim() -split '\s+'
+                if ($p.Count -ne 7) { [pscustomobject]@{}; continue }
+                [pscustomobject]@{name=$p[0];health=$p[1];size=$p[2];alloc=$p[3];free=$p[4];frag=$p[5];cap=$p[6]}
+            })
+            return @{Success=$true;Data=$rows}
+        }
+    }
+    @{Success=$false}
 }
 
 function ConvertTo-PmxInt64 {

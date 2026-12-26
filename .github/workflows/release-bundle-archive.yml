@@ -57,7 +57,7 @@ jobs:
           Copy-Item -LiteralPath 'docs/git-rl' -Destination $docs -Recurse
           foreach ($name in 'feature-idrack','feature-pmx','features','git-rl-project-setup',
               'installation','installation-safety','proxmox','proxmox-guest','proxmox-resource-pools',
-              'release-help','troubleshooting','yubikey') {
+              'release-help','terminal-views','troubleshooting','yubikey') {
             Copy-Item -LiteralPath "docs/$name.md" -Destination $docs -ErrorAction Stop
           }
           $paths += $docs
@@ -75,6 +75,9 @@ jobs:
               foreach ($dir in 'common','linux/adapters','windows/adapters') {
                 if ($names -notcontains "platform/$dir/$family.ps1") { throw "Missing $dir/$family.ps1" }
               }
+            }
+            foreach ($file in 'components/shared/terminal.ps1','components/proxmox/resource-readings.ps1','docs/terminal-views.md') {
+              if ($names -notcontains $file) { throw "Missing $file" }
             }
             if ($names -match '^docs/(plan|log|agent-memory)/|\.zip$' -or $names -notcontains 'docs/git-rl/README.md') {
               throw 'Unexpected distribution contents.'

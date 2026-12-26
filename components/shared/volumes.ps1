@@ -93,8 +93,8 @@ function Get-PFStorageCandidate {
             Name      = $volume.Name
             Root      = $volume.Root
             Label     = "$($volume.Label)"
-            SizeBytes = [int64]$volume.SizeBytes
-            FreeBytes = [int64]$volume.FreeBytes
+            SizeBytes = if ($null -ne $volume.SizeBytes) { [int64]$volume.SizeBytes }
+            FreeBytes = if ($null -ne $volume.FreeBytes) { [int64]$volume.FreeBytes }
             IsSystem  = [bool]$volume.IsSystem
             External  = $isExternal
             Writable  = $writable

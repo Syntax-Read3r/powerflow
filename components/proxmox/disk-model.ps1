@@ -77,9 +77,8 @@ function Get-PmxGrowableVirtualDisks {
 
 function Show-PmxVirtualDiskTable {
     param([Parameter(Mandatory)][object[]]$Disks)
-    Write-Host ('  {0,-9} {1,-6} {2,10}  {3,-14} {4}' -f 'DISK', 'ROLE', 'SIZE', 'STORAGE', 'BACKING') -ForegroundColor DarkGray
-    foreach ($disk in @($Disks)) {
-        Write-Host ('  {0,-9} {1,-6} {2,10}  {3,-14} {4}' -f $disk.Disk,
-            (Format-PmxVirtualDiskRole $disk.Roles), $disk.SizeDisplay, $disk.Storage, $disk.Backing) -ForegroundColor White
-    }
+    $rows=@(foreach ($disk in $Disks) {
+        ,@($disk.Disk,(Format-PmxVirtualDiskRole $disk.Roles),$disk.SizeDisplay,$disk.Storage,$disk.Backing)
+    })
+    Write-PFTable @('Disk','Role','Size','Storage','Backing') $rows @(2) (Get-PFView -Width (Get-PmxTextWidth)) -LabelHeading
 }

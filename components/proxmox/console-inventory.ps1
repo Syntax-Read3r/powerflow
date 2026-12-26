@@ -95,8 +95,31 @@ function ConvertFrom-PmxConsolePorts {
     @{State=$state;Active=$active;Pending=$pending;Changes=$changes;Config=[pscustomobject]$current}
 }
 
+function Write-PmxConsoleRow {
+    param($Style,$Item,$Ports,$Index,$Count,$Column)
+    $vm=$Item.Vm
+    $branch=if ($index -eq $Count) { $style.Last } else { $style.More }
+    $guide=if ($index -eq $Count) { '    ' } else { $style.Guide }
+    $runtime=if ($vm.Template) { 'template' } elseif ($vm.Blocked -eq 'locked') { 'locked' } else { $vm.Status }
+    $label=$item.Text+(' '*[math]::Max(2,$column-$item.Width+2))+$runtime.PadRight(9)+'  '
+    $symbol,$color=switch ($ports.State) {
+        Configured { '●','Green' }
+        Pending    { '◷','Yellow' }
+        Missing    { '○','DarkGray' }
+        Unknown    { '?','Red' }
+    }
+    $state=if ($style.Box -or $symbol -eq '?') { "$symbol $($ports.State)" } else { $ports.State }
+    if ($ports.Active.Count) { $state+='  '+($ports.Active -join ', ') }
+    if ($ports.State -eq 'Pending') { $state+='  '+($ports.Changes -join ', ') }
+    Write-PmxTreeLine $style "$label$state" $branch $guide -Id $item.Id -State $state -StateColor $color
+    if ($ports.Active.Count -and $ports.Changes.Count) {
+        $mark=if ($style.Box) { '◷ ' } else { '' }
+        Write-PmxTreeLine $style ("$($mark)Pending  "+($ports.Changes -join ', ')) "$guide    " "$guide    " Yellow
+    }
+}
+
 function Show-PmxConsoleCheck {
-    param($Inventory)
+    param($Inventory,[scriptblock]$ReadPorts)
     $style=Get-PmxTreeStyle
     $style.Width=Get-PmxTextWidth
     $node=$Inventory.Node
@@ -121,7 +144,9 @@ function Show-PmxConsoleCheck {
     $counts=@{Configured=0;Pending=0;Missing=0;Unknown=0}
     $sockets=$waiting=$changes=0
     $index=0
-    Invoke-PmxConsoleQuery Ports -Node $node -Vmid $rows.VmId | ForEach-Object {
+    $extra=$false
+    & $ReadPorts $node $rows.VmId | ForEach-Object {
+        if ($index -ge $rows.Count) { $extra=$true; return }
         $item=$items[$index++]
         $vm=$item.Vm
         $ports=ConvertFrom-PmxConsolePorts $_ $vm
@@ -129,24 +154,14 @@ function Show-PmxConsoleCheck {
         $sockets+=$ports.Active.Count
         $waiting+=$ports.Pending.Count
         $changes+=$ports.Changes.Count
-        $branch=if ($index -eq $rows.Count) { $style.Last } else { $style.More }
-        $guide=if ($index -eq $rows.Count) { '    ' } else { $style.Guide }
-        $runtime=if ($vm.Template) { 'template' } elseif ($vm.Blocked -eq 'locked') { 'locked' } else { $vm.Status }
-        $label=$item.Text+(' '*[math]::Max(2,$column-$item.Width+2))+$runtime.PadRight(9)+'  '
-        $symbol,$color=switch ($ports.State) {
-            Configured { '●','Green' }
-            Pending    { '◷','Yellow' }
-            Missing    { '○','DarkGray' }
-            Unknown    { '?','Red' }
-        }
-        $state=if ($style.Box -or $symbol -eq '?') { "$symbol $($ports.State)" } else { $ports.State }
-        if ($ports.Active.Count) { $state+='  '+($ports.Active -join ', ') }
-        if ($ports.State -eq 'Pending') { $state+='  '+($ports.Changes -join ', ') }
-        Write-PmxTreeLine $style "$label$state" $branch $guide -Id $item.Id -State $state -StateColor $color
-        if ($ports.Active.Count -and $ports.Changes.Count) {
-            $mark=if ($style.Box) { '◷ ' } else { '' }
-            Write-PmxTreeLine $style ("$($mark)Pending  "+($ports.Changes -join ', ')) "$guide    " "$guide    " Yellow
-        }
+        Write-PmxConsoleRow $style $item $ports $index $rows.Count $column
+    }
+    # A failed reader can end before emitting the final guests. Do not drop them
+    # from the counts or retry against a potentially different VM.
+    while ($index -lt $rows.Count) {
+        $item=$items[$index++]
+        $counts.Unknown++
+        Write-PmxConsoleRow $style $item (ConvertFrom-PmxConsolePorts $null $item.Vm) $index $rows.Count $column
     }
     $guests=if ($rows.Count -eq 1) { '1 guest' } else { "$($rows.Count) guests" }
     foreach ($summary in @(
@@ -155,7 +170,7 @@ function Show-PmxConsoleCheck {
     )) {
         $line=''
         foreach ($field in $summary.Fields) {
-            if ($line -and ($line+$sep+$field).Length -gt $style.Width) {
+            if ($line -and (Get-PmxCells ($line+$sep+$field)) -gt $style.Width) {
                 Write-PmxTreeLine $style $line -Color $summary.Color
                 $line=''
             }
@@ -165,6 +180,7 @@ function Show-PmxConsoleCheck {
         Write-PmxTreeLine $style $line -Color $summary.Color
     }
     if ($changes) { Write-PmxTreeLine $style 'Plan a restart (full VM shutdown and start) with the owner. Then rerun pmx console --check.' -Color Yellow }
+    if ($extra) { Write-PmxTreeLine $style 'Unexpected extra results ignored. Check the inventory and retry pmx console --check.' -Color Yellow }
     if ($counts.Unknown) { Write-PmxTreeLine $style 'Incomplete inventory. Check VM configuration and permissions, then retry pmx console --check.' -Color Yellow }
     if ($counts.Missing) { Write-PmxTreeLine $style 'For missing sockets, try the private Proxmox web Console tab if a display is available.' }
     Write-PmxTreeLine $style 'Guest logins were not tested.' -Color DarkGray

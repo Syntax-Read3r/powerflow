@@ -323,8 +323,8 @@ function Get-StorageVolume {
                 Root       = $root
                 Label      = "$($vol.FileSystemLabel)"
                 FileSystem = "$($vol.FileSystem)"
-                SizeBytes  = [int64]$vol.Size
-                FreeBytes  = [int64]$vol.SizeRemaining
+                SizeBytes  = if ($null -ne $vol.Size) { [int64]$vol.Size }
+                FreeBytes  = if ($null -ne $vol.SizeRemaining) { [int64]$vol.SizeRemaining }
                 IsSystem   = ($root -eq "$($env:SystemDrive)\")
                 DriveType  = "$($vol.DriveType)"
             }
@@ -333,15 +333,15 @@ function Get-StorageVolume {
         # Fallback: Get-PSDrive is always present but only sees lettered filesystem drives.
         foreach ($drive in (Get-PSDrive -PSProvider FileSystem -ErrorAction SilentlyContinue)) {
             if ($null -eq $drive.Used -and $null -eq $drive.Free) { continue }
-            $size = [int64]($drive.Used) + [int64]($drive.Free)
-            if ($size -le 0) { continue }
+            $size = if ($null -ne $drive.Used -and $null -ne $drive.Free) { [int64]$drive.Used + [int64]$drive.Free }
+            if ($null -ne $size -and $size -le 0) { continue }
             $volumes += [pscustomobject]@{
                 Name       = "$($drive.Name):"
                 Root       = "$($drive.Name):\"
                 Label      = ''
                 FileSystem = ''
                 SizeBytes  = $size
-                FreeBytes  = [int64]$drive.Free
+                FreeBytes  = if ($null -ne $drive.Free) { [int64]$drive.Free }
                 IsSystem   = ("$($drive.Name):\" -eq "$($env:SystemDrive)\")
                 DriveType  = 'Fixed'
             }
@@ -458,10 +458,11 @@ function Get-StorageStraggler {
 
 function Get-StorageNativeCommand {
     param(
-        [Parameter(Mandatory)][ValidateSet('list', 'measure')][string]$Operation,
+        [Parameter(Mandatory)][ValidateSet('list', 'measure', 'report')][string]$Operation,
         [string]$Root = ''
     )
     switch ($Operation) {
+        'report'  { return 'Get-Volume; Get-CimInstance Win32_PerfRawData_PerfOS_Memory; Get-CimInstance Win32_PageFileUsage; Get-Partition' }
         'list'    { return 'Get-Volume | Where-Object DriveType -in Fixed,Removable' }
         'measure' { return "Get-ChildItem -LiteralPath '$Root' -Force | ForEach-Object { measure its size }" }
     }
@@ -481,22 +482,21 @@ function Get-StorageNativeCommand {
 .SYNOPSIS
     Memory and the pagefile — the Windows answer to `free` and `swapon --show`.
 .DESCRIPTION
-    Windows reports FreePhysicalMemory but has no direct MemAvailable equivalent, so
-    "available" is reported as free plus the standby/cache set where that is obtainable, and
-    falls back to free otherwise. Labelled "pagefile" rather than "swap" because that is what
-    a Windows user will search for, while the field names stay shared.
+    AvailableBytes comes from the performance counter. Free physical memory and
+    the standby cache are separate readings. Missing counters stay unknown.
 #>
 function Get-StorageMemory {
-    $total = 0; $free = 0; $cache = 0
+    $total=$free=$cache=$available=$null
     try {
         $os = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop
         $total = [int64]$os.TotalVisibleMemorySize * 1KB
-        $free  = [int64]$os.FreePhysicalMemory * 1KB
+        if ($null -ne $os.FreePhysicalMemory) { $free = [int64]$os.FreePhysicalMemory * 1KB }
     } catch { }
 
     try {
         $perf = Get-CimInstance Win32_PerfRawData_PerfOS_Memory -ErrorAction Stop
-        if ($perf.StandbyCacheNormalPriorityBytes) {
+        if ($null -ne $perf.AvailableBytes) { $available=[long]$perf.AvailableBytes }
+        if ($null -ne $perf.StandbyCacheNormalPriorityBytes) {
             $cache = [int64]$perf.StandbyCacheNormalPriorityBytes +
                      [int64]$perf.StandbyCacheReserveBytes +
                      [int64]$perf.StandbyCacheCoreBytes
@@ -519,15 +519,15 @@ function Get-StorageMemory {
                 Priority  = ''
             }
         }
-    } catch { }
+    } catch { $swapTotal=$swapUsed=$null }
 
     return [pscustomobject]@{
         Supported      = ($total -gt 0)
         TotalBytes     = $total
         FreeBytes      = $free
-        AvailableBytes = ($free + $cache)
+        AvailableBytes = $available
         CacheBytes     = $cache
-        UsedBytes      = ($total - $free - $cache)
+        UsedBytes      = if ($null -ne $available -and $available -ge 0 -and $total -ge $available) { $total - $available }
         SwapTotalBytes = $swapTotal
         SwapUsedBytes  = $swapUsed
         SwapAreas      = $areas

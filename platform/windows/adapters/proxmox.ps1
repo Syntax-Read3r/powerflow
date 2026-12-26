@@ -13,6 +13,10 @@
 # ==============================================================================
 
 function Test-ProxmoxSupport { return $false }
+function Get-ProxmoxViewData {
+    param([ValidateSet('Node','Storage','Zfs','Guests')][string]$Kind)
+    @{Success=$false}
+}
 function Get-ProxmoxNodeSummary { return $null }
 function Get-ProxmoxDisks { return @() }
 function Get-ProxmoxStorage { return @() }

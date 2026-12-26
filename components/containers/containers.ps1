@@ -97,22 +97,18 @@ function Show-ContainerTable {
         return
     }
 
-    if ($Header) { Write-Host $Header -ForegroundColor DarkGray }
-    Write-Host ''
-    Write-Host ('  ' + (Format-ContainerCell 'NAME' 24) + (Format-ContainerCell 'STATUS' 26) + 'PORTS') -ForegroundColor DarkGray
-    Write-Host ('  ' + ('-' * 66)) -ForegroundColor DarkGray
-
+    $view=Get-PFView
+    if ($Header) { Write-PFLine $Header Cyan $view }
     foreach ($group in @($Containers | Group-Object -Property Project | Sort-Object Name)) {
-        $label = if ($group.Name) { $group.Name } else { 'standalone' }
+        $label=if ($group.Name) { $group.Name } else { 'standalone' }
         Write-Host ''
-        Write-Host "  > $label" -ForegroundColor Cyan
-        foreach ($container in ($group.Group | Sort-Object Name)) {
-            Write-Host ('    ' + (Format-ContainerCell $container.Name 22) +
-                                 (Format-ContainerCell $container.Status 26) +
-                                 (Format-ContainerPorts $container.Ports)) `
-                       -ForegroundColor (Get-ContainerStateColour $container.State)
-        }
+        Write-PFLine "  > $label" Cyan $view
+        $rows=@(foreach ($container in ($group.Group | Sort-Object Name)) {
+            ,@($container.Name,$container.Status,(Format-ContainerPorts $container.Ports))
+        })
+        Write-PFTable @('Name','Status','Ports') $rows @() $view
     }
+
     Write-Host ''
 }
 
@@ -158,8 +154,10 @@ function Select-ContainerTargets {
     $map = [ordered]@{}
     foreach ($container in ($Containers | Sort-Object Project, Name)) {
         $stack = if ($container.Project) { $container.Project } else { 'standalone' }
-        $display = (Format-ContainerCell $container.Name 22) + (Format-ContainerCell $container.State 12) + $stack
-        if (-not $map.Contains($display)) { $map[$display] = $container }
+        # A shortened name can select the wrong target when prefixes coincide.
+        $label=ConvertTo-PFVisibleText "$($container.Name)  $($container.State)  $stack"
+        $display="$($map.Count+1)  $label"
+        $map[$display]=$container
     }
     if ($map.Count -eq 0) { return @() }
 
@@ -171,7 +169,8 @@ function Select-ContainerTargets {
     # anything that runs next replaces it.
     $fzfExit = $LASTEXITCODE
 
-    if (-not $picked) { return @() }
+    if ($fzfExit -ne 0 -or !$picked) { return @() }
+    foreach ($line in $picked) { if (!$map.Contains($line)) { return @() } }
     return @($picked | ForEach-Object { $map[$_] })
 }
 
@@ -190,7 +189,7 @@ function Select-ContainerAction {
 
 function Show-ContainerNative {
     param([string]$Command)
-    Write-Host "  $Command" -ForegroundColor DarkGray
+    Write-PFNativePreview $Command
 }
 
 <#
@@ -587,8 +586,7 @@ function Show-PFContainerLifecycle {
                        elseif ($State.ExitCode -eq 0) { '0 · clean' }
                        else { "$($State.ExitCode) · non-zero" }
             $colour = if ($State.OOMKilled -or $State.ExitCode -ne 0) { 'Red' } else { 'Green' }
-            Write-Host ('  {0,-13} ' -f 'Exit') -NoNewline -ForegroundColor White
-            Write-Host $verdict -ForegroundColor $colour
+            Write-PFField 'Exit' $verdict $colour
         }
     }
     if ($State.StartedAt -and -not $Footer) { Write-PFContainerField 'Started' (Format-PFContainerTime $State.StartedAt) }
@@ -608,8 +606,7 @@ function Show-PFContainerLifecycle {
 
 function Write-PFContainerField {
     param([string]$Label, [string]$Value)
-    Write-Host ('  {0,-13} ' -f $Label) -NoNewline -ForegroundColor White
-    Write-Host $Value -ForegroundColor Gray
+    Write-PFField $Label $Value
 }
 
 function Format-PFContainerTime {

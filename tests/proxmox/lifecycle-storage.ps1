@@ -30,8 +30,9 @@ function Invoke-ProxmoxManagementQuery {
 }
 
 $storage = (Show-PmxManagedStorage 6>&1) -join "`n"
-Assert-PmxTest ($storage -match 'fixture-reported\s+unknown\s+1 TiB\s+2 TiB\s+4 TiB' -and
-    $storage -match 'fixture-fallback\s+unknown\s+1 TiB\s+4 TiB\s+5 TiB') 'Storage display lost reported or calculated capacity above Int32 range.'
+Assert-PmxTest ($storage -match 'fixture-reported\s+Unknown\s+Unknown\s+1.00 TiB\s+2.00 TiB\s+4.00 TiB' -and
+    $storage -match 'fixture-fallback\s+Unknown\s+Unknown\s+Unknown\s+Unknown\s+Unknown' -and
+    $storage -notmatch '5.00 TiB') 'Respect reported capacity above Int32 and reject fields belonging to a different API.'
 
 function Confirm-PmxAmberPlan { return $true }
 

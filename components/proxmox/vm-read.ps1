@@ -13,11 +13,17 @@
 # ==============================================================================
 
 function Get-PmxManagedVmRows {
-    param([Parameter(Mandatory)]$Session)
+    param([Parameter(Mandatory)]$Session,[switch]$ForDisplay)
 
     $result = Invoke-ProxmoxManagementQuery -Operation 'vm-list' -Connection $Session.Connection
     if (-not $result.Success) {
         return [pscustomobject]@{ Success = $false; Vms = @(); Error = $result.Error; Result = $result }
+    }
+    if ($ForDisplay) {
+        # Read the original counters before the legacy JSON model supplies defaults.
+        $inventory=Get-PmxInventoryView $result vmid
+        $inventory.Rows=@($inventory.Rows | Where-Object type -eq 'qemu')
+        return @{Success=$true;Vms=$inventory.Rows;Inventory=$inventory}
     }
     $rows = @($result.Data | Where-Object { "$($_.type)" -eq 'qemu' } | ForEach-Object {
         [pscustomobject]@{
@@ -200,28 +206,20 @@ function Show-PmxManagedVmList {
     if ($parsed.Options.Help) { Show-PmxHelp; return }
     $session = Get-PmxManagementSession
     if (-not $session.Success) { Write-PmxDisconnectedState -Session $session; return }
-    $inventory = Get-PmxManagedVmRows -Session $session
-    if (-not $inventory.Success) { Write-Host "❌ $($inventory.Error)" -ForegroundColor Red; return }
-    $mode = Get-PmxOutputMode -Options $parsed.Options -Config $session.Config
-    if (-not $mode.Success) { Write-Host "❌ $($mode.Error)" -ForegroundColor Red; return }
+    $mode=Get-PmxOutputMode -Options $parsed.Options -Config $session.Config
+    if (!$mode.Success) { Write-Host "❌ $($mode.Error)" -ForegroundColor Red; return }
+    $inventory=Get-PmxManagedVmRows -Session $session -ForDisplay:($mode.Mode -ne 'json')
+    if (!$inventory.Success) { Write-Host "❌ $($inventory.Error)" -ForegroundColor Red; return }
     if ($mode.Mode -eq 'json') { Write-PmxJson $inventory.Vms; return }
-
+    $view=Get-PFView -Width (Get-PmxTextWidth)
+    Write-PFLine "Proxmox VMs  $(Get-PmxRunningSummary $inventory.Inventory)" Cyan $view
+    $rows=@(foreach ($vm in ($inventory.Vms | Sort-Object { [long]$_.vmid })) {
+        $state=if ($vm.template -eq 1) { 'template' } else { Get-PmxReadingName $vm.status }
+        ,@($vm.vmid,$vm.name,$vm.node,$state,(Format-PmxCpuReading $vm.maxcpu),(Format-PFCapacity (ConvertTo-PmxReading $vm.maxmem)))
+    })
+    Write-PFTable @('VMID','Name','Node','Status','vCPUs','Memory limit') $rows @(0,4,5) $view -HeadingFields 2 -LabelHeading
     Write-Host ''
-    Write-Host "🧱 PROXMOX VMS — $(@($inventory.Vms | Where-Object Status -eq 'running').Count) running of $($inventory.Vms.Count)" -ForegroundColor Cyan
-    Write-Host '────────────────────────────────────────────────────────────────────────────' -ForegroundColor DarkGray
-    Write-Host ('  {0,-7} {1,-27} {2,-10} {3,-10} {4,6} {5,11}' -f 'VMID', 'NAME', 'NODE', 'STATUS', 'CPU', 'MEMORY') -ForegroundColor DarkGray
-    foreach ($vm in $inventory.Vms) {
-        $type = if ($vm.Template) { 'template' } else { $vm.Status }
-        $color = if ($vm.Status -eq 'running') { 'White' } elseif ($vm.Template) { 'Cyan' } else { 'DarkGray' }
-        Write-Host ('  {0,-7} {1,-27} {2,-10} {3,-10} {4,5} {5,11}' -f $vm.VmId,
-            (ConvertTo-PmxDisplayText $vm.Name), (ConvertTo-PmxDisplayText $vm.Node), $type,
-            $vm.CpuCount, (Format-PmxBytes $vm.MaxMemory)) -ForegroundColor $color
-    }
-    Write-Host ''
-    # Every srv and pc-whoami view ends by naming what to do next; pmx views ended in silence,
-    # leaving the user to go back to `pmx help` to find the obvious follow-up.
-    Write-Host '  pmx vm show <name>  ·  pmx vm ip <name>  ·  pmx snapshot list <name>' -ForegroundColor DarkGray
-    Write-Host ''
+    Write-PFLine 'pmx vm show <name>  |  pmx vm ip <name>  |  pmx snapshot list <name>' DarkGray $view '  ' '  '
 }
 
 function Show-PmxManagedVm {
@@ -252,16 +250,18 @@ function Show-PmxManagedVm {
     $vm = $details.Vm
     $status = $details.Status
     Write-Host ''
-    Write-Host "🧱 VM $($vm.VmId) — $((ConvertTo-PmxDisplayText $vm.Name))" -ForegroundColor Cyan
-    Write-Host '──────────────────────────────────────────────────────────────' -ForegroundColor DarkGray
+    Write-PFLine "VM $($vm.VmId)  $($vm.Name)" Cyan (Get-PFView -Width (Get-PmxTextWidth))
+
     Write-PmxField 'Node' (ConvertTo-PmxDisplayText $vm.Node)
     Write-PmxField 'Status' (ConvertTo-PmxDisplayText (Get-PmxObjectProperty $status 'status' $vm.Status)) $(if ((Get-PmxObjectProperty $status 'status' $vm.Status) -eq 'running') { 'Green' } else { 'Yellow' })
     Write-PmxField 'Type' $(if ($vm.Template) { 'Template' } else { 'Virtual machine' })
-    $cores = [int](Get-PmxObjectProperty $details.Config 'cores' $vm.CpuCount)
-    $memoryMiB = [long](Get-PmxObjectProperty $details.Config 'memory' 0)
-    Write-PmxField 'CPU' "$cores core(s)"
-    Write-PmxField 'Memory' (Format-PmxBytes ($memoryMiB * 1MB))
-    Write-PmxField 'Uptime' (Format-PmxUptime ([long](Get-PmxObjectProperty $status 'uptime' 0)))
+    $cores=Format-PmxCpuReading (Get-PmxObjectProperty $details.Config 'cores' $null)
+    $memoryMiB=ConvertTo-PmxReading $details.Config.memory
+    $memory=if ($memoryMiB -gt 0 -and $memoryMiB -le 8796093022207L) { Format-PFCapacity ($memoryMiB * 1MB) } else { 'Unknown' }
+    Write-PmxField 'Cores/socket' $cores
+    Write-PmxField 'Memory limit' $memory
+    Write-PmxField 'Uptime' (Format-PmxReadingTime $status.uptime)
+
     if (-not $StatusOnly) {
         Write-PmxField 'Template' $(if ($vm.Template) { 'yes' } else { 'no' })
         Write-PmxField 'Autostart' $(if ((Get-PmxObjectProperty $details.Config 'onboot' 0) -eq 1) { 'enabled' } else { 'disabled' })

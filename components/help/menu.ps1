@@ -102,18 +102,40 @@ function Show-PFHelpMenu {
 function pwsh-h { Invoke-PFParamCommand -Target 'Show-PFHelpMenu' -Command 'pwsh-h' -Argv $args }
 
 # ── the generated print view ──────────────────────────────────────────────────
+function Write-PFHelpEntry {
+    param($Entry,[int]$Column,$View,[string]$Indent)
+    $aliases=if ($Entry.Aliases.Count) { ' ('+($Entry.Aliases -join ', ')+')' } else { '' }
+    $label=ConvertTo-PFVisibleText ($Entry.Name+$aliases)
+    $length=Get-PFCells $label
+    $gap=' '*[math]::Max(2,$Column-$length)
+    $summary=ConvertTo-PFVisibleText $Entry.Synopsis
+    if ($Indent.Length+$length+$gap.Length+(Get-PFCells $summary) -le $View.Width) {
+        if ($View.Color) {
+            Write-Host ($Indent+(ConvertTo-PFVisibleText $Entry.Name)) -NoNewline -ForegroundColor Green
+            Write-Host ((ConvertTo-PFVisibleText $aliases)+$gap) -NoNewline -ForegroundColor DarkGray
+            Write-Host $summary
+        } else { Write-Host ($Indent+$label+$gap+$summary) }
+    } else {
+        Write-PFLine $label Green $View $Indent ($Indent+'  ')
+        Write-PFLine $summary '' $View ($Indent+'  ') ($Indent+'  ')
+    }
+}
+
+function Get-PFHelpColumn {
+    param($Rows)
+    $maximum=0
+    foreach ($item in $Rows) {
+        $label=$item.Name+$(if ($item.Aliases.Count) { ' ('+($item.Aliases -join ', ')+')' })
+        $maximum=[math]::Max($maximum,(Get-PFCells $label))
+    }
+    $maximum+2
+}
+
 function Show-PFHelpRows {
     param($Commands)
-    # One computed width for the whole run — this is the entire alignment system.
-    $w = ($Commands | ForEach-Object {
-        $_.Name.Length + $(if ($_.Aliases.Count) { (" (" + ($_.Aliases -join ', ') + ")").Length } else { 0 })
-    } | Measure-Object -Maximum).Maximum + 2
-
-    foreach ($c in $Commands) {
-        $label = $c.Name + $(if ($c.Aliases.Count) { " (" + ($c.Aliases -join ', ') + ")" } else { "" })
-        Write-Host ("  {0}" -f $label.PadRight($w)) -NoNewline -ForegroundColor Green
-        Write-Host $c.Synopsis -ForegroundColor White
-    }
+    $view=Get-PFView
+    $column=Get-PFHelpColumn $Commands
+    foreach ($entry in $Commands) { Write-PFHelpEntry $entry $column $view '  ' }
 }
 
 # ── the manual (default pwsh-h) ───────────────────────────────────────────────
@@ -123,17 +145,10 @@ function Show-PFHelpRows {
 function Show-PFManual {
     # Legacy destructive shortcuts stay searchable and have full detail pages.
     $reg  = @(Get-PFManualEntries)
-    $rule = '─' * 54
-
-    Write-Host ""
-    Write-Host "  PowerFlow Command Manual" -NoNewline -ForegroundColor Cyan
-    Write-Host "   v$script:POWERFLOW_VERSION · $($reg.Count) entries" -ForegroundColor DarkGray
-    Write-Host "  $rule" -ForegroundColor DarkGray
-    Write-Host "  Scroll to read.  " -NoNewline -ForegroundColor DarkGray
-    Write-Host "pwsh-h <name>" -NoNewline -ForegroundColor Green
-    Write-Host " opens one in detail · " -NoNewline -ForegroundColor DarkGray
-    Write-Host "pwsh-h -a" -NoNewline -ForegroundColor Green
-    Write-Host " searches." -ForegroundColor DarkGray
+    $view=Get-PFView
+    Write-Host ''
+    Write-PFLine "PowerFlow Command Manual  v$script:POWERFLOW_VERSION  ($($reg.Count) entries)" Cyan $view '  ' '  '
+    Write-PFLine 'Scroll to read.  pwsh-h <name> opens one in detail.  pwsh-h -a searches.' DarkGray $view '  ' '  '
 
     # Fold sections into chapters, preserving each chapter's section order (and the
     # registry's within-section order) — Sort-Object is unstable, so we collect by hand.
@@ -142,66 +157,54 @@ function Show-PFManual {
         $rows = @()
         foreach ($sec in $chapter.Sections) { $rows += @($reg | Where-Object Section -eq $sec) }
         $seen += $chapter.Sections
-        if ($rows.Count) { Show-PFManualChapter $chapter.Title $rows $rule }
+        if ($rows.Count) { Show-PFManualChapter $chapter.Title $rows $view }
     }
 
     # Anything registered into a section no chapter claims still prints — a new section
     # can't silently disappear from the manual just because nobody filed it in a chapter.
     $orphans = @($reg | Where-Object { $_.Section -notin $seen })
-    if ($orphans.Count) { Show-PFManualChapter '📦 MORE' $orphans $rule }
+    if ($orphans.Count) { Show-PFManualChapter '📦 MORE' $orphans $view }
 
     Write-Host ""
 }
 
 function Show-PFManualChapter {
-    param([string]$Title, $Rows, [string]$Rule)
-    Write-Host ""
-    Write-Host "  $Title" -ForegroundColor Cyan
-    Write-Host "  $Rule" -ForegroundColor DarkGray
+    param([string]$Title,$Rows,$View=(Get-PFView))
+    Write-Host ''
+    $heading=if ($View.Unicode -or $Title -eq '🔑 YubiKey') { $Title } else { $Title -replace '^[^\x00-\x7f]\S* +(?=\S)','' }
+    Write-PFLine $heading Cyan $View '  ' '  '
     if ($Title -eq '🔑 YubiKey') { Show-PFYubiReference -RowsOnly; return }
-
-    # One column width for the chapter — the whole alignment system, same as the sections
-    # view. Names print green, aliases dim; padding is computed from the full label so the
-    # two colours don't throw the synopsis column off.
-    $w = ($Rows | ForEach-Object {
-        $_.Name.Length + $(if ($_.Aliases.Count) { (" (" + ($_.Aliases -join ', ') + ")").Length } else { 0 })
-    } | Measure-Object -Maximum).Maximum + 2
-
+    $column=Get-PFHelpColumn $Rows
     foreach ($c in $Rows) {
-        $aliasStr = if ($c.Aliases.Count) { " (" + ($c.Aliases -join ', ') + ")" } else { "" }
-        $labelLen = $c.Name.Length + $aliasStr.Length
-        Write-Host "    " -NoNewline
-        Write-Host $c.Name -NoNewline -ForegroundColor Green
-        if ($aliasStr) { Write-Host $aliasStr -NoNewline -ForegroundColor DarkGray }
-        Write-Host (' ' * [Math]::Max(1, $w - $labelLen)) -NoNewline
-        Write-Host $c.Synopsis -ForegroundColor Gray
+        Write-PFHelpEntry $c $column $View '    '
+
         if ($c.PSObject.Properties['Related']) {
             $line = ''
-            $width = Get-PFNoticeWidth
+            $width = $view.Width
             foreach ($label in $c.Related) {
                 if ($line -and $line.Length + $label.Length + 11 -gt $width) {
-                    Write-PFNoticeLine "      $line" -Color DarkGray
+                    Write-PFLine $line DarkGray $View '      ' '      '
                     $line = ''
                 }
                 if ($line) { $line += '  ·  ' }
                 $line += $label
             }
-            Write-PFNoticeLine "      $line" -Color DarkGray
+            Write-PFLine $line DarkGray $View '      ' '      '
         }
         if ($c.Name -in 'pfw','powerflow') {
             foreach ($spelling in $script:PFShortNames) {
                 $line=''
-                $width=Get-PFNoticeWidth
+                $width=$view.Width
                 foreach ($form in Get-PFShortForms) {
                     $label="$spelling $form"
                     if ($line -and $line.Length+11+$label.Length -gt $width) {
-                        Write-PFNoticeLine "      $line" -Color Cyan
+                        Write-PFLine $line Cyan $View '      ' '      '
                         $line=''
                     }
                     if ($line) { $line+='  ·  ' }
                     $line+=$label
                 }
-                Write-PFNoticeLine "      $line" -Color Cyan
+                Write-PFLine $line Cyan $View '      ' '      '
             }
         }
     }
@@ -236,20 +239,18 @@ function Show-PFCommandDetail {
     if ($Command.Section -eq '🔑 YubiKey') { Show-PFYubiReference; return }
 
     Write-Host ""
-    Write-Host "  $($Command.Name)" -NoNewline -ForegroundColor Green
-    if ($Command.Aliases.Count) { Write-Host "  ($($Command.Aliases -join ', '))" -NoNewline -ForegroundColor DarkGray }
-    if ($Command.Platform -ne 'Both') { Write-Host "  [$($Command.Platform) only]" -NoNewline -ForegroundColor Yellow }
-    Write-Host ""
-    Write-Host "  $($Command.Synopsis)" -ForegroundColor White
-    if ($Command.Example) {
-        Write-Host "  e.g.  " -NoNewline -ForegroundColor DarkGray
-        Write-Host $Command.Example -ForegroundColor Cyan
-    }
-    Write-Host "  $($Command.Section)" -ForegroundColor DarkGray
+    $view=Get-PFView
+    $label=$Command.Name
+    if ($Command.Aliases.Count) { $label+="  ($($Command.Aliases -join ', '))" }
+    if ($Command.Platform -ne 'Both') { $label+="  [$($Command.Platform) only]" }
+    Write-PFLine $label Green $view '  ' '    '
+    Write-PFLine $Command.Synopsis '' $view '  ' '  '
+    if ($Command.Example) { Write-PFLine $Command.Example Cyan $view '  e.g.  ' '        ' }
+    Write-PFLine $Command.Section DarkGray $view '  ' '  '
 
     # If a lesson exists for this command, say so — the two systems stay linked.
     if ((Get-Command Get-LinuxLesson -ErrorAction SilentlyContinue) -and (Get-LinuxLesson -Command $Command.Name)) {
-        Write-Host "  🎓 there is a lesson:  lesson $($Command.Name)" -ForegroundColor Cyan
+        Write-PFLine "Lesson  lesson $($Command.Name)" Cyan $view '  ' '  '
     }
     Write-Host ""
 }

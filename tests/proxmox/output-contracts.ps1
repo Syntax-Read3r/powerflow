@@ -92,3 +92,33 @@ $clone.Plan.Target.Pool='Web/Demo'
 $mismatch=ConvertTo-PmxCloneContract -Plan $clone.Plan -Mutation $verifiedMutation -VerifiedTarget ([pscustomobject]@{Pool='Web'})
 Assert-PmxTest (!$mismatch.verified -and !$mismatch.result -and $mismatch.plan.target.pool -ceq 'Web/Demo') 'Wrong direct pool reported as verified'
 Write-PmxTestPass 'exact disk units, growth planning, clone placement, and JSON contracts'
+
+& {
+    . "$PSScriptRoot/../../components/proxmox/host.ps1"
+    $data=Get-Content "$PSScriptRoot/fixtures/resource-readings.json" -Raw | ConvertFrom-Json
+    $data.node.kversion="original`e[2J`ntext"
+    $data.node.memory.used=9007199254740993L
+    $operations=[Collections.Generic.List[string]]::new()
+    function Get-PmxManagementSession { @{Success=$true;Node='demo-node';Config=@{Output='json'}} }
+    function Invoke-ProxmoxManagementQuery {
+        param($Operation,$Parameters,$Connection)
+        $operations.Add($Operation)
+        if ($Operation -eq 'node-status') { return @{Success=$true;Data=$data.node} }
+        if ($Operation -ne 'storage-list') { throw 'Unexpected read' }
+        @{Success=$true;Data=$data.storage}
+    }
+    $original=$data.node | ConvertTo-Json -Depth 16
+    $actual=@(Show-PmxManagedNodeStatus 6>&1)
+    Assert-PmxEqual @($original) $actual 'Original node, integer precision, keys, controls and stream'
+    $text=(Show-PmxManagedNodeStatus @('--table') 6>&1) -join ' '
+    Assert-PmxTest ($text -notmatch '\x1b' -and $text -match 'original text') 'Table override and safe visible copy'
+    foreach ($n in 2,1,0) {
+        $data.storage=@($data.storage | Select-Object -First $n)
+        $expected=$data.storage | ConvertTo-Json -Depth 16
+        $actual=@(Show-PmxManagedStorage @('--json') 6>&1)
+        if ($n -eq 0) { Assert-PmxTest ($actual.Count -eq 1 -and $null -eq $actual[0]) 'Legacy null record for empty storage' }
+        else { Assert-PmxEqual @($expected) $actual "Storage JSON shape for $n" }
+    }
+    Assert-PmxEqual @('node-status','node-status','storage-list','storage-list','storage-list') $operations.ToArray() 'No formatting reads'
+    Write-PmxTestPass 'Node and storage JSON, explicit overrides and original values'
+}

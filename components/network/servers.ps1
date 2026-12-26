@@ -306,14 +306,18 @@ function srv {
                 return
             }
             Write-Host ""
-            Write-Host "🌐 Servers" -ForegroundColor Cyan
-            $statuses = Get-PFServerStatuses $servers
-            $w = ($servers.Keys | Measure-Object -Maximum Length).Maximum + 2
+            $view=Get-PFView
+            Write-PFLine 'Servers' Cyan $view
+            $statuses=Get-PFServerStatuses $servers
+            $column=($servers.Keys | ForEach-Object { Get-PFCells (ConvertTo-PFVisibleText $_) } | Measure-Object -Maximum).Maximum
             foreach ($e in ($servers.GetEnumerator() | Sort-Object Key)) {
-                $s = $e.Value
-                Write-Host ("  {0}" -f $e.Key.PadRight($w)) -NoNewline -ForegroundColor Green
-                Write-Host (Format-PFServerStatus $statuses[$e.Key] $s) -ForegroundColor $(switch ($statuses[$e.Key]) { 'online' { 'Green' } 'no-ssh' { 'Yellow' } default { 'DarkGray' } })
+                $state=$statuses[$e.Key]
+                $label=Format-PFServerStatus $state $e.Value
+                if (!$view.Unicode) { $label=$label -replace '^(✅|🟡|⛔) ','' -replace ' · ',' | ' }
+                $ink=switch ($state) { 'online' { 'Green' } 'no-ssh' { 'Yellow' } default { 'DarkGray' } }
+                Write-PFField $e.Key $label $ink $view ($column+1)
             }
+
             Write-Host ""
             return
         }

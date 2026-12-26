@@ -4,14 +4,26 @@
 
 function Write-PFNoticeLine {
     param([string]$Text,[string]$Color,[switch]$NoNewline)
-    if ($Color -and (Test-PFNoticeColor)) { Write-Host $Text -ForegroundColor $Color -NoNewline:$NoNewline }
-    else { Write-Host $Text -NoNewline:$NoNewline }
+    $textOnly=ConvertTo-PFVisibleText $Text
+    $width=Get-PFNoticeWidth
+    $paint=$Color -and (Test-PFNoticeColor)
+    if ($NoNewline) {
+        if ($paint) { Write-Host $textOnly -ForegroundColor $Color -NoNewline }
+        else { Write-Host $textOnly -NoNewline }
+        return
+    }
+    if ((Get-PFCells $textOnly) -gt $width -and (Get-PFCells $textOnly.TrimStart()) -le $width) { $textOnly=$textOnly.TrimStart() }
+    $indent=[regex]::Match($textOnly,'^ *').Value
+    foreach ($line in Format-PFLines $textOnly.TrimStart() $width $indent $indent) {
+        if ($paint) { Write-Host $line -ForegroundColor $Color }
+        else { Write-Host $line }
+    }
 }
 
 function Write-PFNoticeExample {
     param([string]$Command,[string]$Description,[int]$Column)
-    if ($Column+2+$Description.Length -le (Get-PFNoticeWidth)) {
-        Write-PFNoticeLine ('  '+$Command.PadRight($Column)) -Color Cyan -NoNewline
+    if ($Column+2+(Get-PFCells $Description) -le (Get-PFNoticeWidth)) {
+        Write-PFNoticeLine ('  '+$Command.PadRight($Command.Length+[math]::Max(1,$Column-(Get-PFCells $Command)))) -Color Cyan -NoNewline
         Write-PFNoticeLine $Description
     } else {
         Write-PFNoticeLine "  $Command" -Color Cyan
@@ -22,9 +34,7 @@ function Write-PFNoticeExample {
 function ConvertTo-PFNoticeText {
     param($Value)
     if ($Value -isnot [string]) { return '' }
-    # Remove OSC hyperlinks and CSI formatting, then remaining controls and bidi overrides.
-    $clean=$Value -replace '(?:\x1b\]|\x9d).*?(?:\x07|\x1b\\|\x9c)' -replace '(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]'
-    return ($clean -replace '[\p{C}\p{Zl}\p{Zp}]',' ').Trim()
+    (ConvertTo-PFVisibleText $Value).Trim()
 }
 
 function Get-PFReleaseCatalogue {
@@ -125,7 +135,7 @@ function Show-PFUpgradeSummary {
         Write-PFNoticeLine ''
         Write-PFNoticeLine "  $heading" -Color Yellow
         if ($feature.prerequisite) { Write-PFNoticeLine "  $($feature.prerequisite)" }
-        $column=($group.Rows.example | Measure-Object -Property Length -Maximum).Maximum+3
+        $column=($group.Rows.example | ForEach-Object { Get-PFCells $_ } | Measure-Object -Maximum).Maximum+3
         foreach ($row in $group.Rows) {
             if ($Automatic -and $shown -ge 6) { break }
             Write-PFNoticeExample $row.example $row.description $column
@@ -150,7 +160,7 @@ function Show-PFUpgradeSummary {
     }
     if ($links.Count) {
         $footer='  '+($links -join '  ·  ')
-        if ($footer.Length -le (Get-PFNoticeWidth)) { Write-PFNoticeLine $footer -Color DarkGray }
+        if ((Get-PFCells $footer) -le (Get-PFNoticeWidth)) { Write-PFNoticeLine $footer -Color DarkGray }
         else { foreach ($link in $links) { Write-PFNoticeLine "  $link" -Color DarkGray } }
     }
 }

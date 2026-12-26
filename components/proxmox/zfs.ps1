@@ -12,7 +12,7 @@ function Write-PmxZfsMember {
 
 function Format-PmxZfsCapacity {
     param([long]$Bytes)
-    if ($Bytes -ge 1TB) { return '{0:N2} TiB' -f ($Bytes / 1TB) }
+    if ($Bytes -ge 1TB) { return Format-PFCapacity $Bytes 2 -Fixed }
     Format-PmxBytes $Bytes
 }
 

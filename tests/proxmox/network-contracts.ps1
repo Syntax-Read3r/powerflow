@@ -179,3 +179,16 @@ $networkSource = @('network-config-model.ps1', 'guest-network-model.ps1', 'netwo
 Assert-PmxTest (($networkSource -join "`n") -notmatch '\bInvoke-ProxmoxManagementChange\b') `
     'A read-only network component references the mutation adapter.'
 Write-PmxTestPass 'VM network models, source separation, output contracts, and short options'
+
+& {
+    function Get-PmxTextWidth { 40 }
+    $before=$model | ConvertTo-Json -Depth 20
+    foreach ($mode in 'combined','stats') {
+        $viewLines=@(Show-PmxVmNetworkResult -Model $model -View $mode 6>&1)
+        foreach ($item in $viewLines) {
+            Assert-PmxTest ((Get-PFCells "$item") -le 40) "Network overflow [$item]"
+        }
+    }
+    Assert-PmxTest (($model | ConvertTo-Json -Depth 20) -ceq $before) 'Rendering changed the model'
+    Assert-PmxTest ($null -eq (Get-PmxNetworkCounterSum $null 1)) 'An incomplete counter cannot give a total'
+}

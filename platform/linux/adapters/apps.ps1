@@ -292,7 +292,7 @@ function Get-StorageVolume {
 
         # findmnt renders sizes human-readable ("1.8T"); PowerShell needs the bytes. Getting
         # them from .NET avoids a second parse of a localised suffix.
-        $size = 0; $free = 0
+        $size = 0; $free = $null
         try {
             $info = [System.IO.DriveInfo]::new($cand.Target)
             $size = [int64]$info.TotalSize; $free = [int64]$info.AvailableFreeSpace
@@ -450,10 +450,11 @@ function Get-StorageStraggler {
 
 function Get-StorageNativeCommand {
     param(
-        [Parameter(Mandatory)][ValidateSet('list', 'measure')][string]$Operation,
+        [Parameter(Mandatory)][ValidateSet('list', 'measure', 'report')][string]$Operation,
         [string]$Root = ''
     )
     switch ($Operation) {
+        'report'  { return 'findmnt -J -l -o TARGET,SOURCE,FSTYPE,SIZE,AVAIL; cat /proc/meminfo /proc/swaps; lsblk' }
         'list'    { return 'findmnt -J -l -o TARGET,SOURCE,FSTYPE,SIZE,AVAIL' }
         'measure' { return "du -sh '$Root'/* 2>/dev/null | sort -h" }
     }
@@ -497,12 +498,12 @@ function Get-StorageMemory {
     }
 
     $total     = if ($meminfo.ContainsKey('MemTotal')) { $meminfo['MemTotal'] } else { 0 }
-    $free      = if ($meminfo.ContainsKey('MemFree')) { $meminfo['MemFree'] } else { 0 }
-    $available = if ($meminfo.ContainsKey('MemAvailable')) { $meminfo['MemAvailable'] } else { $free }
+    $free      = $meminfo['MemFree']
+    $available = $meminfo['MemAvailable']
     $buffers   = if ($meminfo.ContainsKey('Buffers')) { $meminfo['Buffers'] } else { 0 }
     $cached    = if ($meminfo.ContainsKey('Cached')) { $meminfo['Cached'] } else { 0 }
-    $swapTotal = if ($meminfo.ContainsKey('SwapTotal')) { $meminfo['SwapTotal'] } else { 0 }
-    $swapFree  = if ($meminfo.ContainsKey('SwapFree')) { $meminfo['SwapFree'] } else { 0 }
+    $swapTotal = $meminfo['SwapTotal']
+    $swapFree  = $meminfo['SwapFree']
 
     # Each swap area, from /proc/swaps — the same rows `swapon --show` prints, without
     # needing /sbin on PATH or a sudo prompt.
@@ -528,9 +529,9 @@ function Get-StorageMemory {
         FreeBytes      = $free
         AvailableBytes = $available
         CacheBytes     = ($buffers + $cached)
-        UsedBytes      = ($total - $available)
+        UsedBytes      = if ($null -ne $available -and $total -ge $available) { $total - $available }
         SwapTotalBytes = $swapTotal
-        SwapUsedBytes  = ($swapTotal - $swapFree)
+        SwapUsedBytes  = if ($null -ne $swapFree -and $swapTotal -ge $swapFree) { $swapTotal - $swapFree }
         SwapAreas      = $areas
         # Windows has one pagefile concept; Linux can have several areas. Named so the
         # renderer does not have to know which platform it is on.

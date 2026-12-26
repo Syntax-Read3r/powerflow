@@ -24,7 +24,8 @@ try {
     Set-Content -LiteralPath $PROFILE -Value '# initial test profile'
     Install-TestBuild
     $first=Get-PFInstalledManifest
-    foreach ($relative in 'components/core/recovery.ps1','platform/common/container.ps1','platform/common/proxmox-management.ps1',
+    foreach ($relative in 'components/shared/terminal.ps1','components/proxmox/resource-readings.ps1',
+        'components/core/recovery.ps1','platform/common/container.ps1','platform/common/proxmox-management.ps1',
         'platform/common/ssh-session.ps1','platform/common/reachability.ps1','platform/linux/adapters/reachability.ps1') {
         $required=Join-Path $root $relative
         $moved=$required+'.held'
@@ -95,6 +96,7 @@ try {
         $script:PFShortNames=@('pfw')
         . (Join-Path $Root "platform/$script:PowerFlowOS/adapters/locations.ps1")
         . (Join-Path $Root "platform/$script:PowerFlowOS/adapters/powerflow-update.ps1")
+        . (Join-Path $Root 'components/shared/terminal.ps1')
         . (Join-Path $Root 'components/core/whats-new.ps1')
         $script:POWERFLOW_VERSION=Get-PFSettingsVersion $Root
         function Test-PFUpdateInteractive { $true }
