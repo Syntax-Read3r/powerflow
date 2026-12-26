@@ -43,26 +43,37 @@ $testRoot = Join-Path ([IO.Path]::GetTempPath()) "powerflow-uninstall-scoop-$([g
 $profileDir = Join-Path $testRoot 'profile'
 $adapterDir = Join-Path $profileDir 'platform/windows/adapters'
 $profilePath = Join-Path $profileDir 'Microsoft.PowerShell_profile.ps1'
+$probePath = Join-Path $testRoot 'SCOOP_CHECK_WAS_CALLED'
 $markerPath = Join-Path $testRoot 'PACKAGE_MANAGER_REMOVAL_WAS_CALLED'
 try {
     New-Item -ItemType Directory -Path $adapterDir -Force | Out-Null
     Set-Content -LiteralPath $profilePath -Value '# disposable profile'
     @'
-function Test-PackageManager { return $true }
+function Test-PackageManager {
+    Set-Content -LiteralPath '__PROBE__' -Value 'checked'
+    return $true
+}
 function Uninstall-Dependency { return $true }
 function Confirm-PackageManagerRemoval { throw 'interactive Scoop prompt must not run under -Yes' }
 function Uninstall-PackageManager {
     Set-Content -LiteralPath '__MARKER__' -Value 'called'
     return $true
 }
-'@.Replace('__MARKER__', ($markerPath -replace "'", "''")) |
+'@.Replace('__MARKER__', ($markerPath -replace "'", "''")).Replace('__PROBE__', ($probePath -replace "'", "''")) |
         Set-Content -LiteralPath (Join-Path $adapterDir 'packages.ps1')
 
     $settingsPath=Join-Path $profileDir 'config/PowerFlow.settings.ps1'
     [void][IO.Directory]::CreateDirectory((Split-Path $settingsPath))
     Set-Content -LiteralPath $settingsPath -Value '# settings'
     $entry=Join-Path $profileDir 'uninstall.ps1'
-    Set-Content -LiteralPath $entry -Value '# test entry'
+    # The trusted helpers come from the running script's directory. Install the
+    # real entry point beside our simulated package manager and verify its use.
+    $helpers=@('platform/common/installation-inventory.ps1','platform/common/powerflow-update.ps1',
+        'platform/windows/adapters/locations.ps1','platform/windows/adapters/fonts.ps1')
+    [void][IO.Directory]::CreateDirectory((Join-Path $profileDir 'platform/common'))
+    foreach ($name in @('uninstall.ps1') + $helpers) {
+        Copy-Item -LiteralPath (Join-Path $root $name) -Destination (Join-Path $profileDir $name)
+    }
     $manifest = [ordered]@{
         inventorySchema=1
         installId=[guid]::NewGuid().ToString('N')
@@ -80,15 +91,22 @@ function Uninstall-PackageManager {
         dependencies = @()
         backup = $null
     }
+    foreach ($name in $helpers + @('platform/windows/adapters/packages.ps1')) {
+        $path=Join-Path $profileDir $name
+        $manifest.files+=$path
+        $manifest.hashes[$name]=(Get-FileHash -LiteralPath $path).Hash
+    }
     $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $profileDir '.powerflow-manifest.json')
 
     . "$root/platform/common/installation-inventory.ps1"
     [IO.File]::WriteAllText((Join-Path $profileDir '.powerflow-ownership.sha256'),(Get-PFOwnershipDigest ($manifest | ConvertTo-Json -Depth 5 | ConvertFrom-Json)))
     $escapedProfile = $profilePath -replace "'", "''"
-    $escapedUninstaller = (Join-Path $root 'uninstall.ps1') -replace "'", "''"
-    $childScript = "`$PROFILE = '$escapedProfile'; & '$escapedUninstaller' -Yes"
+    $escapedUninstaller = $entry -replace "'", "''"
+    $escapedLocal = $testRoot -replace "'", "''"
+    $childScript = "`$env:LOCALAPPDATA = '$escapedLocal'; `$PROFILE = '$escapedProfile'; & '$escapedUninstaller' -Yes"
     $uninstallOutput = @(& pwsh -NoLogo -NoProfile -Command $childScript 2>&1)
     Assert-True ($LASTEXITCODE -eq 0) '-Yes sandbox uninstall succeeds'
+    Assert-True (Test-Path -LiteralPath $probePath) 'uninstaller checked the fixture package manager'
     Assert-True (-not (Test-Path -LiteralPath $markerPath)) '-Yes never invokes Scoop removal'
     Assert-True (@($uninstallOutput -match 'Scoop will be kept').Count -gt 0) '-Yes reports that Scoop is kept'
 }
