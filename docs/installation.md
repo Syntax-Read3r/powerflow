@@ -37,17 +37,17 @@ $PSVersionTable.PSVersion
 
 ### One-Line Install
 ```powershell
-irm https://raw.githubusercontent.com/Syntax-Read3r/powerflow/main/install.ps1 | iex
+irm https://github.com/Syntax-Read3r/powerflow/releases/latest/download/install.ps1 | iex
 ```
 
 ### Alternative Quick Install
 ```powershell
 # Download and run install script
-Invoke-RestMethod -Uri "https://raw.githubusercontent.com/Syntax-Read3r/powerflow/main/install.ps1" -OutFile "install.ps1"
+Invoke-RestMethod -Uri "https://github.com/Syntax-Read3r/powerflow/releases/latest/download/install.ps1" -OutFile "install.ps1"
 .\install.ps1
 ```
 
-### Force Overwrite Existing Profile
+### Approve the install without prompting
 ```powershell
 .\install.ps1 -Force
 ```
@@ -56,17 +56,9 @@ Invoke-RestMethod -Uri "https://raw.githubusercontent.com/Syntax-Read3r/powerflo
 
 ## 🛠️ Manual Installation
 
-### Step 1: Download Profile
-```powershell
-# Create profile directory if it doesn't exist
-$profileDir = Split-Path $PROFILE -Parent
-if (-not (Test-Path $profileDir)) {
-    New-Item -ItemType Directory -Path $profileDir -Force
-}
+### Step 1. Choose a trusted source
 
-# Download the profile
-Invoke-RestMethod -Uri "https://raw.githubusercontent.com/Syntax-Read3r/powerflow/main/Microsoft.PowerShell_profile.ps1" -OutFile $PROFILE
-```
+Download `install.ps1` to an empty folder and review it. Run `pwsh -NoProfile -File ./install.ps1`. To install a complete, trusted local checkout, run its own `install.ps1` with `-Prefix` pointing to the checkout root. Keep it separate from your profile directory. Read [installation and recovery](installation-safety.md) before replacing an earlier installation.
 
 ### Step 2: Windows Prerequisite and Dependencies
 
@@ -201,9 +193,8 @@ For `gh-l` (GitHub repository listing):
 
 **PowerShell 7+ (PowerShell Core)**
 ```powershell
-# Profile location: Documents\PowerShell\Microsoft.PowerShell_profile.ps1
-$profile7 = "$HOME\Documents\PowerShell\Microsoft.PowerShell_profile.ps1"
-Invoke-RestMethod -Uri "https://raw.githubusercontent.com/Syntax-Read3r/powerflow/main/Microsoft.PowerShell_profile.ps1" -OutFile $profile7
+# Show the active profile path in a PowerShell 7 session
+$PROFILE
 ```
 
 ### Corporate/Restricted Environments
@@ -220,8 +211,8 @@ Invoke-RestMethod -Uri "https://raw.githubusercontent.com/Syntax-Read3r/powerflo
 
 **If execution policy is restricted:**
 ```powershell
-# Bypass for current session only
-powershell -ExecutionPolicy Bypass -File install.ps1
+# Use the approved installer after checking your organisation’s policy
+pwsh -NoProfile -File ./install.ps1
 ```
 
 ---
@@ -351,14 +342,13 @@ retains its own final y/N confirmation.
 
 ### What it does
 
-- Removes only the files listed in `.powerflow-manifest.json`
+- Removes verified, unchanged files from `.powerflow-manifest.json`. Keeps custom settings and untracked files.
 - Removes the dependencies **PowerFlow installed** (`starship`, `fzf`, `zoxide`, `lsd`) — and
   **keeps** any that were already on your machine before PowerFlow, `git` included
 - Keeps the shared Scoop prerequisite unless an interactive user separately opts in after the
   risk warning and confirms again in Scoop's own uninstaller
 - Restores your original pre-PowerFlow profile if you had one
-- On Linux, removes the `~/.bashrc` login hook, and reverts your login shell to bash **before**
-  removing pwsh, so you cannot be locked out
+- On Linux, `bash install.sh --uninstall` also removes an exact, unedited PowerFlow launcher from `~/.bashrc`. PowerShell and your login shell stay in place.
 
 ### ⚠️ Do not uninstall by hand
 
@@ -374,30 +364,9 @@ nothing can tell your `fzf` from PowerFlow's.
 
 ## 🔄 Updating PowerFlow
 
-PowerFlow includes an automatic update system:
+Run `pfw check` to look for a stable release. Use `pfw update` or `powerflow-update` to review it. Press Enter to cancel or type `y` to approve the update. Open a fresh PowerShell session after installation. Run `pfw new` to review the upgrade offline.
 
-### Automatic Updates
-- PowerFlow checks for updates daily
-- Shows notification when new version available
-- Offers one-click update with backup
-
-### Manual Update Check
-```powershell
-# Check for updates now
-powerflow-update
-
-# Force update check
-Check-PowerFlowVersion -Force
-```
-
-### Manual Update
-```powershell
-# Download latest version
-Invoke-RestMethod -Uri "https://raw.githubusercontent.com/Syntax-Read3r/powerflow/main/Microsoft.PowerShell_profile.ps1" -OutFile $PROFILE
-
-# Reload profile
-. $PROFILE
-```
+See [verification, ownership and interrupted installs](installation-safety.md) for recovery steps.
 
 ---
 

@@ -8,7 +8,219 @@
 # Depends  : config/PowerFlow.settings.ps1
 # ==============================================================================
 
+function Get-PFProjectTemplates {
+    param([Parameter(Mandatory)][ValidatePattern('^[a-z0-9][a-z0-9-]*$')][string]$ProjectName)
+    $templates = [ordered]@{}
+    $templates['.env.example'] = @'
+# Set a PostgreSQL connection URL. Use localhost locally, db in Compose.
+DATABASE_URL=
+POSTGRES_DB=
+POSTGRES_USER=
+POSTGRES_PASSWORD=
+NEXTAUTH_SECRET=
+NEXTAUTH_URL=http://localhost:3000
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+'@
+    $templates['.env.local'] = $templates['.env.example']
+    $templates['.env.docker'] = $templates['.env.example']
+
+    $templates['docker-compose.yml'] = @'
+version: '3.8'
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env.docker
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=${DATABASE_URL:?Set DATABASE_URL in .env.docker}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: always
+
+  db:
+    image: postgres:17.5
+    restart: always
+    shm_size: 128mb
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.docker}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env.docker}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env.docker}
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./docker-data/db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "${POSTGRES_USER:?Set POSTGRES_USER in .env.docker}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+'@
+
+    $templates['docker-compose-dev.yml'] = @'
+version: '3.8'
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    ports:
+      - "3000:3000"
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/.next
+    env_file:
+      - .env.docker
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env.docker}
+    depends_on:
+      db:
+        condition: service_healthy
+    command: sh -c "npm run db:push:docker && npm run db:seed:docker && npm run dev"
+    restart: unless-stopped
+
+  db:
+    image: postgres:17.5
+    restart: always
+    shm_size: 128mb
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.docker}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env.docker}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env.docker}
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./docker-data/db-dev:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "${POSTGRES_USER:?Set POSTGRES_USER in .env.docker}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+'@
+
+    $templates['.github/workflows/ci.yml'] = @'
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_DB: ${{ secrets.CI_POSTGRES_DB }}
+          POSTGRES_USER: ${{ secrets.CI_POSTGRES_USER }}
+          POSTGRES_PASSWORD: ${{ secrets.CI_POSTGRES_PASSWORD }}
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+    strategy:
+      matrix:
+        node-version: [18.x, 20.x]
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup Node.js ${{ matrix.node-version }}
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ matrix.node-version }}
+        cache: 'npm'
+
+    - name: Check disposable database settings
+      env:
+        DATABASE_URL: ${{ secrets.CI_DATABASE_URL }}
+        POSTGRES_DB: ${{ secrets.CI_POSTGRES_DB }}
+        POSTGRES_USER: ${{ secrets.CI_POSTGRES_USER }}
+        POSTGRES_PASSWORD: ${{ secrets.CI_POSTGRES_PASSWORD }}
+      run: |
+        for variable in DATABASE_URL POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD; do
+          if [[ -z "${!variable}" ]]; then echo "Configure CI_$variable"; exit 1; fi
+        done
+
+    - name: Install dependencies
+      run: npm ci
+
+    - name: Generate Prisma client
+      run: npm run prisma:generate
+      env:
+        DATABASE_URL: ${{ secrets.CI_DATABASE_URL }}
+
+    - name: Run database migrations
+      run: npm run prisma:push
+      env:
+        DATABASE_URL: ${{ secrets.CI_DATABASE_URL }}
+
+    - name: Run linting
+      run: npm run lint
+
+    - name: Run type checking
+      run: npm run type-check
+
+    - name: Build application
+      run: npm run build
+      env:
+        DATABASE_URL: ${{ secrets.CI_DATABASE_URL }}
+
+    - name: Build Docker image
+      run: docker build -t __PROJECT__:latest .
+'@
+    $templates['.github/workflows/ci.yml'] = $templates['.github/workflows/ci.yml'].Replace('__PROJECT__',$ProjectName)
+    # The generator may run from a Windows checkout. Embedded Linux shell steps
+    # must also work when extracted and run without a YAML parser.
+    foreach ($name in @($templates.Keys)) {
+        $templates[$name]=$templates[$name].Replace("`r`n","`n")
+    }
+    return $templates
+}
+
+function Write-PFProjectTemplates {
+    param([string]$ProjectName)
+    $ErrorActionPreference = 'Stop'
+    $files = Get-PFProjectTemplates $ProjectName
+    foreach ($path in $files.Keys) {
+        if (Test-Path -LiteralPath $path) { throw "Existing file preserved: $path" }
+    }
+    foreach ($parent in '.github','.github/workflows','.gitignore','.dockerignore') {
+        if ((Test-Path -LiteralPath $parent) -and ((Get-Item -LiteralPath $parent -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Cannot write through a link: $parent"
+        }
+    }
+    Add-Content -LiteralPath '.gitignore' -Value @('','.env*','!.env.example','/docker-data/')
+    Add-Content -LiteralPath '.dockerignore' -Value @('','.env*','docker-data','.git','node_modules','.next')
+    [void][IO.Directory]::CreateDirectory((Join-Path $PWD.Path '.github/workflows'))
+    foreach ($path in $files.Keys) {
+        $stream = [IO.File]::Open((Join-Path $PWD.Path $path),'CreateNew','Write','None')
+        try {
+            $bytes = [Text.Encoding]::UTF8.GetBytes($files[$path])
+            $stream.Write($bytes,0,$bytes.Length)
+        } finally { $stream.Dispose() }
+    }
+}
+
 function create-next {
+    $ErrorActionPreference = 'Stop'
     # Check if Node.js and npm are available
     if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
         Write-Host "❌ Node.js is required but not found" -ForegroundColor Red
@@ -23,6 +235,7 @@ function create-next {
 
     # Check Node.js version (require 18+)
     $nodeVersion = node --version
+    if ($LASTEXITCODE -ne 0) { Write-Host 'Could not check Node.js.' -ForegroundColor Red; return }
     $majorVersion = [int]($nodeVersion -replace 'v(\d+)\..*', '$1')
     if ($majorVersion -lt 18) {
         Write-Host "❌ Node.js 18+ is required. Current version: $nodeVersion" -ForegroundColor Red
@@ -70,6 +283,8 @@ function create-next {
     # right to insist the signal is read rather than assumed.
     $fzfExit = $LASTEXITCODE
 
+    if ($fzfExit -notin 0,1) { Write-Host 'Project creation cancelled'; return }
+
     # Extract the project name from fzf output
     $projectName = ""
     if ($fzfOutput) {
@@ -86,7 +301,7 @@ function create-next {
     }
 
     # Validate project name format
-    if ($projectName -notmatch '^[a-z0-9][a-z0-9-]*[a-z0-9]$|^[a-z0-9]$') {
+    if ($projectName -cnotmatch '^[a-z0-9][a-z0-9-]*[a-z0-9]$|^[a-z0-9]$') {
         Write-Host "❌ Invalid project name: $projectName" -ForegroundColor Red
         Write-Host "💡 Project name must:" -ForegroundColor DarkGray
         Write-Host "   • Start and end with lowercase letter or number" -ForegroundColor DarkGray
@@ -113,7 +328,7 @@ function create-next {
     $createCommand = "npx create-next-app@latest $projectName --typescript --tailwind --eslint --app --src-dir --yes"
     Write-Host "   Running: $createCommand" -ForegroundColor DarkGray
 
-    Invoke-Expression $createCommand
+    npx create-next-app@latest $projectName --typescript --tailwind --eslint --app --src-dir --yes
     if ($LASTEXITCODE -ne 0) {
         Write-Host "❌ Failed to create Next.js app" -ForegroundColor Red
         return
@@ -121,7 +336,9 @@ function create-next {
     Write-Host "✅ Next.js application created successfully" -ForegroundColor Green
 
     # Navigate to project directory
-    Set-Location $projectName
+    Set-Location -LiteralPath $projectName -ErrorAction Stop
+    try { Write-PFProjectTemplates $projectName }
+    catch { Write-Host "Project setup stopped. $($_.Exception.Message)" -ForegroundColor Red; return }
     Write-Host "📁 Navigated to project directory" -ForegroundColor Cyan
 
     # Step 3: Create directory structure
@@ -245,38 +462,7 @@ main()
   })
 '@ | Set-Content "prisma/seed.ts"
 
-    # Create dual environment files for local and Docker development
-
-    # .env.local (for local development - uses localhost)
-    @"
-# Database (Local Development)
-DATABASE_URL="postgresql://${script:DB_USERNAME}:${script:DB_PASSWORD}@localhost:5432/${projectName}?schema=public"
-
-# App Configuration
-NEXT_PUBLIC_APP_URL=http://localhost:3000
-NEXTAUTH_SECRET=your-secret-here
-NEXTAUTH_URL=http://localhost:3000
-
-# Add your environment variables here
-"@ | Set-Content ".env.local"
-
-    # .env.docker (for Docker development - uses db service name)
-    @"
-# Database (Docker Development)
-DATABASE_URL="postgresql://${script:DB_USERNAME}:${script:DB_PASSWORD}@db:5432/${projectName}?schema=public"
-
-# App Configuration
-NEXT_PUBLIC_APP_URL=http://localhost:3000
-NEXTAUTH_SECRET=your-secret-here
-NEXTAUTH_URL=http://localhost:3000
-
-# Add your environment variables here
-"@ | Set-Content ".env.docker"
-
-    # Reference template (copy from local)
-    Copy-Item ".env.local" ".env.example" -Force
-
-    Write-Host "✅ Database configuration created for PostgreSQL" -ForegroundColor Green
+    Write-Host 'Fill in the ignored .env.local and .env.docker before starting the database.' -ForegroundColor Yellow
 
     # Step 5: Create API routes and pages
     Write-Host ""
@@ -1019,86 +1205,6 @@ EXPOSE 3000
 CMD ["npm", "run", "dev"]
 "@ | Set-Content "Dockerfile.dev"
 
-    # Docker compose with PostgreSQL using official documentation best practices
-    @"
-version: '3.8'
-
-services:
-  app:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    ports:
-      - "3000:3000"
-    environment:
-      - NODE_ENV=production
-      - DATABASE_URL=postgresql://${script:DB_USERNAME}:${script:DB_PASSWORD}@db:5432/${projectName}?schema=public
-    depends_on:
-      db:
-        condition: service_healthy
-    restart: always
-
-  db:
-    image: postgres:17.5
-    restart: always
-    shm_size: 128mb
-    environment:
-      POSTGRES_PASSWORD: "@Crix13Mix01"
-      POSTGRES_USER: postgres
-      POSTGRES_DB: ${projectName}
-    ports:
-      - "5432:5432"
-    volumes:
-      - ./docker-data/db:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-"@ | Set-Content "docker-compose.yml"
-
-    # Development Docker compose with automatic database setup using PostgreSQL best practices
-    @"
-version: '3.8'
-
-services:
-  app:
-    build:
-      context: .
-      dockerfile: Dockerfile.dev
-    ports:
-      - "3000:3000"
-    volumes:
-      - .:/app
-      - /app/node_modules
-      - /app/.next
-    env_file:
-      - .env.docker
-    depends_on:
-      db:
-        condition: service_healthy
-    command: sh -c "npm run db:push:docker && npm run db:seed:docker && npm run dev"
-    restart: unless-stopped
-
-  db:
-    image: postgres:17.5
-    restart: always
-    shm_size: 128mb
-    environment:
-      POSTGRES_PASSWORD: "@Crix13Mix01"
-      POSTGRES_USER: postgres
-      POSTGRES_DB: ${projectName}_dev
-    ports:
-      - "5432:5432"
-    volumes:
-      - ./docker-data/db-dev:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-"@ | Set-Content "docker-compose-dev.yml"
-
     Write-Host "✅ FIXED Docker configuration created (Debian-based)" -ForegroundColor Green
 
     # Step 7: Create next.config with standalone output
@@ -1128,12 +1234,12 @@ module.exports = nextConfig
 
     # Add all necessary scripts
     $packageJson.scripts["type-check"] = "tsc --noEmit"
-    $packageJson.scripts["docker:dev"] = "docker-compose -f docker-compose-dev.yml up --build"
-    $packageJson.scripts["docker:dev:clean"] = "docker-compose -f docker-compose-dev.yml build --no-cache && docker-compose -f docker-compose-dev.yml up"
-    $packageJson.scripts["docker:build"] = "docker-compose build"
-    $packageJson.scripts["docker:start"] = "docker-compose up -d"
-    $packageJson.scripts["docker:stop"] = "docker-compose down"
-    $packageJson.scripts["docker:logs"] = "docker-compose logs -f"
+    $packageJson.scripts["docker:dev"] = "docker-compose --env-file .env.docker -f docker-compose-dev.yml up --build"
+    $packageJson.scripts["docker:dev:clean"] = "docker-compose --env-file .env.docker -f docker-compose-dev.yml build --no-cache && docker-compose --env-file .env.docker -f docker-compose-dev.yml up"
+    $packageJson.scripts["docker:build"] = "docker-compose --env-file .env.docker build"
+    $packageJson.scripts["docker:start"] = "docker-compose --env-file .env.docker up -d"
+    $packageJson.scripts["docker:stop"] = "docker-compose --env-file .env.docker down"
+    $packageJson.scripts["docker:logs"] = "docker-compose --env-file .env.docker logs -f"
     $packageJson.scripts["prisma:generate"] = "prisma generate"
     $packageJson.scripts["prisma:push"] = "prisma db push"
     $packageJson.scripts["prisma:migrate"] = "prisma migrate dev"
@@ -1167,19 +1273,18 @@ module.exports = nextConfig
     $devDependencies = @("prisma", "@types/node", "tsx", "dotenv-cli")
 
     Write-Host "   Installing dependencies: $($dependencies -join ', ')" -ForegroundColor DarkGray
-    $installCommand = "npm install " + ($dependencies -join " ")
-    Invoke-Expression $installCommand
+    npm install @dependencies
 
     if ($LASTEXITCODE -eq 0) {
         Write-Host "   Installing dev dependencies: $($devDependencies -join ', ')" -ForegroundColor DarkGray
-        $installDevCommand = "npm install --save-dev " + ($devDependencies -join " ")
-        Invoke-Expression $installDevCommand
+        npm install --save-dev @devDependencies
     }
 
     if ($LASTEXITCODE -eq 0) {
         Write-Host "✅ Dependencies installed successfully" -ForegroundColor Green
     } else {
-        Write-Host "⚠️  Some dependencies may have failed to install" -ForegroundColor Yellow
+        Write-Host 'Package installation failed. Fix the error before continuing.' -ForegroundColor Red
+        return
     }
 
     # Step 10: Update CSS
@@ -1250,77 +1355,6 @@ module.exports = nextConfig
 
     Write-Host "✅ CSS updated" -ForegroundColor Green
 
-    # Create GitHub Actions CI/CD
-    @"
-name: CI/CD Pipeline
-
-on:
-  push:
-    branches: [ main, develop ]
-  pull_request:
-    branches: [ main ]
-
-jobs:
-  test:
-    runs-on: ubuntu-latest
-
-    services:
-      postgres:
-        image: postgres:15-alpine
-        env:
-          POSTGRES_DB: ${projectName}_test
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: "@Crix13Mix01"
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        ports:
-          - 5432:5432
-
-    strategy:
-      matrix:
-        node-version: [18.x, 20.x]
-
-    steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-
-    - name: Setup Node.js `${{ matrix.node-version }}
-      uses: actions/setup-node@v4
-      with:
-        node-version: `${{ matrix.node-version }}
-        cache: 'npm'
-
-    - name: Install dependencies
-      run: npm ci
-
-    - name: Generate Prisma client
-      run: npm run prisma:generate
-      env:
-        DATABASE_URL: postgresql://${script:DB_USERNAME}:${script:DB_PASSWORD}@localhost:5432/${projectName}_test?schema=public
-
-    - name: Run database migrations
-      run: npm run prisma:push
-      env:
-        DATABASE_URL: postgresql://${script:DB_USERNAME}:${script:DB_PASSWORD}@localhost:5432/${projectName}_test?schema=public
-
-    - name: Run linting
-      run: npm run lint
-
-    - name: Run type checking
-      run: npm run type-check
-
-    - name: Build application
-      run: npm run build
-      env:
-        DATABASE_URL: postgresql://${script:DB_USERNAME}:${script:DB_PASSWORD}@localhost:5432/${projectName}_test?schema=public
-
-    - name: Build Docker image
-      run: docker build -t $projectName:latest .
-"@ | Set-Content ".github/workflows/ci.yml"
-
     # Create comprehensive README
     @"
 # $projectName
@@ -1365,8 +1399,7 @@ npm run docker:stop
 
 ### Option 2: Local Development
 ```bash
-# Copy environment file
-cp .env.example .env.local
+# Fill in the ignored .env.local using .env.example as a reference.
 
 # Setup database
 npm run db:setup:local
@@ -1405,10 +1438,10 @@ npm run docker:dev:clean
 ### Database Connection Issues
 ```bash
 # Check if PostgreSQL is running
-docker-compose ps
+docker-compose --env-file .env.docker ps
 
 # View database logs
-docker-compose logs db
+docker-compose --env-file .env.docker logs db
 
 # Reset database
 npm run prisma:reset
@@ -1494,6 +1527,7 @@ Example response:
 - **Health checks** for reliable startup
 
 ### Environment Variables
+Set DATABASE_URL, POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD and NEXTAUTH_SECRET locally. Use host db for Docker. Keep .env.local and .env.docker private. Configure CI_DATABASE_URL, CI_POSTGRES_DB, CI_POSTGRES_USER and CI_POSTGRES_PASSWORD as repository secrets for the disposable CI database.
 - `DATABASE_URL` - PostgreSQL connection string
 - `NODE_ENV` - Environment (development/production)
 - `NEXT_PUBLIC_APP_URL` - Application URL
@@ -1597,7 +1631,7 @@ This project was created with the enhanced `create-n` function and includes real
     Write-Host "   📁 Local Docker data in ./docker-data/ directory" -ForegroundColor DarkGray
     Write-Host ""
     Write-Host "🚀 Next steps:" -ForegroundColor Yellow
-    Write-Host "   1. Run: npm run docker:dev (enhanced PostgreSQL setup)" -ForegroundColor DarkGray
+    Write-Host "   1. Configure .env.docker, then run npm run docker:dev" -ForegroundColor DarkGray
     Write-Host "   2. Open: http://localhost:3000" -ForegroundColor DarkGray
     Write-Host "   3. See live user data on the homepage!" -ForegroundColor DarkGray
     Write-Host "   4. Visit /users for full user management" -ForegroundColor DarkGray

@@ -1,0 +1,46 @@
+. "$repo/components/projects/create-next.ps1"
+$script:DB_PASSWORD='SENTINEL-$(example)"$'
+$script:DB_USERNAME='SENTINEL-username'
+$root=[IO.Directory]::CreateTempSubdirectory('pf-generator-').FullName
+Push-Location -LiteralPath $root
+try {
+    & {
+        function node { $global:LASTEXITCODE=0; 'v20.0.0' }
+        function npm { throw 'Unexpected npm' }
+        function npx { throw 'Unexpected npx' }
+        function fzf { $global:LASTEXITCODE=130 }
+        Assert-Core (((create-next 6>&1) -join ' ') -match 'cancelled') 'cancelled creation before npx'
+    }
+    $out=(Write-PFProjectTemplates 'demo-app' *>&1) -join ' '
+    Assert-Core ($out -notmatch 'SENTINEL') 'no credential in diagnostics'
+    foreach ($entry in (Get-PFProjectTemplates 'demo-app').Keys) {
+        $text=Get-Content -Raw -LiteralPath $entry
+        Assert-Core ($text -notmatch 'SENTINEL|postgresql://|(?m)^NEXTAUTH_SECRET=.+\S') 'no literal credentials'
+        if ($entry -like 'docker-compose*') {
+            Assert-Core ($text.Contains('POSTGRES_PASSWORD:?') -and $text.Contains('.env.docker')) 'Compose secret reference'
+        }
+        if ($entry -like '*.github*') {
+            Assert-Core (!$text.Contains("`r") -and $text.Contains('Configure CI_$variable')) 'portable CI database validation'
+            Assert-Core ($text.Contains('secrets.CI_POSTGRES_PASSWORD') -and $text.Contains('secrets.CI_DATABASE_URL') -and $text.Contains('demo-app:latest')) 'CI references'
+        }
+    }
+    foreach ($path in '.gitignore','.dockerignore') {
+        Assert-Core ((Get-Content $path) -contains '.env*') 'ignore project secrets'
+    }
+    if (Get-Command git -CommandType Application -ErrorAction Ignore) {
+        git init --quiet
+        foreach ($name in '.env.local','.env.docker') {
+            git check-ignore -q -- $name
+            Assert-Core ($LASTEXITCODE -eq 0) 'local environment ignored'
+        }
+        git check-ignore -q -- .env.example
+        Assert-Core ($LASTEXITCODE -eq 1) 'example trackable'
+    }
+    Set-Content .env.local 'existing'
+    $failed=$false
+    try { Write-PFProjectTemplates 'demo-app' } catch { $failed=$true }
+    Assert-Core ($failed -and (Get-Content .env.local) -eq 'existing') 'existing environment retained'
+} finally {
+    Pop-Location
+    Remove-Item -LiteralPath $root -Recurse -Force
+}

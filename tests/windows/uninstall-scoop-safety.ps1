@@ -58,18 +58,32 @@ function Uninstall-PackageManager {
 '@.Replace('__MARKER__', ($markerPath -replace "'", "''")) |
         Set-Content -LiteralPath (Join-Path $adapterDir 'packages.ps1')
 
+    $settingsPath=Join-Path $profileDir 'config/PowerFlow.settings.ps1'
+    [void][IO.Directory]::CreateDirectory((Split-Path $settingsPath))
+    Set-Content -LiteralPath $settingsPath -Value '# settings'
+    $entry=Join-Path $profileDir 'uninstall.ps1'
+    Set-Content -LiteralPath $entry -Value '# test entry'
     $manifest = [ordered]@{
+        inventorySchema=1
+        installId=[guid]::NewGuid().ToString('N')
+        hashes=@{
+            'Microsoft.PowerShell_profile.ps1'=(Get-FileHash -LiteralPath $profilePath).Hash
+            'config/PowerFlow.settings.ps1'=(Get-FileHash -LiteralPath $settingsPath).Hash
+            'uninstall.ps1'=(Get-FileHash -LiteralPath $entry).Hash
+        }
         version = 'test'
         platform = 'windows'
         installedAt = 'test'
         installRoot = $profileDir
         profilePath = $profilePath
-        files = @($profilePath)
+        files = @($profilePath,$settingsPath,$entry)
         dependencies = @()
         backup = $null
     }
     $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $profileDir '.powerflow-manifest.json')
 
+    . "$root/platform/common/installation-inventory.ps1"
+    [IO.File]::WriteAllText((Join-Path $profileDir '.powerflow-ownership.sha256'),(Get-PFOwnershipDigest ($manifest | ConvertTo-Json -Depth 5 | ConvertFrom-Json)))
     $escapedProfile = $profilePath -replace "'", "''"
     $escapedUninstaller = (Join-Path $root 'uninstall.ps1') -replace "'", "''"
     $childScript = "`$PROFILE = '$escapedProfile'; & '$escapedUninstaller' -Yes"

@@ -12,9 +12,11 @@ $PROFILE = Join-Path $destination 'Microsoft.PowerShell_profile.ps1'
 $env:LOCALAPPDATA = $env:XDG_DATA_HOME = Join-Path $Fixture 'data'
 $null = New-Item -ItemType Directory -Path $source,$destination
 # The full-tree installer checks the uninstaller before replacing any files.
-foreach ($name in 'components','platform','config','windows-only','Microsoft.PowerShell_profile.ps1','uninstall.ps1') {
+foreach ($name in 'components','platform','config','windows-only','Microsoft.PowerShell_profile.ps1','install.ps1','uninstall.ps1') {
     Copy-Item -LiteralPath (Join-Path $root $name) -Destination $source -Recurse
 }
+[void][IO.Directory]::CreateDirectory((Join-Path $source 'docs'))
+Copy-Item -LiteralPath (Join-Path $root 'docs/git-rl') -Destination (Join-Path $source 'docs') -Recurse
 # Suppress unrelated shell integrations and network checks only in the staged tree.
 $settings = Join-Path $source 'config/PowerFlow.settings.ps1'
 Add-Content -LiteralPath $settings -Value ''

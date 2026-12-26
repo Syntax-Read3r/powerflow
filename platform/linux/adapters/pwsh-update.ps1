@@ -60,8 +60,10 @@ function Invoke-PowerShellUpdate {
         Write-Host "💡 Update with:" -ForegroundColor Cyan
         Write-Host "   $command" -ForegroundColor White
         if (Test-ClipboardSupport) {
-            Copy-ToClipboard $command
-            Write-Host "📋 Command copied to clipboard" -ForegroundColor Green
+            try {
+                Copy-ToClipboard $command
+                Write-Host "📋 Command copied to clipboard" -ForegroundColor Green
+            } catch { Write-Host 'Clipboard copy failed. Check clipboard access.' -ForegroundColor Yellow }
         }
     } else {
         Write-Host "⚠️  Could not determine how pwsh was installed." -ForegroundColor Yellow

@@ -21,10 +21,9 @@
     rn myfile.txt       # Renames myfile.txt directly with interface
 #>
 function Invoke-PFRenameFile {
+    # Only an explicit --chmod may set permissions. All positional words form the filename.
+    [CmdletBinding(PositionalBinding=$false)]
     param(
-        # -Chmod comes FIRST so that `rn --chmod 600` binds it rather than letting "600"
-        # fall into the remaining-arguments filename. ValueFromRemainingArguments collects
-        # everything not otherwise bound, which is exactly what would swallow it.
         [string]$Chmod,
         [Parameter(ValueFromRemainingArguments)]
         [string[]]$fileNameParts
@@ -38,50 +37,30 @@ function Invoke-PFRenameFile {
 
     # If no filename provided, use fzf to pick a file
     if ([string]::IsNullOrWhiteSpace($fileName)) {
-        $allItems = Get-ChildItem -Path $currentPath -Force | Where-Object { -not $_.PSIsContainer }
-
-        if ($allItems.Count -eq 0) {
-            Write-Host "❌ No files found in current directory" -ForegroundColor Red
-            return
+        $allItems = @(Get-ChildItem -LiteralPath $currentPath -Force -File)
+        if (!$allItems.Count) { Write-Host 'No files found in current directory'; return }
+        $rows = for ($i=0; $i -lt $allItems.Count; $i++) {
+            $item = $allItems[$i]
+            $label = $item.Name -replace '[\p{C}\r\n\t]', '?'
+            "$i`t📄 $label  ·  $($item.Length) B  ·  $($item.LastWriteTime.ToString('yyyy-MM-dd HH:mm'))"
         }
-
-        # Create beautiful file list for fzf
-        $fileList = $allItems | ForEach-Object {
-            $size = if ($_.Length -lt 1KB) { "$($_.Length) B" }
-                   elseif ($_.Length -lt 1MB) { "$([math]::Round($_.Length / 1KB, 1)) KB" }
-                   else { "$([math]::Round($_.Length / 1MB, 1)) MB" }
-
-            $modified = $_.LastWriteTime.ToString("yyyy-MM-dd HH:mm")
-
-            "📄 {0,-30} 📊 {1,-8} 📅 {2}" -f $_.Name, $size, $modified
-        }
-
-        $selected = $fileList | fzf --ansi --reverse --height=60% --border --prompt="🔄 Select file to rename: " `
-            --header="📄 File | 📊 Size | 📅 Modified | Enter: Select | Esc: Cancel"
-        # fzf: 0 selected, 1 nothing matched, 130 Escape. Captured immediately, because
-        # anything that runs next replaces it.
+        $selected = @($rows | fzf --delimiter='\t' --with-nth=2.. --reverse --height=60% --border --prompt='Select file to rename: ')
         $fzfExit = $LASTEXITCODE
-
-        if (-not $selected) {
-            Write-Host "❌ No file selected" -ForegroundColor Yellow
+        if ($fzfExit -eq 130) { Write-Host '↩ Rename cancelled'; return }
+        if ($fzfExit -eq 1) { Write-Host 'No matching file'; return }
+        if ($fzfExit -ne 0 -or $selected.Count -ne 1 -or $selected[0] -notmatch '^(\d{1,9})\t' -or
+            [int]$Matches[1] -ge $allItems.Count) { Write-Host 'Could not identify the selection.' -ForegroundColor Red; return }
+        $targetFile = $allItems[[int]$Matches[1]]
+        $check = Get-Item -LiteralPath $targetFile.FullName -Force -ErrorAction SilentlyContinue
+        if (!$check -or $check.LastWriteTimeUtc -ne $targetFile.LastWriteTimeUtc -or $check.Length -ne $targetFile.Length) {
+            Write-Host 'Selection changed. Pick the file again.' -ForegroundColor Yellow
             return
         }
-
-        # Extract filename from selection
-        if ($selected -match '^📄\s+(\S+)') {
-            $fileName = $matches[1]
-        } else {
-            Write-Host "❌ Could not extract filename from selection" -ForegroundColor Red
-            return
-        }
-    }
-
-    # Find the target file (same smart search as mv function)
-    if (Test-Path $fileName) {
-        $targetFile = Get-Item $fileName
+    } elseif (Test-Path -LiteralPath $fileName) {
+        $targetFile = Get-Item -LiteralPath $fileName -Force
     } else {
         # Smart search logic
-        $allItems = Get-ChildItem -Path $currentPath -Force
+        $allItems = Get-ChildItem -LiteralPath $currentPath -Force
 
         # Exact match first
         $exactMatch = $allItems | Where-Object { $_.Name -eq $fileName -and -not $_.PSIsContainer }
@@ -89,7 +68,7 @@ function Invoke-PFRenameFile {
             $targetFile = $exactMatch
         } else {
             # Fuzzy match
-            $fuzzyMatches = $allItems | Where-Object { $_.Name -like "*$fileName*" -and -not $_.PSIsContainer }
+            $fuzzyMatches = $allItems | Where-Object { $_.Name.Contains($fileName,[StringComparison]::OrdinalIgnoreCase) -and -not $_.PSIsContainer }
             if ($fuzzyMatches.Count -eq 1) {
                 $targetFile = $fuzzyMatches[0]
                 Write-Host "🎯 Found similar file: $($targetFile.Name)" -ForegroundColor Green
@@ -118,6 +97,9 @@ function Invoke-PFRenameFile {
 
     # Get file info for display
     $fileInfo = $targetFile
+    $currentPath = Split-Path $fileInfo.FullName -Parent
+    try { $original = Get-PFTransferStamp $fileInfo.FullName }
+    catch { Write-Host $_.Exception.Message -ForegroundColor Red; return }
     $currentName = $fileInfo.Name
     $fileSize = if ($fileInfo.Length -lt 1KB) { "$($fileInfo.Length) B" }
                 elseif ($fileInfo.Length -lt 1MB) { "$([math]::Round($fileInfo.Length / 1KB, 1)) KB" }
@@ -159,11 +141,13 @@ function Invoke-PFRenameFile {
     $fzfExit = $LASTEXITCODE
 
     # Extract the new filename from fzf output
+    if ($fzfExit -eq 130) { Write-Host '↩ Rename cancelled'; return }
+    if ($fzfExit -notin 0,1) { Write-Host 'Rename input failed.' -ForegroundColor Red; return }
     $newFileName = ""
     if ($fzfOutput) {
         $lines = @($fzfOutput)
         if ($lines.Count -gt 0) {
-            $newFileName = $lines[0].Trim()
+            $newFileName = $lines[0]
         }
     }
 
@@ -173,50 +157,20 @@ function Invoke-PFRenameFile {
         return
     }
 
-    if ($newFileName -eq $currentName) {
+    if ($newFileName -ceq $currentName) {
         Write-Host "❌ New filename is the same as current filename" -ForegroundColor Yellow
         return
     }
 
     # Check if new filename already exists
-    $newPath = Join-Path $currentPath $newFileName
-    $overwriting = $false
-    if (Test-Path $newPath) {
-        Write-Host "⚠️ File already exists: $newFileName" -ForegroundColor Yellow
-        $confirm = Read-Host "Overwrite existing file? (y/n)"
-        if ($confirm -ne 'y' -and $confirm -ne 'Y') {
-            Write-Host "↩ Cancelled." -ForegroundColor DarkGray
+    try {
+        $newPath = Join-PFTransferLeaf $currentPath $newFileName
+        $destination = Get-PFTransferStamp $newPath -Optional
+        if ($destination.Exists -and (Read-Host "Overwrite '$newPath'? (y/N)") -ne 'y') {
+            Write-Host '↩ Cancelled.' -ForegroundColor DarkGray
             return
         }
-        $overwriting = $true
-    }
-
-    # ── Perform the rename ────────────────────────────────────────────────────
-    #
-    # TWO BUGS LIVED IN THE NEXT LINE, and together they made the approved-overwrite path
-    # fail every single time while reporting success.
-    #
-    # 1. RENAME-ITEM CANNOT OVERWRITE, even with -Force. Measured: it throws an IOException
-    #    ("Cannot create a file when that file already exists"). So the block above asked the
-    #    user to approve an overwrite that the very next line was incapable of performing.
-    #    Move-Item -Force can, and is the primitive this always needed.
-    #
-    # 2. WITHOUT -ErrorAction Stop, THAT FAILURE NEVER REACHED THE CATCH. Also measured: the
-    #    error is non-terminating, so execution simply carried on into the green
-    #    "RENAME COMPLETED" banner below. The user was told the rename worked, the original
-    #    was still there under its old name, and the file they agreed to overwrite was
-    #    untouched — and then, with -Chmod, the permission half applied itself to $newPath,
-    #    which in that state is the VICTIM file rather than the renamed one.
-    #
-    # -ErrorAction Stop is the load-bearing half. Swapping the cmdlet without it would simply
-    # move the silent failure to a different message.
-    try {
-        if ($overwriting) {
-            Move-Item -LiteralPath $fileInfo.FullName -Destination $newPath -Force -ErrorAction Stop
-        }
-        else {
-            Rename-Item -LiteralPath $fileInfo.FullName -NewName $newFileName -ErrorAction Stop
-        }
+        Invoke-PFFileTransfer $fileInfo.FullName $newPath $original $destination -Move -Overwrite
 
         # Success message
         Write-Host ""
@@ -234,7 +188,8 @@ function Invoke-PFRenameFile {
         # exists — silently, since chmod on a missing path is an error nobody reads.
         if ($Chmod) {
             $newPath = Join-Path $currentPath $newFileName
-            $result = Set-FileMode -Path $newPath -Mode $Chmod
+            try { $result = Set-FileMode -Path $newPath -Mode $Chmod }
+            catch { Write-Host 'Renamed, but permissions could not be changed. Check the new file.' -ForegroundColor Yellow; return }
 
             if ($result.Success) {
                 Write-Host "✅ Permissions" -ForegroundColor Green

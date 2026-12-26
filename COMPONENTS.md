@@ -16,7 +16,7 @@ This is why one codebase runs on both Windows and Linux — see
 | File | Platform | Exports / Purpose |
 |------|----------|-------------------|
 | `Microsoft.PowerShell_profile.ps1` | Both | Platform-aware bootloader. Detects the OS, loads adapters → components → bindings. Also `$PROFILE` on Linux. |
-| `config/PowerFlow.settings.ps1` | Both | `$script:POWERFLOW_VERSION`, `$script:POWERFLOW_REPO`, `$script:CHECK_*` flags, DB creds |
+| `config/PowerFlow.settings.ps1` | Both | `$script:POWERFLOW_VERSION`, `$script:POWERFLOW_REPO`, `$script:CHECK_*` flags and blank legacy database settings |
 | `config/paths.windows.ps1` | Windows | Scoop PATH, Starship, Zoxide, auto-navigate |
 | `config/paths.linux.ps1` | Linux | `~/.local/bin`, XDG dirs, PowerFlow PATH fragment, Starship, Zoxide, auto-navigate |
 
@@ -30,6 +30,7 @@ know which OS they are on. CI enforces parity (`release-validate.yml`).
 | Adapter | Contract | Windows backend | Linux backend |
 |---------|----------|-----------------|---------------|
 | `adapters/elevation.ps1` | `Test-Admin`, `Assert-Admin` | `WindowsPrincipal` | `id -u` / `sudo` |
+| `adapters/file-replacement.ps1` | `Get-PFEntryIdentity`, `New-PFTransferDirectory`, `Copy-PFStage`, `Publish-PFFile` | Volume and file index, protected staging, replace with backup | Device and inode, permission checks, rename with no-replace or exchange |
 | `adapters/clipboard.ps1` | `Copy-ToClipboard`, `Get-FromClipboard`, `Test-ClipboardSupport` | `Set-Clipboard` | `wl-copy` → `xclip` → `xsel` |
 | `adapters/packages.ps1` | Shared: `Get-PackageManagerName`, `Test-PackageManager`, `Install-PackageManager`, `Test-Dependency`, `Install-Dependency`, `Uninstall-Dependency`, `Get-DependencyInstallHint`; Windows internal: `Add-ScoopShimToCurrentPath`, `Get-PackageManagerRemovalWarning`, `Confirm-PackageManagerRemoval`, `Uninstall-PackageManager` | required Scoop prerequisite; current-process shim activation; separately confirmed removal | apt / dnf / pacman / zypper / apk |
 | `adapters/openers.ps1` | `Open-Path`, `Open-Editor`, `Open-Url`, `Get-FileManagerName` | `explorer.exe`, `code` | `xdg-open`, `$EDITOR` |
@@ -232,6 +233,8 @@ know which OS they are on. CI enforces parity (`release-validate.yml`).
 | `components/navigation/nav.ps1` | Navigation | `nav`, `nav roots`, `nav anchors`, `nav b .`, `z` (alias) — **hand-parses ``, no `param()` block**: a param block binds `-srv`/`-pics` as parameter NAMES, so `nav -srv complete` never reached the body (it just printed help). Same trap as `rm -rf`, footnote ⁵ |
 | `components/navigation/directory.ps1` | Navigation | `here`, `..`, `...`, `....`, `.....`, `~`, `back`, `cd-` (alias), `copy-pwd` |
 | `components/files/listing.ps1` | Files | `ls`, `la`, `ll`, `clr` (alias) — `ls -<anchor> <name>` lists a directory without typing its path (same resolver as `nav`); `-recurse`/`-depth N` accepted as the spellings PowerShell users already type. **`-r` is NOT aliased** — that is GNU reverse-sort |
+| `platform/common/installation-inventory.ps1` | Both | Installation ownership, migration from the digests in `legacy-installation.json` and reversible file changes shared by both uninstall paths and the installer |
+| `components/files/replacement.ps1` | Both | Private transfer policy shared by paste, move and rename. Revalidates identity, content and parent, and retains recovery files on partial completion |
 | `components/files/operations.ps1` | Both | `del`¹, `mvf`¹ ⁶, `Invoke-GnuMove`, `mv-t`, `mv-c`, `Split-GnuArgs`⁵ — both report themselves as the name they were **invoked** as (`$MyInvocation.InvocationName`), so `rm -rf x` on Windows says `rm:` while `del -rf x` says `del:`. Neither is named after a coreutil, so neither needs unbinding anywhere |
 | `components/files/rename.ps1` | Both | `rn`¹¹ (shim) + `Invoke-PFRenameFile` — interactive rename; `--chmod <mode>` applies a POSIX mode to the **new** path afterwards and verifies it. A failed chmod never rolls the rename back: it reports the partial success and prints the exact recovery command. Linux only — Windows refuses rather than mapping NTFS ACLs to a numeric mode | `rn` |
 | `components/files/clipboard.ps1` | Files | `open-pwd`, `op`, `paste-file`¹¹, `pf`¹¹, `copy-file`, `cf`, `Invoke-PFPasteFile` — `pf` is the short name for the same implementation, not a forwarder to `paste-file` |
@@ -242,7 +245,7 @@ know which OS they are on. CI enforces parity (`release-validate.yml`).
 | `components/git/interactive.ps1` | Git | `git-l`, `git-log`, `git-s`, `git-st`, `git-pick`, `git-p`, `git-stash`, `git-remote`, `git-sh`, `git-r` |
 | `components/git/version-files.ps1` | Git | `Get-ProjectVersionSource`, `Get-ProjectVersion`, `Set-ProjectVersion`, `Update-ProjectVersion`, `Test-VersionDrift`, `Get-VersionFileDefinition`, `Read-TomlSectionVersion` — detects and rewrites `package.json` / `pyproject.toml` / `Cargo.toml` / `*.csproj` / `build.gradle` / `VERSION` / PowerFlow settings |
 | `components/git/release.ps1` | Releases / Both | `release`, `Invoke-PFReleaseCommand`, `Invoke-PFRelease`, `Show-PFReleaseSetup`, `Show-PFReleaseHelp`, `Write-PFReleaseGuide`, `Get-PFReleaseDocs`, `Get-PFReleaseGuidePath`, `Write-PFReleaseMigration` — `release` prepares the version/commit/tag/push flow, `release setup` confirms the target before writing `docs/release-help.md`, and `release help` is read-only. An unconfigured project reports and points without writing; older `docs/git-release-help.md` guides remain recognized. `git-rl` and `git-release`¹¹ remain wrappers with their existing setup flags and once-per-session migration hints. A conflicting `release` command is preserved. Runtime documentation stays under `docs/git-rl/` for installation compatibility. Tests in `tests/git/` |
-| `components/git/reset.ps1` | Git | `git-f`, `git-next` |
+| `components/git/reset.ps1` | Git | `git-f`, `git-next` with interactive cleanup previews and protected lockfiles |
 | `components/github/repositories.ps1` | GitHub / Both | `Get-PFGitHubToken`, `New-PFGitHubHeaders`, `Get-PFGitHubError`, `Get-PFGitHubRepositories`, `ConvertTo-PFGitHubDate`, `ConvertTo-PFGitHubRepository`, `Get-PFGitHubAgeCutoff`, `Select-PFGitHubRepositories`, `Set-PFGitHubPages`, `Get-PFGitHubListing`, `Format-PFGitHubText` — complete pagination, stable last-push order, and Pages evidence; unavailable details never erase enabled hosting |
 | `components/github/browser.ps1` | GitHub / Both | `Show-PFGitHubBrowser`, `Show-PFGitHubRepositoryAction`, `Invoke-PFGitHubOrgBrowser`, `Format-PFGitHubRow`, `Show-PFGitHubDetails`, `Test-PFGitHubInteractive`, `_GhL-CommitCount` — picker/report, selected clone/open/copy, legacy three-confirmation deletion, organization clone-all |
 | `components/github/review.ps1` | GitHub / Both | `Show-PFGitHubReview` — all owned repositories by oldest last push, optional age/Pages filters, no deletion/archive action |

@@ -121,7 +121,8 @@ function Show-PFHelpRows {
 # be read and scrolled, not searched. Commands are platform-filtered by the registry, so
 # a Linux box never sees Windows-only rows and vice-versa.
 function Show-PFManual {
-    $reg  = Get-PFCommandRegistry
+    # Legacy destructive shortcuts stay searchable and have full detail pages.
+    $reg  = @(Get-PFCommandRegistry | Where-Object { $_.Name -notin 'git-f','git-next' })
     $rule = '─' * 54
 
     Write-Host ""

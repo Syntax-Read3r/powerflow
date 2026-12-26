@@ -1,5 +1,5 @@
 {
-  "baseline": "5.9.1",
+  "baseline": "5.9.2",
   "registered": [
     "..", "~", "alias", "archive",
     "back", "bg", "changegroup", "changemode",
@@ -27,7 +27,7 @@
     "pc-cap", "pc-name", "pc-whoami", "pc-whoami --system",
     "perms", "pman", "pman down", "pman logs",
     "pman restart", "pman shell", "pman start", "pman stop",
-    "pman stores", "pman up", "pmx", "powerflow-uninstall",
+    "pfw", "pman stores", "pman up", "pmx", "powerflow-uninstall",
     "powerflow-update", "powerflow-version", "pwsh-autologin", "pwsh-config",
     "pwsh-exit", "pwsh-font", "pwsh-h", "pwsh-keys",
     "pwsh-profile", "pwsh-recovery", "pwsh-reminders", "pwsh-settings",
@@ -71,6 +71,6 @@
     "zfs apply", "zfs candidates", "zfs plan", "zfs status",
     "zfs verify"
   ],
-  "shortcuts": [],
+  "shortcuts": ["pfw update", "pfw new <version>", "pfw new", "pfw check", "pfw version", "pfw status", "pfw help [topic]", "pfw find", "pfw reminders", "pfw recovery"],
   "reviewedAdditions": []
 }

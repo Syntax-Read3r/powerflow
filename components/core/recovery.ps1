@@ -27,8 +27,8 @@ function pwsh-recovery {
     Write-Host "  3. Reinstall tools: $(Get-DependencyInstallHint 'starship fzf zoxide lsd git')" -ForegroundColor DarkGray
     Write-Host ""
     Write-Host "🔧 Recovery Actions:" -ForegroundColor Cyan
-    Write-Host "  4. Reinstall PowerFlow: irm https://raw.githubusercontent.com/$script:POWERFLOW_REPO/main/install.ps1 | iex" -ForegroundColor DarkGray
-    Write-Host "  5. Reset to safe mode: Remove-Item `$PROFILE; . `$PROFILE" -ForegroundColor DarkGray
+    Write-Host '  4. Reinstall from a verified PowerFlow release' -ForegroundColor DarkGray
+    Write-Host '  5. Open a clean session without loading your profile' -ForegroundColor DarkGray
     Write-Host "  6. Edit profile manually: code `$PROFILE" -ForegroundColor DarkGray
     Write-Host ""
     Write-Host "📋 Diagnostics:" -ForegroundColor Cyan
@@ -64,29 +64,11 @@ function pwsh-recovery {
         }
         "4" {
             Write-Host "🔄 Reinstalling PowerFlow..." -ForegroundColor Yellow
-            irm "https://github.com/$script:POWERFLOW_REPO/releases/latest/download/install.ps1" | iex
+            Invoke-PFVerifiedReinstall
         }
         "5" {
-            $confirm = Read-Host "⚠️  Remove current profile? This will reset PowerFlow. (y/n)"
-            if ($confirm -eq 'y') {
-                # BACK UP FIRST. A recovery tool must never be the thing that loses the file —
-                # and this same file already had a timestamped backup helper further down; the
-                # delete simply did not use it. If the backup cannot be written, nothing is
-                # removed: refusing is better than destroying the only copy.
-                if (Test-Path -LiteralPath $PROFILE) {
-                    $backup = "$PROFILE.backup.$(Get-Date -Format 'yyyyMMdd-HHmmss')"
-                    Copy-Item -LiteralPath $PROFILE -Destination $backup -ErrorAction SilentlyContinue
-                    if (Test-Path -LiteralPath $backup) {
-                        Write-Host "💾 Backup saved: $backup" -ForegroundColor Cyan
-                    }
-                    else {
-                        Write-Host '❌ Could not back up the profile; nothing was removed.' -ForegroundColor Red
-                        return
-                    }
-                }
-                Remove-Item $PROFILE -Force
-                Write-Host "✅ Profile removed. Restart PowerShell to use default profile." -ForegroundColor Green
-            }
+            Write-Host 'Opening safe mode. Exit to return to this shell.' -ForegroundColor Cyan
+            & pwsh -NoProfile
         }
         "6" {
             Open-Editor $PROFILE
@@ -110,71 +92,13 @@ function pwsh-recovery {
 }
 
 function powerflow-uninstall {
-    $profilePath = $PROFILE
-    $profileDir  = Split-Path $profilePath -Parent
-
-    Write-Host ""
-    Write-Host "🗑️  PowerFlow Uninstall" -ForegroundColor Yellow
-    Write-Host "═══════════════════════" -ForegroundColor Yellow
-    Write-Host ""
-    Write-Host "  Profile   : $profilePath" -ForegroundColor DarkGray
-    Write-Host "  Directory : $profileDir" -ForegroundColor DarkGray
-    Write-Host ""
-    Write-Host "  This will remove:" -ForegroundColor White
-    Write-Host "    • Microsoft.PowerShell_profile.ps1 (bootloader)" -ForegroundColor DarkGray
-    Write-Host "    • config\  (settings)" -ForegroundColor DarkGray
-    Write-Host "    • components\  (all functions)" -ForegroundColor DarkGray
-    Write-Host ""
-
-    $confirm = Read-Host "  Are you sure you want to uninstall PowerFlow? (yes/n)"
-    if ($confirm -ne 'yes') {
-        Write-Host "↩ Uninstall cancelled" -ForegroundColor DarkGray
+    $entry=Join-Path $script:PowerFlowRoot 'uninstall.ps1'
+    if (!(Test-Path -LiteralPath $entry -PathType Leaf)) {
+        Write-Host 'Uninstaller missing. Restore a complete verified installation before removal.' -ForegroundColor Red
         return
     }
-
-    # ── Backup ────────────────────────────────────────────────────────────────
-    if (Test-Path $profilePath) {
-        $backup = "$profilePath.backup.$(Get-Date -Format 'yyyyMMdd-HHmmss')"
-        Copy-Item $profilePath $backup -ErrorAction SilentlyContinue
-        Write-Host "💾 Backup saved: $backup" -ForegroundColor Cyan
-    }
-
-    # ── Remove bootloader ─────────────────────────────────────────────────────
-    if (Test-Path $profilePath) {
-        Remove-Item $profilePath -Force
-        Write-Host "✅ Removed bootloader" -ForegroundColor Green
-    }
-
-    # ── Remove component directories ──────────────────────────────────────────
-    foreach ($folder in @("config", "components")) {
-        $path = Join-Path $profileDir $folder
-        if (Test-Path $path) {
-            Remove-Item $path -Recurse -Force
-            Write-Host "✅ Removed $folder\" -ForegroundColor Green
-        }
-    }
-
-    # ── Optional: remove dependencies ─────────────────────────────────────────
-    Write-Host ""
-    $mgr = Get-PackageManagerName
-    $removeDeps = Read-Host "  Remove dependencies via $mgr (starship, fzf, zoxide, lsd)? (y/n)"
-    if ($removeDeps -eq 'y') {
-        if (Test-PackageManager) {
-            if (Uninstall-Dependency @('starship', 'fzf', 'zoxide', 'lsd')) {
-                Write-Host "✅ Dependencies removed" -ForegroundColor Green
-            } else {
-                Write-Host "⚠️  Some dependencies could not be removed" -ForegroundColor Yellow
-            }
-        } else {
-            Write-Host "⚠️  No package manager found — remove dependencies manually" -ForegroundColor Yellow
-        }
-    }
-
-    Write-Host ""
-    Write-Host "✅ PowerFlow uninstalled" -ForegroundColor Green
-    Write-Host "🔄 Restart PowerShell to apply changes" -ForegroundColor Cyan
-    Write-Host "🙏 Thanks for using PowerFlow!" -ForegroundColor DarkGray
-    Write-Host ""
+    try { & $entry -FromProfile }
+    catch { Write-Host "Uninstall stopped. $($_.Exception.Message)" -ForegroundColor Red }
 }
 
 # ── pwsh-h registration ───────────────────────────────────────────────────────

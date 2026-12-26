@@ -8,66 +8,80 @@
 # Depends  : none
 # ==============================================================================
 
-function git-l {
-    # Check if we're in a git repository
-    if (-not (git rev-parse --git-dir 2>$null)) {
-        Write-Host "❌ Not in a Git repository" -ForegroundColor Red
+function Select-PFGitCommit {
+    # A graph decoration or subject can contain a hash. Keep identity outside both.
+    $records=@(git log --graph --all --decorate --no-color '--format=%x1f%H%x1f%h %d %s' 2>$null)
+    if ($LASTEXITCODE -ne 0) { Write-Host 'Could not read the Git log.' -ForegroundColor Red; return }
+    $options=@(foreach ($record in $records) {
+        if ($record -cmatch '^([^\x1f]*)\x1f([0-9a-f]{40}|[0-9a-f]{64})\x1f(.+)$') {
+            [pscustomobject]@{Hash=$Matches[2];Label=(($Matches[1]+$Matches[3]) -replace '[\p{C}]',' ')}
+        }
+    })
+    if (!$options.Count) { Write-Host 'No commits found.'; return }
+    $rows=for ($i=0;$i -lt $options.Count;$i++) { "$i`t$($options[$i].Label)" }
+    $selected=@($rows | fzf --delimiter='\t' --with-nth=2.. --reverse --height=70% --border --prompt='Copy commit hash: ')
+    $fzfExit=$LASTEXITCODE
+    if ($fzfExit -eq 130) { Write-Host '↩ Cancelled'; return }
+    if ($fzfExit -eq 1) { Write-Host 'No matching commit.'; return }
+    if ($fzfExit -ne 0 -or $selected.Count -ne 1 -or $selected[0] -notmatch '^(\d{1,9})\t' -or [int]$Matches[1] -ge $options.Count) {
+        Write-Host 'Commit selection failed.' -ForegroundColor Red
         return
     }
+    $item=$options[[int]$Matches[1]]
+    try {
+        Copy-ToClipboard $item.Hash
+        Write-Host "📋 Copied commit hash: $($item.Hash)" -ForegroundColor Green
+    } catch { Write-Host 'Clipboard copy failed. Check clipboard access.' -ForegroundColor Yellow }
+    $item
+}
 
-    # Simplified git log command - no preview to avoid Unix command issues
-    git log --oneline --graph --all --decorate --color=always |
-        fzf --ansi --reverse --height=70% --border --prompt="🔍 Git Log: " `
-            --header="📋 Enter: Copy hash & choose action | Esc: Cancel" |
-        ForEach-Object {
-            # Extract commit hash more reliably
-            if ($_ -match '\b([a-f0-9]{7,40})\b') {
-                $hash = $matches[1]
-                Copy-ToClipboard $hash
-                Write-Host "📋 Copied commit hash: $hash" -ForegroundColor Green
+function git-l {
+    $selection=Select-PFGitCommit
+    if (!$selection) { return }
+    $hash=$selection.Hash
+    # Show the selected line for context
+    Write-Host "📝 Selected: $($selection.Label)" -ForegroundColor DarkGray
 
-                # Show the selected line for context
-                Write-Host "📝 Selected: $_" -ForegroundColor DarkGray
+    # Offer additional actions
+    Write-Host "`n🔧 What would you like to do with this commit?" -ForegroundColor Cyan
+    Write-Host "  1. Show full details (git show)" -ForegroundColor DarkGray
+    Write-Host "  2. Create branch from this commit" -ForegroundColor DarkGray
+    Write-Host "  3. Cherry-pick this commit" -ForegroundColor DarkGray
+    Write-Host "  4. Done" -ForegroundColor DarkGray
 
-                # Offer additional actions
-                Write-Host "`n🔧 What would you like to do with this commit?" -ForegroundColor Cyan
-                Write-Host "  1. Show full details (git show)" -ForegroundColor DarkGray
-                Write-Host "  2. Create branch from this commit" -ForegroundColor DarkGray
-                Write-Host "  3. Cherry-pick this commit" -ForegroundColor DarkGray
-                Write-Host "  4. Nothing (just copied hash)" -ForegroundColor DarkGray
-
-                $action = Read-Host "Choose action (1-4)"
-                switch ($action) {
-                    "1" {
-                        Write-Host "`n🔍 Showing commit details..." -ForegroundColor Cyan
-                        git show $hash --color=always
-                    }
-                    "2" {
-                        $branchName = Read-Host "🌿 Enter new branch name"
-                        if ($branchName) {
-                            git checkout -b $branchName $hash
-                            Write-Host "✅ Created and switched to branch: $branchName" -ForegroundColor Green
-                        }
-                    }
-                    "3" {
-                        $confirm = Read-Host "🍒 Cherry-pick commit ${hash}? (y/n)"
-                        if ($confirm -eq 'y') {
-                            git cherry-pick $hash
-                            if ($LASTEXITCODE -eq 0) {
-                                Write-Host "🍒 Cherry-picked commit: $hash" -ForegroundColor Green
-                            } else {
-                                Write-Host "❌ Cherry-pick failed. Check for conflicts." -ForegroundColor Red
-                            }
-                        }
-                    }
-                    default {
-                        Write-Host "✅ Hash copied to clipboard" -ForegroundColor Green
-                    }
-                }
-            } else {
-                Write-Host "❌ Could not extract commit hash from: $_" -ForegroundColor Red
+    $action = Read-Host "Choose action (1-4)"
+    switch ($action) {
+        "1" {
+            Write-Host "`n🔍 Showing commit details..." -ForegroundColor Cyan
+            git show $hash --color=always
+        }
+        "2" {
+            $branchName = Read-Host "🌿 Enter new branch name"
+            if ($branchName) {
+                git check-ref-format --branch $branchName | Out-Null
+                if ($LASTEXITCODE -ne 0) { Write-Host 'Invalid branch name.' -ForegroundColor Red; return }
+                git checkout -b $branchName $hash
+                if ($LASTEXITCODE -ne 0) { Write-Host 'Branch creation failed.' -ForegroundColor Red; return }
+                $current=git branch --show-current
+                if ($LASTEXITCODE -ne 0 -or $current -cne $branchName) { Write-Host 'Branch could not be verified.' -ForegroundColor Red; return }
+                Write-Host "✅ Created and switched to branch: $branchName" -ForegroundColor Green
             }
         }
+        "3" {
+            $confirm = Read-Host "🍒 Cherry-pick commit ${hash}? (y/n)"
+            if ($confirm -eq 'y') {
+                git cherry-pick $hash
+                if ($LASTEXITCODE -eq 0) {
+                    Write-Host "🍒 Cherry-picked commit: $hash" -ForegroundColor Green
+                } else {
+                    Write-Host "❌ Cherry-pick failed. Check for conflicts." -ForegroundColor Red
+                }
+            }
+        }
+        default {
+            return
+        }
+    }
 }
 
 function git-log {
@@ -143,17 +157,7 @@ function git-s {
 # Shorthand alias
 function git-st { git-s }
 
-function git-pick {
-    git log --oneline --all --graph --color=always |
-        fzf --ansi --reverse |
-        ForEach-Object {
-            # Extract commit hash using regex pattern matching
-            if ($_ -match '^\*? ?([a-f0-9]{7,40})') {
-                Copy-ToClipboard $matches[1]
-                Write-Host "📋 Copied commit: $($matches[1])" -ForegroundColor Green
-            }
-        }
-}
+function git-pick { $null=Select-PFGitCommit }
 
 function git-p {
     git-pick
@@ -316,7 +320,7 @@ function git-r { git-remote }      # Shorthand for git remote
 # ── pwsh-h registration ───────────────────────────────────────────────────────
 Register-PFCommand -Name 'git-l'     -Aliases @('git-log') -Section '🎯 ENHANCED GIT WORKFLOW' -Synopsis 'interactive log viewer with per-commit actions'
 Register-PFCommand -Name 'git-s'     -Aliases @('git-st') -Section '🎯 ENHANCED GIT WORKFLOW' -Synopsis 'interactive status viewer'
-Register-PFCommand -Name 'git-p'     -Aliases @('git-pick') -Section '🎯 ENHANCED GIT WORKFLOW' -Synopsis 'fuzzy-pick commits for cherry-pick'
+Register-PFCommand -Name 'git-p'     -Aliases @('git-pick') -Section '🎯 ENHANCED GIT WORKFLOW' -Synopsis 'select a commit and copy its hash without changing your branch'
 Register-PFCommand -Name 'git-stash' -Section '🎯 ENHANCED GIT WORKFLOW' -Synopsis 'interactive stash manager'
 Register-PFCommand -Name 'git-r'     -Aliases @('git-remote') -Section '🎯 ENHANCED GIT WORKFLOW' -Synopsis 'interactive remote manager'
 Register-PFCommand -Name 'git-sh'    -Section '🎯 ENHANCED GIT WORKFLOW' -Synopsis 'shorthand for git-stash - the interactive stash manager'

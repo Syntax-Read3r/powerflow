@@ -32,6 +32,42 @@ $sandbox = Join-Path ([IO.Path]::GetTempPath()) ('pf-silent-' + [guid]::NewGuid(
 New-Item -ItemType Directory -Path $sandbox -Force | Out-Null
 
 try {
+    # Exercise the real handlers in a child scope with two distinct equal-length originals.
+    $failed = @(& {
+        function Register-PFCommand {}
+        $os = if ($IsWindows) { 'windows' } else { 'linux' }
+        . (Join-Path $repo "platform/$os/adapters/file-replacement.ps1")
+        foreach ($name in 'replacement','clipboard','operations') { . (Join-Path $repo "components/files/$name.ps1") }
+        function Get-FromClipboard { "FILE:$source" }
+        function Remove-Item {
+            param([Alias('Path')][string]$LiteralPath,[switch]$Force,[switch]$Recurse,$ErrorAction)
+            if ($LiteralPath -cne $target) { throw 'Unexpected removal' }
+            [IO.File]::Delete($target)
+        }
+        function Copy-Item { throw 'injected transfer error' }
+        function Move-Item { throw 'injected transfer error' }
+        function Publish-PFFile { throw 'injected transfer error' }
+        foreach ($case in 'paste','move') {
+            $root = Join-Path $sandbox $case
+            $folder = [IO.Directory]::CreateDirectory((Join-Path $root 'dest')).FullName
+            $source = Join-Path $root 'sample.txt'
+            $target = Join-Path $folder 'sample.txt'
+            [IO.File]::WriteAllText($source,'SOURCE')
+            [IO.File]::WriteAllText($target,'VICTIM')
+            $output = if ($case -eq 'paste') {
+                Invoke-PFPasteFile -Path $folder -Force 6>&1
+            } else {
+                Invoke-GnuMove -Paths @($source,$target) -Force 6>&1
+            }
+            $sourceOK = [IO.File]::Exists($source) -and [IO.File]::ReadAllText($source) -ceq 'SOURCE'
+            $targetOK = [IO.File]::Exists($target) -and [IO.File]::ReadAllText($target) -ceq 'VICTIM'
+            $message = $output -join ' '
+            Write-Host "$case injected=$($message -match 'injected transfer') source=$sourceOK originalDestination=$targetOK"
+            if (!$sourceOK -or !$targetOK -or $message -notmatch 'injected transfer' -or $message -match '✅|COMPLETED') { $case }
+        }
+    })
+    Assert-True (!$failed.Count) "failed replacement must preserve both originals ($failed)"
+
     # ---- FACT 1: Rename-Item cannot overwrite, even with -Force --------------
     Set-Content -LiteralPath (Join-Path $sandbox 'a.txt') -Value 'SOURCE'
     Set-Content -LiteralPath (Join-Path $sandbox 'b.txt') -Value 'VICTIM'
@@ -56,34 +92,7 @@ try {
     Assert-True (-not $reachedCatch) 'a failing Move-Item is NON-terminating: try/catch does not fire without -ErrorAction Stop'
     Assert-True (Test-Path -LiteralPath (Join-Path $sandbox 'x.txt')) 'and the file has demonstrably not moved'
 
-    # ---- the three sites now stop on failure --------------------------------
-    # Comment-stripped: every one of these files explains the old bug in prose, and a scan of
-    # raw source would match the explanation instead of the code. The parity gate records
-    # this repository having been fooled that way three times already.
-    function Get-CodeOnly([string]$RelPath) {
-        $lines = Get-Content -LiteralPath (Join-Path $repo $RelPath)
-        return (@($lines | Where-Object { $_.Trim() -notmatch '^#' }) -join "`n")
-    }
-
-    $rename = Get-CodeOnly 'components/files/rename.ps1'
-    Assert-True ($rename -match 'Move-Item[^\r\n]*-Force[^\r\n]*-ErrorAction Stop') 'rename overwrites with Move-Item -Force, and stops on failure'
-    Assert-True ($rename -match 'Rename-Item[^\r\n]*-ErrorAction Stop') 'the non-overwrite rename stops on failure too'
-    Assert-True ($rename -notmatch 'Rename-Item[^\r\n]*-NewName \$newFileName\s*$') 'no bare Rename-Item remains'
-
-    $ops = Get-CodeOnly 'components/files/operations.ps1'
-    Assert-True ($ops -match 'Move-Item[^\r\n]*-Destination \$currentDir[^\r\n]*-ErrorAction Stop') 'mv-t stops on a failed move'
-    # The held cut must only be dropped after the move is known to have happened.
-    # Searched FROM the move onwards: $script:MoveInHand = $null also appears earlier, in the
-    # declaration and in the cancel path, and a bare IndexOf finds those instead.
-    $moveIdx = $ops.IndexOf('-Destination $currentDir')
-    Assert-True ($moveIdx -gt 0) 'the move site is present'
-    $clearIdx = $ops.IndexOf('$script:MoveInHand = $null', $moveIdx)
-    Assert-True ($clearIdx -gt $moveIdx) 'the held file is cleared only after the move'
-    Assert-True ($ops -match 'Test-Path -LiteralPath \$landed') 'and the move is verified by reading the filesystem back'
-
-    $clip = Get-CodeOnly 'components/files/clipboard.ps1'
-    Assert-True ($clip -match 'Copy-Item[^\r\n]*-ErrorAction Stop') 'paste stops on a failed copy'
-    Assert-True ($clip -match '\$copiedFile\.Length -ne \$sourceItem\.Length') 'and compares the written length against the source'
+    # Handler-level success, cancellation and verification cases live in replacement.ps1.
 }
 finally {
     Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue

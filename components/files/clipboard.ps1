@@ -49,136 +49,44 @@ function Invoke-PFPasteFile {
     )
 
     try {
-        # Get clipboard content as text (file path stored by copy-file with 'FILE:' prefix)
-        $clipboardContent = Get-FromClipboard
-
-        if (-not $clipboardContent -or -not $clipboardContent.StartsWith('FILE:')) {
-            Write-Host "❌ No file found in clipboard" -ForegroundColor Red
-            Write-Host "💡 Use 'cf <filename>' to copy a file first" -ForegroundColor DarkGray
-            return
+        $ErrorActionPreference = 'Stop'
+        $value = Get-FromClipboard
+        if ($value -isnot [string] -or $value -cnotmatch '\AFILE:([^\r\n\x00]+)(?:\r?\n)?\z' -or
+            ![IO.Path]::IsPathFullyQualified($Matches[1])) {
+            throw 'Clipboard does not contain one file path. Use cf <filename> first.'
         }
-
-        # Extract file path (remove 'FILE:' prefix)
-        $sourceFile = $clipboardContent.Substring(5)
-
-        if (-not (Test-Path $sourceFile)) {
-            Write-Host "❌ Source file no longer exists: $sourceFile" -ForegroundColor Red
-            return
-        }
-
-        # Ensure destination directory exists
-        if (-not (Test-Path $Path -PathType Container)) {
-            Write-Host "❌ Destination directory not found: $Path" -ForegroundColor Red
-            return
-        }
-
+        $sourceFile = Get-PFTransferPath $Matches[1]
+        $original = Get-PFTransferStamp $sourceFile
+        $folder = Get-PFTransferPath $Path
         $fileName = Split-Path $sourceFile -Leaf
-        $destinationPath = Join-Path $Path $fileName
-
-        # Check if file already exists
-        if (Test-Path $destinationPath) {
-            # Check if source and destination are the exact same file path
-            $resolvedSource = (Resolve-Path $sourceFile).Path
-            $resolvedDestination = (Resolve-Path $destinationPath).Path
-
-            if ($resolvedSource -eq $resolvedDestination) {
-                # Same file path - can only rename, not overwrite
-                Write-Host "⚠️  Source and destination are the same file: $fileName" -ForegroundColor Yellow
-                Write-Host "   Path: $resolvedSource" -ForegroundColor DarkGray
-
-                if (-not $Force) {
-                    $choice = Read-Host "Rename the copy? (y/n/r=rename manually)"
-
-                    if ($choice -eq 'r') {
-                        $newName = Read-Host "Enter new filename"
-                        if (-not $newName) {
-                            Write-Host "⏭️  Cancelled" -ForegroundColor Yellow
-                            return
-                        }
-                        $destinationPath = Join-Path $Path $newName
-                        $fileName = $newName
-                    } elseif ($choice -eq 'y') {
-                        # Auto-generate copy name
-                        $baseName = [System.IO.Path]::GetFileNameWithoutExtension($fileName)
-                        $extension = [System.IO.Path]::GetExtension($fileName)
-                        $counter = 1
-
-                        do {
-                            $newFileName = "${baseName} - Copy$(if ($counter -gt 1) { " ($counter)" })${extension}"
-                            $destinationPath = Join-Path $Path $newFileName
-                            $counter++
-                        } while (Test-Path $destinationPath)
-
-                        $fileName = $newFileName
-                    } else {
-                        Write-Host "⏭️  Cancelled" -ForegroundColor Yellow
-                        return
-                    }
-                } else {
-                    # Force mode - auto-rename
-                    $baseName = [System.IO.Path]::GetFileNameWithoutExtension($fileName)
-                    $extension = [System.IO.Path]::GetExtension($fileName)
-                    $counter = 1
-
-                    do {
-                        $newFileName = "${baseName} - Copy$(if ($counter -gt 1) { " ($counter)" })${extension}"
-                        $destinationPath = Join-Path $Path $newFileName
-                        $counter++
-                    } while (Test-Path $destinationPath)
-
-                    $fileName = $newFileName
-                }
-            } else {
-                # Different files with same name - allow overwrite or rename
-                if (-not $Force) {
-                    Write-Host "⚠️  File already exists: $fileName" -ForegroundColor Yellow
-                    Write-Host "   Source: $sourceFile" -ForegroundColor DarkGray
-                    Write-Host "   Destination: $destinationPath" -ForegroundColor DarkGray
-
-                    $choice = Read-Host "Overwrite existing file? (y/n/r=rename new file)"
-
-                    if ($choice -eq 'r') {
-                        $newName = Read-Host "Enter new filename for the incoming file"
-                        if (-not $newName) {
-                            Write-Host "⏭️  Cancelled" -ForegroundColor Yellow
-                            return
-                        }
-                        $destinationPath = Join-Path $Path $newName
-                        $fileName = $newName
-                    } elseif ($choice -ne 'y') {
-                        Write-Host "⏭️  Cancelled" -ForegroundColor Yellow
-                        return
-                    }
-                }
-
-                # Remove existing file for clean overwrite (only when it's a different file)
-                if ((Test-Path $destinationPath) -and ($choice -eq 'y' -or $Force)) {
-                    Remove-Item $destinationPath -Force
-                }
-            }
+        $destinationPath = Join-PFTransferLeaf $folder $fileName
+        $destination = Get-PFTransferStamp $destinationPath -Optional
+        $overwrite = $false
+        if ($destination.Exists) {
+            $same = $destination.Id -ceq $original.Id
+            $choice = if ($Force) { 'y' }
+                      elseif ($same) { Read-Host 'Same file. Make a copy? (y/N/r=rename manually)' }
+                      else { Read-Host "Overwrite '$destinationPath'? (y/N/r=rename new file)" }
+            if ($choice -eq 'r') {
+                $fileName = Read-Host 'Enter a new filename'
+                if (!$fileName) { Write-Host '↩ Paste cancelled'; return }
+                $destinationPath = Join-PFTransferLeaf $folder $fileName
+                $destination = Get-PFTransferStamp $destinationPath -Optional
+            } elseif ($choice -ne 'y') { Write-Host '↩ Paste cancelled'; return }
+            elseif ($same) {
+                $stem = [IO.Path]::GetFileNameWithoutExtension($fileName)
+                $extension = [IO.Path]::GetExtension($fileName)
+                $n = 1
+                do {
+                    $fileName = "$stem - Copy$(if ($n -gt 1) { " ($n)" })$extension"
+                    $destinationPath = Join-PFTransferLeaf $folder $fileName
+                    $destination = Get-PFTransferStamp $destinationPath -Optional
+                    $n++
+                } while ($destination.Exists)
+            } else { $overwrite = $true }
         }
-
-        # ── Copy the file ─────────────────────────────────────────────────────
-        #
-        # -ErrorAction Stop, because Copy-Item fails NON-TERMINATINGLY: without it a failed
-        # copy walks straight past the catch into the "✅ Pasted" banner below.
-        #
-        # This one was worse than an ordinary false success, because the next two lines
-        # CORROBORATE it. When the destination already existed, `Get-Item $destinationPath`
-        # finds the OLD file and the "📊 Size" line prints its size — a plausible number
-        # beside a green tick, describing a file that was never written. A false success that
-        # shows evidence is far harder to disbelieve than a bare one.
-        #
-        # Verified by comparing length against the source afterwards, rather than trusting a
-        # silent return: this is a data operation, and the house rule is to read state back.
-        Copy-Item -Path $sourceFile -Destination $destinationPath -Force -ErrorAction Stop
-
-        $copiedFile = Get-Item -LiteralPath $destinationPath -ErrorAction Stop
-        $sourceItem = Get-Item -LiteralPath $sourceFile -ErrorAction SilentlyContinue
-        if ($sourceItem -and -not $sourceItem.PSIsContainer -and $copiedFile.Length -ne $sourceItem.Length) {
-            throw "Copy reported no error, but $destinationPath is $($copiedFile.Length) bytes and the source is $($sourceItem.Length)"
-        }
-
+        Invoke-PFFileTransfer $sourceFile $destinationPath $original $destination -Overwrite:$overwrite
+        $copiedFile = Get-Item -LiteralPath $destinationPath -Force -ErrorAction Stop
         Write-Host "✅ Pasted: $fileName" -ForegroundColor Green
         Write-Host "   📍 Location: $destinationPath" -ForegroundColor Cyan
         Write-Host "   📊 Size: $([math]::Round($copiedFile.Length / 1KB, 2)) KB" -ForegroundColor Cyan
@@ -207,19 +115,12 @@ function copy-file {
         [string]$filePath
     )
 
-    if (-not (Test-Path $filePath)) {
-        Write-Host "❌ File not found: $filePath" -ForegroundColor Red
-        return
-    }
-
     try {
-        # Get the full path
-        $fullPath = (Resolve-Path $filePath).Path
-
-        # Store file path in clipboard with 'FILE:' prefix for paste-file to recognize
-        Copy-ToClipboard "FILE:$fullPath"
-
-        $fileInfo = Get-Item $fullPath
+        $fileInfo = Get-Item -LiteralPath $filePath -Force -ErrorAction Stop
+        if ($fileInfo.PSProvider.Name -ne 'FileSystem' -or $fileInfo.PSIsContainer -or $fileInfo.FullName -match '[\r\n]') {
+            throw 'Choose a single file.'
+        }
+        Copy-ToClipboard "FILE:$($fileInfo.FullName)"
         Write-Host "📋 Copied file to clipboard: $($fileInfo.Name)" -ForegroundColor Green
         Write-Host "💡 Use 'pf' to paste, 'pf -Force' to overwrite without asking" -ForegroundColor DarkGray
 
@@ -243,5 +144,5 @@ function pf { Invoke-PFParamCommand -Target 'Invoke-PFPasteFile' -Command 'pf' -
 
 # ── pwsh-h registration ───────────────────────────────────────────────────────
 Register-PFCommand -Name 'open-pwd'   -Aliases @('op') -Section '📂 ENHANCED FILE OPERATIONS' -Synopsis 'open the current folder in the file manager'
-Register-PFCommand -Name 'copy-file'  -Aliases @('cf') -Section '📂 ENHANCED FILE OPERATIONS' -Synopsis 'copy a file to the clipboard (fzf picker)'
+Register-PFCommand -Name 'copy-file'  -Aliases @('cf') -Section '📂 ENHANCED FILE OPERATIONS' -Synopsis 'copy a file path for paste: cf <filename>'
 Register-PFCommand -Name 'paste-file' -Aliases @('pf') -Section '📂 ENHANCED FILE OPERATIONS' -Synopsis 'paste the clipboard file into this folder'

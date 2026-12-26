@@ -47,7 +47,7 @@ function New-TerminalTab {
 
             # Method 1: exact profile GUID (most reliable)
             try {
-                Start-Process "wt" -ArgumentList "-w", "0", "nt", "-p", "{07b52e3e-de2c-5db4-bd2d-ba144ed6c273}" -NoNewWindow
+                Start-Process "wt" -ArgumentList "-w", "0", "nt", "-p", "{07b52e3e-de2c-5db4-bd2d-ba144ed6c273}" -NoNewWindow -ErrorAction Stop
                 Write-Host "✅ Opened Ubuntu-20.04 tab by GUID" -ForegroundColor Green
                 $success = $true
             } catch { }
@@ -56,7 +56,7 @@ function New-TerminalTab {
             if (-not $success) {
                 foreach ($profileName in @('Ubuntu-20.04', 'Ubuntu 20.04.6 LTS', 'Ubuntu')) {
                     try {
-                        Start-Process "wt" -ArgumentList "-w", "0", "nt", "-p", $profileName -NoNewWindow
+                        Start-Process "wt" -ArgumentList "-w", "0", "nt", "-p", $profileName -NoNewWindow -ErrorAction Stop
                         Write-Host "✅ Opened with profile: $profileName" -ForegroundColor Green
                         $success = $true
                         break
@@ -65,17 +65,19 @@ function New-TerminalTab {
             }
 
             if ($success) {
-                $wslPath = ConvertTo-WslPath $Path
+                $wslPath = (ConvertTo-WslPath $Path).Replace("'", "'\''")
                 Write-Host ""
                 Write-Host "📁 To navigate to your current directory, run this in the Ubuntu tab:" -ForegroundColor Yellow
                 Write-Host "cd '$wslPath'" -ForegroundColor White
-                Copy-ToClipboard "cd '$wslPath'"
-                Write-Host "📋 Command copied to clipboard!" -ForegroundColor Green
+                try {
+                    Copy-ToClipboard "cd '$wslPath'"
+                    Write-Host "📋 Command copied to clipboard!" -ForegroundColor Green
+                } catch { Write-Host 'Clipboard copy failed. Check clipboard access.' -ForegroundColor Yellow }
             }
             else {
                 Write-Host "❌ All methods failed. Opening default WSL..." -ForegroundColor Red
                 try {
-                    Start-Process "wt" -ArgumentList "-w", "0", "nt", "wsl" -NoNewWindow
+                    Start-Process "wt" -ArgumentList "-w", "0", "nt", "wsl" -NoNewWindow -ErrorAction Stop
                     Write-Host "⚠️  Opened default WSL instead" -ForegroundColor Yellow
                 } catch {
                     Write-Host "❌ Even default WSL failed" -ForegroundColor Red

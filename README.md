@@ -904,6 +904,17 @@ and settings. A partial replacement may require manual recovery.
 ## 🛡️ Safety Features
 
 - **Profile backup** preserves the original pre-PowerFlow profile across upgrades.
+When you approve an update, PowerFlow downloads the selected release archive and
+checks its size, SHA-256, layout and version before launching the bundled installer.
+Keep the manifest, ownership receipt and original profile backup together.
+
+- Use `cf "report [1].txt"` and `pf` to copy and paste a file. Use `mvf <file>` and `mv-t` to move it, or `mv-c` to cancel a held move. If a transfer stops, inspect both paths before retrying.
+- Use `git-pick` to copy a commit hash and `git-l` for commit actions. The legacy cleanup commands require an interactive preview. Read `pwsh-h git-f` or `pwsh-h git-next` first.
+- For a generated project, fill in the ignored environment files before starting its database.
+
+See [how to check a partial transfer, recover an installation and configure project secrets](docs/installation-safety.md).
+
+
 - **Current Branch Protection**: Prevents deletion of active Git branches
 - **Confirmation Prompts**: For destructive operations like file deletion
 - **Path Validation**: Ensures operations target valid locations
@@ -1012,6 +1023,6 @@ PowerFlow builds on amazing open-source projects:
   **🚀 Ready to supercharge your terminal?**
   
   ```powershell
-  irm https://raw.githubusercontent.com/Syntax-Read3r/powerflow/main/install.ps1 | iex
+  irm https://github.com/Syntax-Read3r/powerflow/releases/latest/download/install.ps1 | iex
   ```
 </div>

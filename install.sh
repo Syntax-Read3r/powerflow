@@ -20,7 +20,6 @@
 # ==============================================================================
 set -euo pipefail
 
-REPO="Syntax-Read3r/powerflow"
 ASSUME_YES=0
 NO_DEPS=0
 DO_UNINSTALL=0
@@ -59,7 +58,7 @@ PowerFlow installer (Linux)
   --auto-login          Launch PowerFlow automatically on login (RECOMMENDED).
                         Short alias for --login-shell auto.
   --no-deps             Install PowerFlow only; skip fzf/zoxide/starship/lsd
-  --prefix DIR          Install root (default: ~/.local/share/powerflow)
+  --prefix DIR          Private staging root (default: ~/.local/share/powerflow)
   --uninstall           Remove PowerFlow
   -h, --help            Show this help
 
@@ -346,14 +345,8 @@ bashrc_hook_present() {
     [[ -f "$HOME/.bashrc" ]] && grep -q "$PF_BASHRC_MARKER" "$HOME/.bashrc"
 }
 
-# Option A: exec pwsh from ~/.bashrc, guarded so it can never lock you out.
-install_bashrc_hook() {
-    if bashrc_hook_present; then
-        ok "Login hook already present in ~/.bashrc — nothing to do"
-        return 0
-    fi
-
-    cat >> "$HOME/.bashrc" <<EOF
+render_bashrc_hook() {
+    cat <<EOF
 
 # ── ${PF_BASHRC_MARKER} ──
 # Guards, in order:
@@ -367,10 +360,24 @@ if [[ \$- == *i* ]] && [[ -z "\$PWSH_STARTED" ]] && command -v pwsh >/dev/null 2
     exec pwsh
 fi
 EOF
+}
+
+# Option A: exec pwsh from ~/.bashrc, guarded so it can never lock you out.
+install_bashrc_hook() {
+    if bashrc_hook_present; then
+        ok "Login hook already present in ~/.bashrc — nothing to do"
+        return 0
+    fi
+
+    if [[ -L "$HOME/.bashrc" ]]; then
+        warn "Linked ~/.bashrc left alone. Start pwsh manually."
+        return 1
+    fi
+    render_bashrc_hook >> "$HOME/.bashrc"
 
     ok "PowerFlow will now start on login (via ~/.bashrc)"
     info "   Test it WITHOUT logging out — from this session run:  bash -l"
-    info "   Undo:  sed -i '/${PF_BASHRC_MARKER}/,/^fi$/d' ~/.bashrc"
+    info "   Undo with install.sh --uninstall or remove the exact PowerFlow block from ~/.bashrc."
     return 0
 }
 
@@ -405,30 +412,6 @@ install_login_shell() {
     info "   Run it yourself:  chsh -s $pwsh_path"
     info "   Or use the safer option:  bash install.sh --login-shell auto"
     return 1
-}
-
-# Copy the source tree into PREFIX.
-#
-# NOT `cp -r "$src"/. "$PREFIX"/`. That copies .git along with everything else, and git's
-# loose objects are mode 444 — read-only. On a FIRST install that is merely wasteful (a
-# few MB the runtime never reads). On a SECOND install cp cannot overwrite them, fails,
-# and `set -euo pipefail` kills the installer with a wall of "Permission denied".
-#
-# Which means: re-running install.sh from a clone — the normal way to change your mind
-# about --login-shell — was impossible. It also broke the release CI, which installs
-# twice on purpose to prove the login hook is idempotent.
-#
-# .github, node_modules and assets/ are excluded for the same "the runtime never reads it"
-# reason. assets/ alone is 58 MB of README screenshots — it was landing in every Linux
-# install, while the Windows installer (which copies a curated list) never shipped it.
-copy_tree() {
-    local src="$1" dst="$2"
-    ( cd "$src" && tar -cf - \
-          --exclude=./.git \
-          --exclude=./.github \
-          --exclude=./node_modules \
-          --exclude=./assets \
-          . ) | ( cd "$dst" && tar -xf - )
 }
 
 configure_login_shell() {
@@ -501,91 +484,80 @@ main() {
         if ! command -v pwsh >/dev/null 2>&1; then
             err "pwsh not found — nothing to uninstall."; exit 1
         fi
-        [[ -f "${PREFIX}/uninstall.ps1" ]] \
-            || { err "PowerFlow is not installed at ${PREFIX}"; exit 1; }
-
-        # Strip the ~/.bashrc launcher FIRST. Leaving it behind after removing pwsh
-        # would leave a dead `exec pwsh` in the login path — the `command -v pwsh`
-        # guard saves the user from a lockout, but the block is still dead weight.
-        if bashrc_hook_present; then
-            # Anchor the range START on the FRAMED comment line (# ── marker ──), not the
-            # bare marker: a user comment that merely mentions the phrase has no box-frame,
-            # so it can never start a deletion. End on `fi` allowing a trailing CR, so a
-            # CRLF ~/.bashrc (edited on Windows) still terminates the range correctly. If
-            # no framed line exists, the range never opens and nothing is deleted.
-            sed -i "/# ── ${PF_BASHRC_MARKER} ──/,/^fi[[:space:]]*\$/d" "$HOME/.bashrc"
-            ok "Removed the PowerFlow launcher from ~/.bashrc"
-        fi
-
-        # If pwsh was made the login shell, hand the user back a working one BEFORE
-        # removing pwsh — otherwise the next login has no shell at all.
-        #
-        # Read the real shell from passwd, not $SHELL: $SHELL is inherited from the
-        # parent process and still says /bin/bash inside a bash subshell even after
-        # chsh has changed it.
-        local me current
-        me="$(id -un)"
-        current="$(getent passwd "$me" | cut -d: -f7)"
-
-        if [[ "$current" == *pwsh* ]]; then
-            warn "pwsh is your login shell — reverting to bash so you are not left without one."
-            # sudo, because plain chsh prompts for a password and fails silently.
-            $SUDO chsh -s /bin/bash "$me" 2>/dev/null || chsh -s /bin/bash 2>/dev/null || true
-
-            current="$(getent passwd "$me" | cut -d: -f7)"
-            if [[ "$current" == *pwsh* ]]; then
-                err "Could not revert your login shell. Do it NOW, before you log out:"
-                err "   chsh -s /bin/bash"
-                exit 1
-            fi
-            ok "Login shell reverted to $current"
-        fi
-
-        # Build the arg list explicitly — an unquoted $(...) here would word-split.
+        local installed
+        # PowerShell expands these variables inside the child process.
+        # shellcheck disable=SC2016
+        installed="$(pwsh -NoProfile -NonInteractive -Command 'Split-Path -Parent $PROFILE')"
+        [[ -f "$installed/uninstall.ps1" ]] || { err "No installed uninstaller in the active profile."; exit 1; }
         uninstall_args=()
         [[ "$ASSUME_YES" -eq 1 ]] && uninstall_args+=("-Yes")
-        exec pwsh -NoProfile -File "${PREFIX}/uninstall.ps1" "${uninstall_args[@]}"
+        pwsh -NoProfile -File "$installed/uninstall.ps1" "${uninstall_args[@]}" || exit 1
+        # Cancellation keeps the manifest. Do not change shell configuration in that case.
+        [[ ! -e "$installed/.powerflow-manifest.json" ]] || return 0
+
+        # Remove only a complete PowerFlow-managed launcher after successful uninstall.
+        if bashrc_hook_present; then
+            # PowerShell expands these variables inside the child process.
+            # shellcheck disable=SC2016
+            if PF_HOOK="$(render_bashrc_hook)" pwsh -NoProfile -NonInteractive -Command '
+                $ErrorActionPreference="Stop"
+                $file=Join-Path $HOME ".bashrc"
+                if ((Get-Item -LiteralPath $file -Force).LinkType) { exit 1 }
+                $old=[IO.File]::ReadAllBytes($file)
+                $utf8=[Text.UTF8Encoding]::new($false,$true)
+                $text=$utf8.GetString($old)
+                $hook=$env:PF_HOOK+"`n"
+                if (!$text.Contains($hook)) { $hook=$hook.Replace("`n","`r`n") }
+                if (!$text.Contains($hook) -or $text.IndexOf($hook) -ne $text.LastIndexOf($hook)) { exit 1 }
+                $temp="$file.$([guid]::NewGuid()).tmp"
+                try {
+                    [IO.File]::Copy($file,$temp,$false)
+                    [IO.File]::WriteAllText($temp,$text.Replace($hook,""),$utf8)
+                    if ((Get-Item -LiteralPath $file -Force).LinkType -or
+                        $utf8.GetString([IO.File]::ReadAllBytes($file)) -cne $text) { exit 1 }
+                    [IO.File]::Move($temp,$file,$true)
+                } finally { [IO.File]::Delete($temp) }
+            '; then
+                ok "Removed the PowerFlow launcher from ~/.bashrc"
+            else
+                warn "Kept ~/.bashrc. Review the edited, linked or incomplete launcher manually."
+            fi
+        fi
+        # PowerFlow leaves pwsh installed. A login shell may predate PowerFlow.
+        if [[ "$(getent passwd "$(id -un)" | cut -d: -f7)" == *pwsh ]]; then
+            info "Kept pwsh as your login shell. To change back, run chsh -s /bin/bash before removing pwsh."
+        fi
+        return 0
     fi
 
     install_pwsh
-
     mkdir -p "$PREFIX"
-
-    # Source resolution: prefer a local checkout, else download.
-    #
-    # This MUST come first. If it always downloaded, running install.sh from a git
-    # checkout (or from CI, which checks out the tag) would silently discard that
-    # code and install whatever happens to be on the main branch instead — so a
-    # release could be "validated" against code that is not the code being released.
-    if [[ -n "$HERE" && -d "$HERE/components" && -d "$HERE/platform" ]]; then
-        src="$HERE"
-        info "📦 Installing from local checkout: $src"
-    else
-        info "⬇️  Downloading PowerFlow..."
-        tmp="$(mktemp -d)"
-        trap 'rm -rf "$tmp"' EXIT
-
-        if ! curl -fsSL "https://github.com/${REPO}/archive/refs/heads/main.tar.gz" -o "${tmp}/pf.tar.gz"; then
-            err "Download failed."; exit 1
-        fi
-        tar -xzf "${tmp}/pf.tar.gz" -C "$tmp"
-        src="$(find "$tmp" -maxdepth 1 -type d -name 'powerflow-*' | head -1)"
-        [[ -n "$src" ]] || { err "Unexpected archive layout."; exit 1; }
-    fi
-
-    # Copy into PREFIX unless we are already installing from it
-    if [[ "$(cd "$src" && pwd)" != "$(cd "$PREFIX" && pwd)" ]]; then
-        copy_tree "$src" "$PREFIX"
-    fi
-    ok "PowerFlow files placed in ${PREFIX}"
-
-    # Hand off. install.ps1 does the real work and is shared with Windows.
-    info "🔧 Running the shared installer..."
-    args=("-Platform" "linux" "-Prefix" "$PREFIX")
+    local args=("-Platform" "linux")
     [[ "$ASSUME_YES" -eq 1 ]] && args+=("-Yes")
-    [[ "$NO_DEPS"    -eq 1 ]] && args+=("-NoDeps")
-
-    pwsh -NoProfile -File "${PREFIX}/install.ps1" "${args[@]}" || exit 1
+    [[ "$NO_DEPS" -eq 1 ]] && args+=("-NoDeps")
+    if [[ -n "$HERE" && -d "$HERE/components" && -d "$HERE/platform" ]]; then
+        # A checkout is an explicit source. Never overlay the user's prefix with it.
+        pwsh -NoProfile -File "$HERE/install.ps1" -Prefix "$HERE" "${args[@]}" || exit 1
+    else
+        # Fetch only the bootstrap belonging to this release. Its verified archive
+        # supplies the installer and all profile files together.
+        tmp="$(mktemp -d "$PREFIX/powerflow-bootstrap.XXXXXXXX")"
+        trap 'rm -rf "$tmp"' EXIT
+        # PowerShell expands these variables inside the child process.
+        # shellcheck disable=SC2016
+        PF_BOOTSTRAP="$tmp/install.ps1" pwsh -NoProfile -NonInteractive -Command '
+            $ErrorActionPreference="Stop"
+            $tag="v5.9.3"
+            $repo="Syntax-Read3r/powerflow"
+            $release=Invoke-RestMethod "https://api.github.com/repos/$repo/releases/tags/$tag" -MaximumRedirection 0 -TimeoutSec 15
+            $asset=@($release.assets | Where-Object name -ceq "install.ps1")
+            if ($release.tag_name -cne $tag -or $release.draft -or $release.prerelease -or !$release.published_at -or
+                $asset.Count -ne 1 -or $asset[0].digest -cnotmatch "^sha256:[0-9a-f]{64}$" -or $asset[0].size -gt 1MB) { throw "Invalid installer metadata" }
+            Invoke-WebRequest "https://github.com/$repo/releases/download/$tag/install.ps1" -TimeoutSec 30 -OutFile $env:PF_BOOTSTRAP
+            if ((Get-FileHash -LiteralPath $env:PF_BOOTSTRAP -Algorithm SHA256).Hash -ine $asset[0].digest.Substring(7)) { throw "Installer checksum mismatch" }
+        ' || exit 1
+        pwsh -NoProfile -File "$tmp/install.ps1" -StageRoot "$tmp" "${args[@]}" || exit 1
+    fi
 
     # ── Finally: make sure PowerFlow actually STARTS ──────────────────────────
     # Without this the install "succeeds" and then the user reboots into bash and

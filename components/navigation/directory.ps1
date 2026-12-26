@@ -229,8 +229,10 @@ Set-Alias cd- back              # Traditional cd- syntax
 
 function copy-pwd {
     $path = (Get-Location).Path
-    Copy-ToClipboard $path
-    Write-Host "📋 Copied path: $path" -ForegroundColor Green
+    try {
+        Copy-ToClipboard $path
+        Write-Host "📋 Copied path: $path" -ForegroundColor Green
+    } catch { Write-Host 'Clipboard copy failed. Check clipboard access.' -ForegroundColor Yellow }
 }
 
 # ── pwsh-h registration ───────────────────────────────────────────────────────

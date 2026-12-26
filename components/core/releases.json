@@ -3,6 +3,13 @@
   "retired": [],
   "releases": [
     {
+      "version": "5.9.3",
+      "previous": "5.9.2",
+      "title": "File, installation and Git safety",
+      "fixesOnly": true,
+      "features": []
+    },
+    {
       "version": "5.9.2",
       "previous": "5.9.1",
       "title": "Short commands and What’s new",

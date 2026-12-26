@@ -61,7 +61,7 @@ function Get-PFInstalledManifest {
 
 function Test-PFUpdateFiles {
     param([string]$Root)
-    foreach ($file in 'Microsoft.PowerShell_profile.ps1','config/PowerFlow.settings.ps1','uninstall.ps1',
+    foreach ($file in 'Microsoft.PowerShell_profile.ps1','config/PowerFlow.settings.ps1','install.ps1','uninstall.ps1','platform/common/installation-inventory.ps1',
         'config/paths.windows.ps1','config/paths.linux.ps1','components/help/menu.ps1','windows-only/coreutils.ps1',
         'components/core/version.ps1','components/core/powerflow.ps1','components/core/whats-new.ps1',
         'components/core/releases.json','platform/common/powerflow-update.ps1',
@@ -141,20 +141,24 @@ function Set-PFUpgradeRange {
     }
 }
 
+function Get-PFVerifiedRelease {
+    param([string]$Version)
+    . (Join-Path $PSScriptRoot '../../install.ps1') -ReleaseFunctionsOnly
+    Get-PFReleaseSelection $Version
+}
+
 function Invoke-PFUpdateInstaller {
-    param([string]$ExpectedVersion)
-    if (!(Test-PFReleaseVersion $ExpectedVersion)) { throw 'Invalid update target.' }
-    $tmp=Join-Path (Get-TempPath) ('powerflow-update-'+[guid]::NewGuid().ToString('N'))
-    [void](New-Item -ItemType Directory -Path $tmp -ErrorAction Stop)
-    try {
-        $installer=Join-Path $tmp 'install.ps1'
-        Invoke-RestMethod -Uri "https://raw.githubusercontent.com/$script:POWERFLOW_REPO/main/install.ps1" `
-            -OutFile $installer -TimeoutSec 30 -ErrorAction Stop
-        $engine=(Get-Command pwsh -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
-        & $engine -NoProfile -NonInteractive -File $installer -Yes -NoDeps -ExpectedVersion $ExpectedVersion |
-            ForEach-Object { Write-Host $_ }
-        return $LASTEXITCODE
-    } finally {
-        Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
-    }
+    param([string]$ExpectedVersion,$Selection)
+    if (!(Test-PFReleaseVersion $ExpectedVersion) -or $ExpectedVersion -cne $Selection.Version) { throw 'Invalid update target.' }
+    $target=$ExpectedVersion
+    . (Join-Path $PSScriptRoot '../../install.ps1') -ReleaseFunctionsOnly
+    Invoke-PFReleaseInstall $Selection $target -AssumeYes -SkipDeps
+}
+
+function Invoke-PFVerifiedReinstall {
+    $loaded=$script:POWERFLOW_VERSION
+    . (Join-Path $PSScriptRoot '../../install.ps1') -ReleaseFunctionsOnly
+    $selection=Get-PFReleaseSelection $loaded
+    if ((Read-Host "Reinstall verified PowerFlow v$loaded? (y/N)") -ne 'y') { return }
+    if ((Invoke-PFReleaseInstall $selection -AssumeYes -SkipDeps) -ne 0) { throw 'Reinstallation failed.' }
 }

@@ -14,8 +14,10 @@ function Get-PFInstalledManifest {
     else { @{version=$script:POWERFLOW_VERSION; installId='a'*32} }
 }
 function Test-PFUpdateFiles { $state.Mode -ne 'partial' }
+function Get-PFVerifiedRelease { param($Version) @{Version=$Version;AssetId=123} }
 function Invoke-PFUpdateInstaller {
-    param($ExpectedVersion)
+    param($ExpectedVersion,$Selection)
+    Assert-Core ($Selection.AssetId -eq 123 -and $Selection.Version -ceq $ExpectedVersion) 'pinned selection reused'
     $state.Installs++
     switch ($state.Mode) {
         'fail'      { return 3 }

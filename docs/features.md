@@ -46,7 +46,8 @@
 
 - **Starship prompt integration** - Modern, informative prompt with Git status, language detection, and performance metrics
 - **Consistent visual design** - Emoji indicators, color schemes, and formatting create intuitive interfaces
-- **Clipboard integration** - All operations automatically copy relevant data (paths, hashes, URLs) to clipboard
+- **Clipboard integration** reports copy failures independently. `git-pick` and `git-p` copy a selected commit hash. `git-l` offers commit actions.
+- **File replacement** checks the source, destination and parent before overwriting a file. Read [how to recover a partial transfer](installation-safety.md) if the command reports retained copies.
 - **Fuzzy search everywhere** - fzf integration provides fast, searchable interfaces for all interactive commands
 - **Live previews** - File and directory previews with syntax highlighting and tree views in fuzzy finder
 

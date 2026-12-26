@@ -9,21 +9,18 @@
 # ==============================================================================
 
 # Version management
-$script:POWERFLOW_VERSION = "5.9.2"
+$script:POWERFLOW_VERSION = "5.9.3"
 $script:POWERFLOW_REPO = "Syntax-Read3r/powerflow"
 $script:CHECK_PROFILE_UPDATES = $true
 $script:CHECK_DEPENDENCIES = $true
 $script:CHECK_UPDATES = $true
 
-# Database credentials configuration
-# Update these values according to your database setup
-$script:DB_USERNAME = "postgres"
-$script:DB_PASSWORD = "password"
+# Legacy settings retained for upgrades. Generated projects use their own ignored environment files.
+$script:DB_USERNAME = ''
+$script:DB_PASSWORD = ''
 
 # Suppress progress bars for faster installation
 $ProgressPreference = 'SilentlyContinue'
-
-
 
 
 

@@ -511,8 +511,10 @@ function Invoke-AppAction {
 
         '2' {
             if (-not $hasPath) { Write-Host "❌ No path to copy." -ForegroundColor Red; return }
-            Copy-ToClipboard $loc
-            Write-Host "📋 Copied: $loc" -ForegroundColor Green
+            try {
+                Copy-ToClipboard $loc
+                Write-Host "📋 Copied: $loc" -ForegroundColor Green
+            } catch { Write-Host 'Clipboard copy failed. Check clipboard access.' -ForegroundColor Yellow }
         }
 
         '3' {

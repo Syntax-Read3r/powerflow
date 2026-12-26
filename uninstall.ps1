@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+#Requires -Version 7.0
 
 <#
 .SYNOPSIS
@@ -30,7 +30,8 @@ the shared-package-manager risks before Scoop asks for final confirmation.
 param(
     [switch]$Yes,
     [switch]$Purge,
-    [switch]$KeepDeps
+    [switch]$KeepDeps,
+    [switch]$FromProfile
 )
 
 $ErrorActionPreference = "Stop"
@@ -43,40 +44,37 @@ Write-Host ""
 $profileDir   = Split-Path $PROFILE -Parent
 $manifestPath = Join-Path $profileDir '.powerflow-manifest.json'
 
-# ── No manifest: fall back to a conservative removal ──────────────────────────
-if (-not (Test-Path $manifestPath)) {
-    Write-Host "⚠️  No manifest found at $manifestPath" -ForegroundColor Yellow
-    Write-Host "   PowerFlow was installed before v3.0.0, or by hand." -ForegroundColor DarkGray
-    Write-Host ""
-    Write-Host "   Falling back to a conservative removal: the profile and component" -ForegroundColor DarkGray
-    Write-Host "   directories only. NO dependencies will be touched, because without" -ForegroundColor DarkGray
-    Write-Host "   a manifest there is no way to know which ones you already had." -ForegroundColor DarkGray
-    Write-Host ""
-
-    if (-not $Yes -and (Read-Host "Continue? (y/n)") -ne 'y') {
-        Write-Host "❌ Cancelled" -ForegroundColor Yellow; exit 0
-    }
-
-    foreach ($d in @('config', 'components', 'platform', 'windows-only', 'docs')) {
-        $p = Join-Path $profileDir $d
-        if (Test-Path $p) { Remove-Item $p -Recurse -Force; Write-Host "  ✅ removed $d/" -ForegroundColor Green }
-    }
-    if (Test-Path $PROFILE) { Remove-Item $PROFILE -Force; Write-Host "  ✅ removed profile" -ForegroundColor Green }
-
-    Write-Host ""
-    Write-Host "✅ PowerFlow removed. Restart your shell." -ForegroundColor Green
-    exit 0
+$platformName=if ($IsWindows) { 'windows' } else { 'linux' }
+if (!$PSScriptRoot -or !(Test-Path -LiteralPath (Join-Path $PSScriptRoot 'platform/common/installation-inventory.ps1'))) {
+    throw 'Run uninstall.ps1 from the installed profile or a complete trusted PowerFlow distribution.'
 }
-
-$manifest = Get-Content $manifestPath -Raw | ConvertFrom-Json
-
+. (Join-Path $PSScriptRoot 'platform/common/installation-inventory.ps1')
+$inventory=Get-PFInstallationInventory $profileDir $platformName
+$manifest=$inventory.Record
+if ($inventory.Changed -contains $PROFILE) { throw 'The profile has been edited. Preserve your changes and restore the matching PowerFlow profile before removing it.' }
+if ($PSScriptRoot -ceq $profileDir) {
+    foreach ($relative in 'platform/common/powerflow-update.ps1',"platform/$platformName/adapters/locations.ps1",
+        "platform/$platformName/adapters/packages.ps1","platform/$platformName/adapters/fonts.ps1") {
+        $helper=Join-Path $profileDir $relative
+        if (!$inventory.Files[$helper] -or $inventory.Changed -contains $helper) { throw "Restore the matching adapter before removal: $relative" }
+    }
+}
+. (Join-Path $PSScriptRoot "platform/$platformName/adapters/locations.ps1")
+. (Join-Path $PSScriptRoot 'platform/common/powerflow-update.ps1')
+$storage=Get-PFUpgradeStorage $profileDir
+$installLock=Enter-PFUpgradeLock $storage
+if (!$installLock) { throw 'Another operation is using the profile. Retry later.' }
+$transaction=$null
+$committed=$false
+try {
+$removeFiles=@($manifest.files | Where-Object { $inventory.Files[$_] -and $inventory.Changed -notcontains $_ })
 $removableDeps = @()
 $keptDeps      = @()
 if ($manifest.dependencies) {
     if (-not $KeepDeps) {
         $removableDeps = @($manifest.dependencies | Where-Object { $_.installedByPowerFlow })
     }
-    $keptDeps = @($manifest.dependencies | Where-Object { -not $_.installedByPowerFlow })
+    $keptDeps = @($manifest.dependencies | Where-Object { $KeepDeps -or -not $_.installedByPowerFlow })
 }
 # A font is not a package-manager package — it uninstalls via the fonts adapter, not
 # `apt remove nerd-font`. Split it out from the CLI tools.
@@ -88,15 +86,20 @@ Write-Host "PowerFlow v$($manifest.version) ($($manifest.platform))" -Foreground
 Write-Host "Installed: $($manifest.installedAt)" -ForegroundColor DarkGray
 Write-Host ""
 Write-Host "Will REMOVE:" -ForegroundColor Yellow
-Write-Host "  • $($manifest.files.Count) tracked files (profile + config/ + components/ + platform/)" -ForegroundColor DarkGray
+Write-Host "  • $($removeFiles.Count) verified PowerFlow files in $profileDir" -ForegroundColor DarkGray
+Write-Host '  • Untracked files, private data and backups stay in place.' -ForegroundColor DarkGray
+foreach ($file in $inventory.Changed) { Write-Host "  Keep edited file: $file" -ForegroundColor Yellow }
+if ($manifest.optionalDependencies) {
+    Write-Host '  • Optional tools stay installed.' -ForegroundColor DarkGray
+}
 if ($removableDeps.Count -gt 0) {
     Write-Host "  • dependencies PowerFlow installed: $(($removableDeps.name) -join ', ')" -ForegroundColor DarkGray
 }
-if ($Purge) { Write-Host "  • user data: bookmarks (-Purge)" -ForegroundColor DarkGray }
+if ($Purge) { Write-Host "  • user data: bookmarks, navigation roots and SSH server list (-Purge)" -ForegroundColor DarkGray }
 
 if ($keptDeps.Count -gt 0) {
     Write-Host ""
-    Write-Host "Will KEEP — you already had these before PowerFlow:" -ForegroundColor Green
+    Write-Host "Will KEEP:" -ForegroundColor Green
     Write-Host "  • $(($keptDeps.name) -join ', ')" -ForegroundColor DarkGray
 }
 
@@ -107,18 +110,33 @@ if ($manifest.backup) {
 }
 
 Write-Host ""
-if (-not $Yes -and (Read-Host "Proceed? (y/n)") -ne 'y') {
-    Write-Host "❌ Cancelled — nothing was removed." -ForegroundColor Yellow
-    exit 0
+if (!$Yes) {
+    $confirmed=if ($FromProfile) { (Read-Host 'Type yes to uninstall PowerFlow') -eq 'yes' }
+               else { (Read-Host 'Proceed? (y/N)') -eq 'y' }
+    if (!$confirmed) { Write-Host 'Cancelled. Nothing was removed.'; return }
+    if ($FromProfile -and $removableDeps.Count -and (Read-Host 'Also remove the listed PowerFlow-installed tools? (y/N)') -ne 'y') {
+        $removableTools=@()
+        $removableFonts=@()
+    }
 }
+if ((Get-PFInstallHash $manifestPath) -cne $inventory.Digest -or
+    ($inventory.ReceiptHash -and (Get-PFInstallHash $inventory.ReceiptPath) -cne $inventory.ReceiptHash) -or
+    ($manifest.backup -and (Get-PFInstallHash $manifest.backup) -cne $inventory.BackupHash)) {
+    throw 'Installation or original backup changed. Review again.'
+}
+foreach ($file in $removeFiles) {
+    Assert-PFInstallPath $file
+    if ((Get-PFInstallHash $file) -cne $inventory.Files[$file]) { throw "File changed since preview: $file" }
+}
+$transaction=Start-PFInstallTransaction $profileDir
 
 # Scoop is a prerequisite but also shared infrastructure: it may now own tools the
 # user installed for completely unrelated work. Never infer permission from -Yes,
 # -Purge, or from removing PowerFlow-owned dependencies. Ask separately, show the
 # consequences only after opt-in, and leave Scoop's own final y/N gate intact.
 $removePackageManager = $false
-$packageAdapter = Join-Path $manifest.installRoot "platform/$($manifest.platform)/adapters/packages.ps1"
-if ($manifest.platform -eq 'windows' -and (Test-Path $packageAdapter)) {
+$packageAdapter = Join-Path $PSScriptRoot "platform/$platformName/adapters/packages.ps1"
+if (!$KeepDeps -and $manifest.platform -eq 'windows' -and (Test-Path -LiteralPath $packageAdapter)) {
     . $packageAdapter
     if (Test-PackageManager) {
         if ($Yes -or [Console]::IsInputRedirected) {
@@ -137,7 +155,7 @@ if ($removableTools.Count -gt 0) {
     Write-Host ""
     Write-Host "📦 Removing dependencies PowerFlow installed..." -ForegroundColor Yellow
 
-    $adapter = Join-Path $manifest.installRoot "platform/$($manifest.platform)/adapters/packages.ps1"
+    $adapter = Join-Path $PSScriptRoot "platform/$platformName/adapters/packages.ps1"
     if (Test-Path $adapter) {
         . $adapter
         if (Uninstall-Dependency @($removableTools.name)) {
@@ -152,7 +170,7 @@ if ($removableTools.Count -gt 0) {
 
 # The Nerd Font — via the fonts adapter, and only PowerFlow's own copy.
 if ($removableFonts.Count -gt 0) {
-    $fontAdapter = Join-Path $manifest.installRoot "platform/$($manifest.platform)/adapters/fonts.ps1"
+    $fontAdapter = Join-Path $PSScriptRoot "platform/$platformName/adapters/fonts.ps1"
     if (Test-Path $fontAdapter) {
         . $fontAdapter
         Uninstall-NerdFont | Out-Null
@@ -175,28 +193,34 @@ if ($removePackageManager) {
     }
 }
 
-# ── 2. Remove installed files ─────────────────────────────────────────────────
-Write-Host ""
-$removed = 0
-foreach ($f in $manifest.files) {
-    if (Test-Path $f) { Remove-Item $f -Force -ErrorAction SilentlyContinue; $removed++ }
+# Recheck every file at removal. Preserve the manifest until restoration succeeds.
+$folders=@{}
+foreach ($file in $removeFiles) {
+    if ($file -ceq $PROFILE -and $manifest.backup) {
+        Set-PFInstallEntry $transaction $file $inventory.Files[$file] $manifest.backup $inventory.BackupHash
+    } else { Set-PFInstallEntry $transaction $file $inventory.Files[$file] }
+    for ($dir=[IO.Path]::GetDirectoryName($file); $dir -and $dir -cne $profileDir; $dir=[IO.Path]::GetDirectoryName($dir)) {
+        if ($dir -cne (Join-Path $profileDir 'docs')) { $folders[$dir]=$true }
+    }
 }
-Write-Host "✅ Removed $removed of $($manifest.files.Count) tracked files" -ForegroundColor Green
-
-foreach ($d in @('config', 'components', 'platform', 'windows-only', 'docs')) {
-    $p = Join-Path $manifest.installRoot $d
-    if (Test-Path $p) { Remove-Item $p -Recurse -Force -ErrorAction SilentlyContinue }
+if ($manifest.backup -and $removeFiles -notcontains $PROFILE) {
+    Set-PFInstallEntry $transaction $PROFILE '' $manifest.backup $inventory.BackupHash
 }
-
-# ── 3. Restore the backed-up profile ──────────────────────────────────────────
-if ($manifest.backup -and (Test-Path $manifest.backup)) {
-    Copy-Item $manifest.backup $manifest.profilePath -Force
-    Write-Host "♻️  Restored your previous profile" -ForegroundColor Green
+if ($inventory.ReceiptHash) { Set-PFInstallEntry $transaction $inventory.ReceiptPath $inventory.ReceiptHash }
+Set-PFInstallEntry $transaction $manifestPath $inventory.Digest
+$committed=$true
+} finally {
+    try { Close-PFInstallTransaction $transaction -Commit:$committed }
+    finally { $installLock.Dispose() }
 }
+foreach ($folder in ($folders.Keys | Sort-Object Length -Descending)) {
+    try {
+        Assert-PFInstallPath $folder
+        if (![IO.Directory]::GetFileSystemEntries($folder).Length) { [IO.Directory]::Delete($folder) }
+    } catch { Write-Warning "Kept folder: $folder" }
+}
+if ($manifest.backup) { Write-Host 'Restored the previous profile.' -ForegroundColor Green }
 
-# ── 4. Optional purge of user data ────────────────────────────────────────────
-# User data = things the USER built up (bookmarks, nav roots, saved SSH servers).
-# Kept by default: reinstalling should not cost anyone their server list.
 $navigationDataPath = if (-not [string]::IsNullOrWhiteSpace($env:POWERFLOW_DATA_HOME)) {
     $env:POWERFLOW_DATA_HOME
 } else {
@@ -211,7 +235,8 @@ if ($Purge) {
     Write-Host ""
     Write-Host "🧹 Purging user data..." -ForegroundColor Yellow
     foreach ($d in $userData) {
-        if (Test-Path $d.Path) { Remove-Item $d.Path -Force; Write-Host "  ✅ $($d.Label)" -ForegroundColor Green }
+        Assert-PFInstallPath $d.Path
+        if (Test-Path -LiteralPath $d.Path -PathType Leaf) { Remove-Item -LiteralPath $d.Path -Force -ErrorAction Stop; Write-Host "  ✅ $($d.Label)" -ForegroundColor Green }
     }
 }
 else {
@@ -222,7 +247,7 @@ else {
     }
 }
 
-Remove-Item $manifestPath -Force -ErrorAction SilentlyContinue
+
 
 Write-Host ""
 Write-Host "✅ PowerFlow uninstalled" -ForegroundColor Green

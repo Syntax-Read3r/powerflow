@@ -2,6 +2,18 @@
 
 All notable changes to PowerFlow will be documented in this file.
 
+## [5.9.3] - 2026-12-26
+
+### File, installation and Git safety
+
+**Upgrading from v5.9.2?** Run `pfw update`, review the version and confirm with `y`. Open a new PowerShell session and run `pfw new`. If the installer reports edited files, save your changes before restoring the matching release copies.
+
+- `pf`, `paste-file`, `mvf`, `mv-t` and `rn` check the files you selected, stage replacements and verify the result before retiring an original. Failed transfers explain what remains. A failed held move stays available for retry.
+- The rename picker keeps exact filenames, including spaces and brackets. Move rejects conflicting overwrite flags. Clipboard errors are reported separately from a successful command.
+- `create-next` generates empty local environment templates, ignores private files and references CI secrets. Existing projects stay unchanged. See [setup and recovery](https://github.com/Syntax-Read3r/powerflow/blob/v5.9.3/docs/installation-safety.md).
+- Updates check the selected version, archive size, SHA-256 and layout before running the bundled installer. Installation and removal check file ownership, preserve edits and record recoverable changes. Recovery option 5 opens a clean shell.
+- `git-f` previews the exact cleanup and protects ignored files and lockfiles by default. `git-next` now requires an existing lockfile and uses `npm ci`. `git-cm` verifies the selected local branch. `git-pick` copies the chosen commit hash.
+
 ## [5.9.2] - 2026-12-25
 
 ### Short commands and What’s new
@@ -3308,7 +3320,7 @@ entire `pmx` subsystem on a real host**, and both had passed a green static-chec
   newer releases were never confirmed to have created GitHub Release objects.
 
 ### Documentation
-- 📋 **`docs/instructions.md`**: added mandatory post-release verification rule to §9
+- 📋 **`docs/instructions.md`**: added mandatory post-release verification rule to `9
   and a CHANGELOG ordering convention so release drift cannot recur silently.
 
 ## [2.1.0] - 2026-05-24

@@ -12,6 +12,11 @@ The behavior checks below apply to the features affected by the release.
 
 ## 1 · Code gates (run these, don't trust memory)
 
+- [ ] Match the version in `config/PowerFlow.settings.ps1` to the standalone
+  installer pins in `install.ps1`, `install.sh` and `install-gui.sh`. Exercise
+  the archive step locally. Verify both platform adapters and `docs/git-rl`
+  are present and the planning input and session logs are absent. Check the
+  release assets have SHA-256 digests before directing users to upgrade.
 - [ ] Update `components/core/releases.json` alongside the changelog. Set the
   release version, immediate predecessor, title and feature rows. Include
   canonical syntax, runnable synthetic examples, prerequisites, safety,
@@ -96,8 +101,9 @@ The behavior checks below apply to the features affected by the release.
   versions that shipped**; date the section.
   *Incident: 3.3.2 sat as "Unreleased" for three days — which is how its failed release went unnoticed.*
 - [ ] **Session log** under `docs/log/YYYY/Month/DD Day/log-N.md`.
-- [ ] **Plan doc** (if the release implements one) — flip its status line, record
-  deviations from plan.
+- [ ] **Plan doc** (if the release implements one) — confirm it is assigned to
+  `docs/plan/vX.Y.Z/`, update its status and record deviations and verification.
+  Update `docs/plan/README.md` and retain the version folder after publication.
 
 ## 4 · The cut itself
 
@@ -130,5 +136,5 @@ The behavior checks below apply to the features affected by the release.
   <id> --failed` is the right first move for a transient.
 - [ ] **Post-release smoke** (clean container, the real user path):
   ```bash
-  curl -fsSL https://raw.githubusercontent.com/Syntax-Read3r/powerflow/main/install.sh | bash -s -- --yes
+  curl -fsSL https://github.com/Syntax-Read3r/powerflow/releases/latest/download/install.sh | bash -s -- --yes
   ```

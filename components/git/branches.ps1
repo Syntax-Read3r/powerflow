@@ -75,8 +75,10 @@ function git-branch {
 
     # Copy branch name to clipboard (clean name without remote prefix for local operations)
     $cleanBranchName = $branchName -replace '^origin/', ''
-    Copy-ToClipboard $cleanBranchName
-    Write-Host "📋 Copied branch: $cleanBranchName" -ForegroundColor Green
+    try {
+        Copy-ToClipboard $cleanBranchName
+        Write-Host "📋 Copied branch: $cleanBranchName" -ForegroundColor Green
+    } catch { Write-Host 'Clipboard copy failed. Check clipboard access.' -ForegroundColor Yellow }
 
     # Don't allow operations on current branch
     if ($isCurrent) {
@@ -261,8 +263,17 @@ function git-b {
 }
 
 function git-cm {
-    git checkout main
-    Write-Host "🔄 Switched to main branch" -ForegroundColor Cyan
+    $names=@(git branch --list --format='%(refname:short)' main master 2>$null)
+    if ($LASTEXITCODE -ne 0 -or $names.Count -ne 1 -or $names[0] -cnotin 'main','master') {
+        Write-Host 'Select a local branch explicitly. Expected exactly one of main or master.' -ForegroundColor Yellow
+        return
+    }
+    $target=$names[0]
+    git checkout --no-guess $target
+    if ($LASTEXITCODE -ne 0) { Write-Host "Checkout of $target failed." -ForegroundColor Red; return }
+    $current=git branch --show-current
+    if ($LASTEXITCODE -ne 0 -or $current -cne $target) { Write-Host 'Could not verify the current branch.' -ForegroundColor Red; return }
+    Write-Host "✅ Switched to $target" -ForegroundColor Green
 }
 
 function git-bd {
@@ -417,7 +428,7 @@ function git-c.sb {
 
 # ── pwsh-h registration ───────────────────────────────────────────────────────
 Register-PFCommand -Name 'git-b'    -Aliases @('git-branch') -Section '🎯 ENHANCED GIT WORKFLOW' -Synopsis 'interactive branch picker: switch, create, delete'
-Register-PFCommand -Name 'git-cm'   -Section '🎯 ENHANCED GIT WORKFLOW' -Synopsis 'checkout main/master, whichever exists'
+Register-PFCommand -Name 'git-cm'   -Section '🎯 ENHANCED GIT WORKFLOW' -Synopsis 'switch to main or master when exactly one exists locally'
 # `git-bD` is NOT listed as an alias any more, and must never be re-added. PowerShell function
 # names are case-insensitive, so `git-bD` and `git-bd` are the same name — declaring one as an
 # alias of the other described a distinction the language cannot make, and the force variant

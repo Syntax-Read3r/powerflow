@@ -322,30 +322,19 @@ function Invoke-GnuMove {
 
         $target = if ($destIsDir) { Join-Path $dest $item.Name } else { $dest }
 
-        # mv a.txt a.txt — do nothing rather than delete-then-move it into oblivion.
-        $targetFull = [IO.Path]::GetFullPath((Join-Path $PWD.Path $target))
-        if ($targetFull -eq $item.FullName) {
-            Write-Host "${Self}: '$s' and '$target' are the same file" -ForegroundColor Yellow
-            continue
-        }
-
-        if (Test-Path -LiteralPath $target) {
-            if ($NoClobber) {
+        try {
+            $target = Get-PFTransferPath $target
+            $destination = Get-PFTransferStamp $target -Optional
+            if ($destination.Exists -and $NoClobber) {
                 if ($ShowVerbose) { Write-Host "   skipped (exists): $target" -ForegroundColor DarkGray }
                 continue
             }
-            if (-not $Force) {
-                $confirm = Read-Host "⚠️  Overwrite '$target'? [y/N]"
-                if ($confirm -notin @('y','Y')) {
-                    Write-Host "↩ Skipped: $target" -ForegroundColor DarkGray
-                    continue
-                }
+            $original = Get-PFTransferStamp $item.FullName
+            if ($destination.Exists -and !$Force -and (Read-Host "Overwrite '$target'? [y/N]") -ne 'y') {
+                Write-Host "↩ Skipped: $target" -ForegroundColor DarkGray
+                continue
             }
-            Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction SilentlyContinue
-        }
-
-        try {
-            Move-Item -LiteralPath $item.FullName -Destination $target -Force -ErrorAction Stop
+            Invoke-PFFileTransfer $item.FullName $target $original $destination -Move -Overwrite
             Write-Host "✅ $($item.Name) " -NoNewline -ForegroundColor Green
             Write-Host "→ $target" -ForegroundColor DarkGray
         }
@@ -387,8 +376,26 @@ function mvf {
     # correct spelling, but the single-dash one is accepted so nobody's habit breaks.)
     $argv     = @()
     $detailed = $false
-    foreach ($a in $args) {
-        if ("$a" -in @('-detailed', '--detailed')) { $detailed = $true } else { $argv += "$a" }
+    # PowerShell removes a bare -- during binding. Recover its position only for a
+    # one-to-one invocation. Never evaluate command text or guess after splatting.
+    $tokens = @($args)
+    if ($MyInvocation.Statement -match '(?:^|\s)--(?:\s|$)') {
+        $ast = [Management.Automation.Language.Parser]::ParseInput($MyInvocation.Statement,[ref]$null,[ref]$null)
+        $elements = $ast.EndBlock.Statements[0].PipelineElements[0].CommandElements
+        for ($i=1; $i -lt $elements.Count; $i++) {
+            if ($elements[$i].Extent.Text -cne '--') { continue }
+            if ($elements.Count -ne $args.Count + 2) {
+                Write-Host "${self}: pass literal paths individually or use a quoted '--'" -ForegroundColor Red
+                return
+            }
+            $tokens = @($args | Select-Object -First ($i-1)) + @('--') + @($args | Select-Object -Skip ($i-1))
+            break
+        }
+    }
+    $literal = $false
+    foreach ($a in $tokens) {
+        if ("$a" -eq '--') { $literal = $true }
+        if (!$literal -and "$a" -in @('-detailed', '--detailed')) { $detailed = $true } else { $argv += "$a" }
     }
 
     $parsed = Split-GnuArgs -Argv $argv -LongMap @{
@@ -396,7 +403,11 @@ function mvf {
     }
     $paths = @($parsed.Paths)
 
-    foreach ($u in $parsed.Unknown) { Write-Host "${self}: unknown option '$u'" -ForegroundColor Yellow }
+    if ($parsed.Unknown.Count) { Write-Host "${self}: unknown option '$($parsed.Unknown -join ', ')'" -ForegroundColor Red; return }
+    if (@('i','n','f' | Where-Object { $parsed.Flags.ContainsKey($_) }).Count -gt 1) {
+        Write-Host "${self}: choose just one of --interactive, --no-clobber and --force" -ForegroundColor Red
+        return
+    }
 
     # ── 2+ paths: a real move ─────────────────────────────────────────────────
     if ($paths.Count -ge 2) {
@@ -405,7 +416,7 @@ function mvf {
         # the unambiguous one: the joined name exists AND the first word does not.
         # `mv a.txt b.txt` is unaffected, because a.txt exists.
         $joined = $paths -join ' '
-        if ((Test-Path -LiteralPath $joined) -and -not (Test-Path -LiteralPath $paths[0])) {
+        if (!$literal -and (Test-Path -LiteralPath $joined) -and -not (Test-Path -LiteralPath $paths[0])) {
             $paths = @($joined)     # fall through to the cut path below
         }
         else {
@@ -458,20 +469,24 @@ function mvf {
 
     # If we already have something in hand, inform about dropping it
     if ($script:MoveInHand) {
-        Write-Host "📦 Dropping previous file: " -NoNewline -ForegroundColor Yellow
+        Write-Host "📦 Currently holding: " -NoNewline -ForegroundColor Yellow
         Write-Host "$($script:MoveInHand.Name)" -ForegroundColor White
         Write-Host "🔄 Now preparing: " -NoNewline -ForegroundColor Cyan
         Write-Host "$fileName" -ForegroundColor White
     }
 
     # Try exact path first (absolute or relative)
-    if (Test-Path $fileName) {
+    if (Test-Path -LiteralPath $fileName) {
         if ($detailed) { Write-Host "✅ Found exact path: $fileName" -ForegroundColor Green }
-        $foundItem = Get-Item $fileName
+        try {
+            $foundItem = Get-Item -LiteralPath $fileName -Force -ErrorAction Stop
+            $stamp = Get-PFTransferStamp $foundItem.FullName
+        } catch { Write-Host "Cannot hold this item. $($_.Exception.Message)" -ForegroundColor Red; return }
         $script:MoveInHand = @{
             FullPath = $foundItem.FullName
             Name = $foundItem.Name
-            SourceDirectory = $foundItem.DirectoryName
+            SourceDirectory = Split-Path $foundItem.FullName -Parent
+            Stamp = $stamp
         }
         Write-Host "✂️  Cut file for moving: " -NoNewline -ForegroundColor Green
         Write-Host "$($foundItem.Name)" -ForegroundColor Yellow
@@ -480,13 +495,14 @@ function mvf {
         return
     }
 
+    if ($literal) { Write-Host "${self}: file not found: $fileName" -ForegroundColor Red; return }
     # === SMART SEARCH LOGIC (like nav function) ===
 
     if ($detailed) { Write-Host "`n🔍 Starting smart search in current directory..." -ForegroundColor Cyan }
 
     try {
         # Get all items in current directory
-        $allItems = Get-ChildItem -Path $currentPath -Force -ErrorAction SilentlyContinue
+        $allItems = Get-ChildItem -LiteralPath $currentPath -Force -ErrorAction SilentlyContinue
 
         if ($detailed) {
             Write-Host "Found $($allItems.Count) items in current directory" -ForegroundColor Yellow
@@ -508,7 +524,8 @@ function mvf {
             $script:MoveInHand = @{
                 FullPath = $targetItem.FullName
                 Name = $targetItem.Name
-                SourceDirectory = $targetItem.DirectoryName
+                SourceDirectory = Split-Path $targetItem.FullName -Parent
+                Stamp = Get-PFTransferStamp $targetItem.FullName
             }
             Write-Host "✂️  Cut file for moving: " -NoNewline -ForegroundColor Green
             Write-Host "$($targetItem.Name)" -ForegroundColor Yellow
@@ -528,7 +545,8 @@ function mvf {
                 $script:MoveInHand = @{
                     FullPath = $targetItem.FullName
                     Name = $targetItem.Name
-                    SourceDirectory = $targetItem.DirectoryName
+                    SourceDirectory = Split-Path $targetItem.FullName -Parent
+                    Stamp = Get-PFTransferStamp $targetItem.FullName
                 }
                 Write-Host "✂️  Cut file for moving: " -NoNewline -ForegroundColor Green
                 Write-Host "$($targetItem.Name)" -ForegroundColor Yellow
@@ -559,7 +577,8 @@ function mvf {
             $script:MoveInHand = @{
                 FullPath = $targetItem.FullName
                 Name = $targetItem.Name
-                SourceDirectory = $targetItem.DirectoryName
+                SourceDirectory = Split-Path $targetItem.FullName -Parent
+                Stamp = Get-PFTransferStamp $targetItem.FullName
             }
             Write-Host "✂️  Cut file for moving: " -NoNewline -ForegroundColor Green
             Write-Host "$($targetItem.Name)" -ForegroundColor Yellow
@@ -579,7 +598,8 @@ function mvf {
                 $script:MoveInHand = @{
                     FullPath = $targetItem.FullName
                     Name = $targetItem.Name
-                    SourceDirectory = $targetItem.DirectoryName
+                    SourceDirectory = Split-Path $targetItem.FullName -Parent
+                    Stamp = Get-PFTransferStamp $targetItem.FullName
                 }
                 Write-Host "✂️  Cut file for moving: " -NoNewline -ForegroundColor Green
                 Write-Host "$($targetItem.Name)" -ForegroundColor Yellow
@@ -614,7 +634,8 @@ function mvf {
             $script:MoveInHand = @{
                 FullPath = $targetItem.FullName
                 Name = $targetItem.Name
-                SourceDirectory = $targetItem.DirectoryName
+                SourceDirectory = Split-Path $targetItem.FullName -Parent
+                Stamp = Get-PFTransferStamp $targetItem.FullName
             }
             Write-Host "✂️  Cut file for moving: " -NoNewline -ForegroundColor Green
             Write-Host "$($targetItem.Name)" -ForegroundColor Yellow
@@ -633,7 +654,8 @@ function mvf {
                 $script:MoveInHand = @{
                     FullPath = $targetItem.FullName
                     Name = $targetItem.Name
-                    SourceDirectory = $targetItem.DirectoryName
+                    SourceDirectory = Split-Path $targetItem.FullName -Parent
+                    Stamp = Get-PFTransferStamp $targetItem.FullName
                 }
                 Write-Host "✂️  Cut file for moving: " -NoNewline -ForegroundColor Green
                 Write-Host "$($targetItem.Name)" -ForegroundColor Yellow
@@ -682,57 +704,20 @@ function mv-t {
     $sourceDir = $script:MoveInHand.SourceDirectory
     $currentDir = $PWD.Path
 
-    # Check if source file still exists
-    if (-not (Test-Path $sourceFile)) {
-        Write-Host "❌ Source file no longer exists: $fileName" -ForegroundColor Red
-        Write-Host "📁 Expected location: $sourceFile" -ForegroundColor DarkGray
-        $script:MoveInHand = $null
-        return
-    }
-
-    # Check if we're trying to move to the same directory
-    if ($sourceDir -eq $currentDir) {
-        Write-Host "⚠️ Source and destination are the same directory" -ForegroundColor Yellow
-        Write-Host "📁 Directory: $currentDir" -ForegroundColor DarkGray
-        Write-Host "💡 Navigate to a different directory first" -ForegroundColor Cyan
-        return
-    }
-
-    # Check if file already exists in destination
-    $destinationPath = Join-Path $currentDir $fileName
-    if (Test-Path $destinationPath) {
-        Write-Host "⚠️ File already exists in destination: $fileName" -ForegroundColor Yellow
-        Write-Host "📁 Destination: $currentDir" -ForegroundColor DarkGray
-
-        $choice = Read-Host "Overwrite existing file? (y/n)"
-        if ($choice -ne 'y' -and $choice -ne 'Y') {
-            Write-Host "↩ Move operation cancelled" -ForegroundColor DarkGray
+    try {
+        $destinationPath = Join-PFTransferLeaf $currentDir $fileName
+        $destination = Get-PFTransferStamp $destinationPath -Optional
+        $original = $script:MoveInHand.Stamp
+        if (!$original) { throw 'Cut this file again to verify its identity.' }
+        if ($destination.Exists -and $original.Id -ceq $destination.Id) {
+            Write-Host 'Source and destination are the same. Navigate to a different directory first.' -ForegroundColor Yellow
             return
         }
-    }
-
-    # ── Perform the move ──────────────────────────────────────────────────────
-    #
-    # -ErrorAction Stop IS THE WHOLE FIX. Move-Item's failures are NON-TERMINATING by
-    # default, so without it a failed move never reaches the catch below — execution walks
-    # straight into the green "MOVE COMPLETED" banner and then clears $script:MoveInHand.
-    # The user is told the file moved, the file has not moved, and the cut they were holding
-    # is gone. Measured: a Move-Item onto an existing path writes an error to the stream and
-    # returns; `try/catch` around it never fires.
-    #
-    # The catch's own advice — "The file is still held" — was therefore true only in the one
-    # case where it could not print.
-    #
-    # The move is then VERIFIED by reading the filesystem back rather than trusting a silent
-    # return, which is the house rule for anything that changes state.
-    try {
-        Move-Item -Path $sourceFile -Destination $currentDir -Force -ErrorAction Stop
-
-        $landed = Join-Path $currentDir $fileName
-        if (-not (Test-Path -LiteralPath $landed)) {
-            throw "Move reported no error, but nothing arrived at $landed"
+        if ($destination.Exists -and (Read-Host "Overwrite '$destinationPath'? (y/N)") -ne 'y') {
+            Write-Host '↩ Move cancelled' -ForegroundColor DarkGray
+            return
         }
-
+        Invoke-PFFileTransfer $sourceFile $destinationPath $original $destination -Move -Overwrite
         # Success message
         Write-Host ""
         Write-Host "╭─ ✅ MOVE COMPLETED ─────────────────────────────────────────────────╮" -ForegroundColor Green

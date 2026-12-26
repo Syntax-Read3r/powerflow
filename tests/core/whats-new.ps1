@@ -26,12 +26,13 @@ $script:POWERFLOW_VERSION='dev'
 Assert-Core ((Get-CoreOutput { pfw new }) -match 'no release history') 'development build'
 
 $data=Get-Content -Raw -LiteralPath (Join-Path $repo 'components/core/releases.json') | ConvertFrom-Json
-$feature=$data.releases[0].features[0]
+$feature=($data.releases | Where-Object version -eq '5.9.2').features[0]
+Assert-Core ((Get-CoreOutput { pfw new 5.9.3 }) -match 'Fixes and improvements') 'maintenance release remains available offline'
 $feature.commands[0].description="`e[31mred`e[0m`n`u{202e}text"
 $feature.commands[0].example='$(pmx console) ; pmx'
 $feature.commands[1].syntax='pfw    update'
 $data.retired=@('powerflow.recovery')
-$data.releases+=@{version='5.10.0';previous='5.9.2';title='Maintenance';fixesOnly=$true;features=@()}
+$data.releases+=@{version='5.10.0';previous='5.9.3';title='Maintenance';fixesOnly=$true;features=@()}
 $source=@{json=($data | ConvertTo-Json -Depth 10)}
 function Get-Content { $source.json }
 $unsafe=Get-CoreOutput { pfw new 5.9.2 }
@@ -39,7 +40,7 @@ Assert-Core ($unsafe.Contains('$(pmx console) ; pmx') -and $unsafe -notmatch '[\
 $fix=Get-CoreOutput { Show-PFUpgradeSummary -From 5.9.2 -To 5.10.0 -Automatic }
 Assert-Core ($fix -match 'Fixes and improvements' -and $fix -notmatch '\n') 'one-line explicit fixes'
 Assert-Core ((Get-CoreOutput { Show-PFUpgradeSummary -From 5.9.1 -To 5.10.0 }) -match 'pfw new') 'numeric ordering across minor versions'
-$data.releases[0].features[0].commands[0].PSObject.Properties.Remove('description')
+$feature.commands[0].PSObject.Properties.Remove('description')
 $source.json=$data | ConvertTo-Json -Depth 10
 $partial=Get-CoreOutput { Show-PFUpgradeSummary -From 5.8.0 -To 5.9.2 }
 Assert-Core ($partial -match 'incomplete' -and $partial -match 'pmx id' -and $partial -notmatch 'pfw update') 'malformed release leaves other history readable'

@@ -67,7 +67,7 @@ function Show-PFGitHubRepositoryAction {
     $repository = $Model.Repository
     Show-PFGitHubDetails $Model
     # Preserve the original browser's automatic URL copy, but review is explicit.
-    if (-not $Review) { Copy-ToClipboard $repository.html_url }
+    if (-not $Review) { try { Copy-ToClipboard $repository.html_url } catch { Write-Host 'Clipboard copy failed. Check clipboard access.' -ForegroundColor Yellow } }
     Write-Host '  1. Clone repository' -ForegroundColor DarkGray
     if ($Org) {
         Write-Host "  2. Clone all $($OrgModels.Count) displayed repositories into ./$Org/" -ForegroundColor DarkGray
@@ -94,7 +94,7 @@ function Show-PFGitHubRepositoryAction {
             else { Write-PFFailure "Clone failed (exit $cloneExit)." -Hint 'Check the Git output above.' }
         }
         '2' { Open-Url $repository.html_url }
-        '3' { Copy-ToClipboard $repository.ssh_url }
+        '3' { try { Copy-ToClipboard $repository.ssh_url } catch { Write-Host 'Clipboard copy failed. Check clipboard access.' -ForegroundColor Yellow } }
         '4' {
             if ($Review) { Show-PFGitHubDetails $Model; return }
             # Three independent confirmations, as in the original browser.
@@ -114,7 +114,7 @@ function Show-PFGitHubRepositoryAction {
                 Write-Host "Repository '$(Format-PFGitHubText $Model.FullName)' was permanently deleted." -ForegroundColor Red
             } catch { Write-PFFailure 'Could not delete repository.' -Hint (Get-PFGitHubError $_) }
         }
-        '5' { Copy-ToClipboard $repository.html_url }
+        '5' { try { Copy-ToClipboard $repository.html_url } catch { Write-Host 'Clipboard copy failed. Check clipboard access.' -ForegroundColor Yellow } }
         '6' {
             if ($Model.PagesUrl) { Open-Url $Model.PagesUrl }
             else { Write-PFFailure 'No confirmed Pages URL is available.' }

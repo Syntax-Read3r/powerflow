@@ -13,10 +13,10 @@ function Test-ClipboardSupport { return $true }
 function Copy-ToClipboard {
     param([Parameter(Mandatory, ValueFromPipeline)][AllowEmptyString()][string]$Value)
     process {
-        Set-Clipboard -Value $Value
+        Set-Clipboard -Value $Value -ErrorAction Stop
     }
 }
 
 function Get-FromClipboard {
-    return (Get-Clipboard -ErrorAction SilentlyContinue)
+    return (Get-Clipboard -Raw -ErrorAction Stop)
 }

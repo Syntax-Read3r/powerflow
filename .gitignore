@@ -21,3 +21,6 @@ pull_*.log
 /docs/plan/v5.4.0/PowerFlow-*-START-HERE.md
 /docs/plan/v5.4.0/PowerFlow-VM-Autostart.patch
 /docs/plan/v5.4.0/PRIVATE/
+
+# Local audit handoff, never a release input.
+/docs/plan/PowerFlow-v5.9.3-v5.9.5-Planning.zip

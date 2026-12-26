@@ -11,7 +11,7 @@ function Get-CoreOutput {
     (& $Operation 6>&1) -join "`n"
 }
 
-foreach ($suite in 'pfw-routing','update-confirmation','whats-new','upgrade-state','release-catalogue') {
+foreach ($suite in 'release-source','installation-inventory','installation-recovery','project-templates','pfw-routing','update-confirmation','whats-new','upgrade-state','release-catalogue') {
     & {
         $script:PowerFlowRoot=$repo
         $script:PowerFlowOS=if ($IsWindows) { 'windows' } else { 'linux' }

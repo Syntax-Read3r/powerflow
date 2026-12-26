@@ -7,3 +7,5 @@
 #              default in pull requests.
 docs/log/**/session-raw.jsonl   -diff -merge linguist-generated
 platform/linux/first-boot/*.sh text eol=lf
+/install.sh text eol=lf
+/install-gui.sh text eol=lf

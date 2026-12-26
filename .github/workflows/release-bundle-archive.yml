@@ -51,7 +51,16 @@ jobs:
             "CHANGELOG.md",
             "README.md"
           )
-          if (Test-Path "docs") { $paths += "docs" }
+          # Ship reviewed documentation and runtime release templates only.
+          $docs = Join-Path $env:RUNNER_TEMP 'powerflow-package/docs'
+          New-Item -ItemType Directory -Path $docs -Force | Out-Null
+          Copy-Item -LiteralPath 'docs/git-rl' -Destination $docs -Recurse
+          foreach ($name in 'feature-idrack','feature-pmx','features','git-rl-project-setup',
+              'installation','installation-safety','proxmox','proxmox-guest','proxmox-resource-pools',
+              'release-help','troubleshooting','yubikey') {
+            Copy-Item -LiteralPath "docs/$name.md" -Destination $docs -ErrorAction Stop
+          }
+          $paths += $docs
 
           foreach ($p in @("platform", "windows-only", "components", "config")) {
             if (-not (Test-Path $p)) { Write-Error "❌ Required path missing from the bundle: $p"; exit 1 }
@@ -59,6 +68,13 @@ jobs:
 
           Compress-Archive -Path $paths -DestinationPath $zipName -Force
 
+          $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $zipName))
+          try {
+            $names = @($archive.Entries.FullName -replace '\\','/')
+            if ($names -match '^docs/(plan|log|agent-memory)/|\.zip$' -or $names -notcontains 'docs/git-rl/README.md') {
+              throw 'Unexpected distribution contents.'
+            }
+          } finally { $archive.Dispose() }
           $size = (Get-Item $zipName).Length / 1KB
           Write-Host "✅ Created $zipName ($([math]::Round($size, 1)) KB)"
 

@@ -17,6 +17,19 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INSTALL_SH="${HERE}/install.sh"
+STAGE=""
+cleanup_installer() {
+    if [[ -n "${LOG:-}" ]]; then rm -f -- "$LOG"; fi
+    if [[ -n "$STAGE" ]]; then rm -f -- "$STAGE/install.sh"; rmdir -- "$STAGE"; fi
+}
+LOG=""
+trap cleanup_installer EXIT
+if [[ ! -f "$INSTALL_SH" || ! -d "$HERE/components" || ! -d "$HERE/platform" ]]; then
+    # A downloaded standalone launcher must use its matching release.
+    STAGE="$(mktemp -d)"
+    INSTALL_SH="$STAGE/install.sh"
+    curl --proto '=https' --proto-redir '=https' -fsSL https://github.com/Syntax-Read3r/powerflow/releases/download/v5.9.3/install.sh -o "$INSTALL_SH"
+fi
 
 # ── Pick a dialog toolkit ─────────────────────────────────────────────────────
 GUI=""
@@ -29,7 +42,8 @@ if [[ -z "$GUI" ]]; then
     echo "⚠️  No graphical dialog tool found (zenity / kdialog / yad)."
     echo "   Falling back to the terminal installer."
     echo ""
-    exec bash "$INSTALL_SH" "$@"
+    bash "$INSTALL_SH" "$@"
+    exit 0
 fi
 
 # ── Thin wrappers over the three toolkits ─────────────────────────────────────
@@ -115,7 +129,7 @@ INSTALL_ARGS+=(--login-shell "$LOGIN_MODE")
 # install.sh needs sudo for the package manager. pkexec gives a graphical prompt
 # when available; otherwise the terminal sudo prompt still works.
 LOG="$(mktemp)"
-trap 'rm -f "$LOG"' EXIT
+result=0
 
 run_install() {
     # An ARRAY, not "--yes $FLAGS". A flag whose value contains a space (or none at
@@ -127,20 +141,20 @@ run_install() {
 case "$GUI" in
     zenity)
         run_install | zenity --progress --pulsate --auto-close --width=520 \
-            --title="Installing PowerFlow" --text="Installing…" || true
+            --title="Installing PowerFlow" --text="Installing…" || result=$?
         ;;
     yad)
         run_install | yad --progress --pulsate --auto-close --width=520 \
-            --title="Installing PowerFlow" --text="Installing…" || true
+            --title="Installing PowerFlow" --text="Installing…" || result=$?
         ;;
     kdialog)
         # kdialog has no streaming progress widget; run it and report at the end.
-        run_install >/dev/null 2>&1 || true
+        run_install >/dev/null 2>&1 || result=$?
         ;;
 esac
 
 # ── 4. Report ─────────────────────────────────────────────────────────────────
-if grep -q "PowerFlow v.* installed" "$LOG" 2>/dev/null; then
+if [[ "$result" -eq 0 ]] && grep -q "PowerFlow v.* installed" "$LOG" 2>/dev/null; then
     gui_info "<b>✅ PowerFlow installed.</b>
 
 Open a terminal and run:

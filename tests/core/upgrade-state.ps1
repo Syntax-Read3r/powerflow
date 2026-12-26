@@ -32,10 +32,12 @@ try {
     Assert-Core ($first.version -eq $installed -and !$first.lastUpgrade -and $first.backup) 'first installation and backup'
     Assert-Core (@($first.files -match 'components[\\/]core[\\/]releases.json$').Count -eq 1) 'catalogue packaged'
     $first.version='5.9.1'
-    $first.PSObject.Properties.Remove('installId')
-    $first.dependencies=@(@{name='test-tool';installedByPowerFlow=$true})
+    # Simulate an earlier install while retaining the validated inventory.
+    $first.dependencies=@(@{name='fzf';installedByPowerFlow=$true})
     $first.optionalDependencies=@(@{name='optional';installedByPowerFlow=$true})
     Write-PFUpgradeFile $manifestPath ($first | ConvertTo-Json -Depth 8)
+    . "$repo/platform/common/installation-inventory.ps1"
+    [IO.File]::WriteAllText((Join-Path $root '.powerflow-ownership.sha256'),(Get-PFOwnershipDigest $first))
     $raw=[IO.File]::ReadAllText($settings).Replace($installed,'5.9.1') -replace 'CHECK_PROFILE_UPDATES = \$true','CHECK_PROFILE_UPDATES = $false'
     [IO.File]::WriteAllText($settings,$raw)
     $failed=$false
@@ -44,7 +46,7 @@ try {
     Install-TestBuild $installed
     $upgraded=Get-PFInstalledManifest
     Assert-Core ($upgraded.lastUpgrade.from -eq '5.9.1' -and $upgraded.lastUpgrade.to -eq $installed -and
-        (Test-PFUpgradePending $upgraded $storage)) 'legacy manifest migration'
+        (Test-PFUpgradePending $upgraded $storage)) 'prior version upgrade'
     Assert-Core ($upgraded.backup -eq $first.backup -and (Get-Content $upgraded.backup) -eq '# initial test profile' -and
         $upgraded.dependencies[0].installedByPowerFlow -and $upgraded.optionalDependencies[0].installedByPowerFlow -and
         [IO.File]::ReadAllText($settings).Contains('CHECK_PROFILE_UPDATES = $false')) 'ownership, original backup and preference'

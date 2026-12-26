@@ -38,14 +38,156 @@ param(
     [switch]$YubiKey,
     [string]$Prefix,
     [ValidateSet('windows', 'linux', 'auto')][string]$Platform = 'auto',
-    [string]$ExpectedVersion
+    [string]$ExpectedVersion,
+    [switch]$ReleaseFunctionsOnly,
+    [string]$StageRoot
 )
+
+# This bootstrap is also the updater's verifier. The installed profile loads only
+# these definitions when resolving an update, never an installer from a moving branch.
+function Get-PFReleaseSelection {
+    param([string]$Version)
+    if ($Version -cnotmatch '\A(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8})\z') { throw 'Invalid release version.' }
+    $repoName='Syntax-Read3r/powerflow'
+    $metadata=Invoke-RestMethod -Uri "https://api.github.com/repos/$repoName/releases/tags/v$Version" -MaximumRedirection 0 -TimeoutSec 15 -ErrorAction Stop
+    $fileName="powerflow-v$Version.zip"
+    $url="https://github.com/$repoName/releases/download/v$Version/$fileName"
+    $assets=@($metadata.assets | Where-Object name -EQ $fileName)
+    if ($metadata.tag_name -isnot [string] -or $metadata.assets -isnot [array] -or $metadata.tag_name -cne "v$Version" -or $metadata.draft -isnot [bool] -or $metadata.draft -or
+        $metadata.prerelease -isnot [bool] -or $metadata.prerelease -or "$($metadata.id)" -cnotmatch '^[1-9]\d*$' -or
+        !$metadata.published_at -or $assets.Count -ne 1) { throw 'A unique published release could not be verified.' }
+    $asset=$assets[0]
+    if ($asset.name -isnot [string] -or $asset.browser_download_url -isnot [string] -or $asset.name -cne $fileName -or $asset.state -cne 'uploaded' -or $asset.browser_download_url -cne $url -or
+        "$($asset.id)" -cnotmatch '^[1-9]\d*$' -or "$($asset.size)" -cnotmatch '^[1-9]\d{0,8}$' -or
+        $asset.size -gt 128MB -or $asset.digest -isnot [string] -or $asset.digest -cnotmatch '\Asha256:[a-fA-F0-9]{64}\z') {
+        throw 'The release asset or trusted SHA-256 digest is missing or invalid. No installation attempted.'
+    }
+    [pscustomobject]@{Version=$Version;ReleaseId=$metadata.id;AssetId=$asset.id;Url=$url;Size=[long]$asset.size;Hash=$asset.digest.Substring(7)}
+}
+
+function Save-PFReleaseArchive {
+    param($Selection,[string]$Path)
+    $handler=[Net.Http.HttpClientHandler]::new()
+    $handler.AllowAutoRedirect=$false
+    $client=[Net.Http.HttpClient]::new($handler)
+    $client.DefaultRequestHeaders.UserAgent.ParseAdd('PowerFlow-installer')
+    $client.MaxResponseContentBufferSize=$Selection.Size
+    $uri=[uri]$Selection.Url
+    try {
+        for ($n=0;$n -lt 4;$n++) {
+            if ($uri.Scheme -cne 'https' -or !$uri.IsDefaultPort -or $uri.UserInfo -or
+                $uri.Host -notin 'github.com','release-assets.githubusercontent.com','objects.githubusercontent.com') { throw 'Unexpected download destination.' }
+            $response=$client.GetAsync($uri).GetAwaiter().GetResult()
+            try {
+                if ([int]$response.StatusCode -in 301,302,303,307,308) {
+                    $uri=[uri]::new($uri,$response.Headers.Location)
+                    continue
+                }
+                if ([int]$response.StatusCode -ne 200) { throw 'Release download failed.' }
+                $bytes=$response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()
+                if ($bytes.Length -ne $Selection.Size) { throw 'Incomplete download.' }
+                [IO.File]::WriteAllBytes($Path,$bytes)
+                return
+            } finally { $response.Dispose() }
+        }
+        throw 'Too many release redirects.'
+    } catch { throw 'Could not securely download the selected PowerFlow archive.' }
+    finally { $client.Dispose() }
+}
+
+function Expand-PFVerifiedRelease {
+    param($Selection,[string]$Archive,[string]$Destination)
+    $ErrorActionPreference='Stop'
+    if ($Selection.Hash -notmatch '\A[0-9a-f]{64}\z' -or
+        (Get-Item -LiteralPath $Archive).Length -ne $Selection.Size -or
+        (Get-FileHash -LiteralPath $Archive -Algorithm SHA256).Hash -ine $Selection.Hash) { throw 'Release archive size or SHA-256 mismatch.' }
+    if (Test-Path -LiteralPath $Destination) { throw 'Release staging folder already exists.' }
+    $zip=[IO.Compression.ZipFile]::OpenRead($Archive)
+    try {
+        $seen=@{}
+        $length=0L
+        if ($zip.Entries.Count -gt 10000) { throw 'Release contains too many entries.' }
+        foreach ($entry in $zip.Entries) {
+            $name=$entry.FullName.Replace('\','/')
+            $key=$name.TrimEnd('/')
+            $kind=($entry.ExternalAttributes -shr 16) -band 0xF000
+            if (!$key -or $key -match '(^/|//|(^|/)\.{1,2}(/|$)|[. ](/|$)|[:*?"<>|\x00-\x1f]|(^|/)(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|/|$))' -or
+                $seen.ContainsKey($key) -or $kind -notin 0,0x4000,0x8000 -or ($entry.ExternalAttributes -band 0x400)) {
+                throw 'Unsafe or duplicate archive entry.'
+            }
+            $length+=$entry.Length
+            if ($entry.Length -gt 64MB -or $length -gt 256MB) { throw 'Release expansion limit exceeded.' }
+            $seen[$key]=$true
+        }
+        foreach ($required in 'install.ps1','uninstall.ps1','Microsoft.PowerShell_profile.ps1','config/PowerFlow.settings.ps1',
+            'platform/common/legacy-installation.json','docs/git-rl/README.md','components/files/replacement.ps1',
+            'platform/linux/adapters/file-replacement.ps1','platform/windows/adapters/file-replacement.ps1',
+            'platform/common/installation-inventory.ps1','platform/common/powerflow-update.ps1','components/core/releases.json') {
+            if (!$seen.ContainsKey($required)) { throw "Incomplete release. Missing $required" }
+        }
+        [IO.Compression.ZipFileExtensions]::ExtractToDirectory($zip,$Destination)
+    } finally { $zip.Dispose() }
+    $settings=Get-Content -LiteralPath (Join-Path $Destination 'config/PowerFlow.settings.ps1')
+    $versions=@($settings | Where-Object { $_ -match '^\s*\$script:POWERFLOW_VERSION\s*=' })
+    $catalogue=Get-Content -Raw -LiteralPath (Join-Path $Destination 'components/core/releases.json') | ConvertFrom-Json
+    $release=@($catalogue.releases | Where-Object version -CEQ $Selection.Version)
+    if ($versions.Count -ne 1 -or $versions[0].Trim() -cne ('$script:POWERFLOW_VERSION = "'+$Selection.Version+'"') -or
+        $catalogue.schema -ne 1 -or $catalogue.releases -isnot [array] -or $catalogue.retired -isnot [array] -or
+        $release.Count -ne 1 -or $release[0].title -isnot [string] -or !$release[0].title -or
+        $release[0].previous -notmatch '^\d+\.\d+\.\d+$' -or [version]$release[0].previous -ge [version]$Selection.Version -or
+        $release[0].features -isnot [array] -or (!$release[0].features.Count -ne [bool]$release[0].fixesOnly)) {
+        throw 'Release version or offline catalogue mismatch.'
+    }
+}
+
+function Invoke-PFReleaseInstall {
+    param($Selection,[string]$Target,[switch]$AssumeYes,[switch]$SkipDeps,[switch]$OfferKey,[string]$StageRoot)
+    $ErrorActionPreference='Stop'
+    if (!$StageRoot) { $StageRoot=[IO.Path]::GetTempPath() }
+    $tmp=Join-Path $StageRoot ('powerflow-update-'+[guid]::NewGuid().ToString('N'))
+    [void](New-Item -ItemType Directory -Path $tmp -ErrorAction Stop)
+    try {
+        if ($IsLinux) {
+            & (Get-Command chmod -CommandType Application -ErrorAction Stop)[0].Source 700 -- $tmp
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot make the release staging directory private.' }
+        }
+        $archive=Join-Path $tmp 'release.zip'
+        $tree=Join-Path $tmp 'verified'
+        Save-PFReleaseArchive $Selection $archive
+        Expand-PFVerifiedRelease $Selection $archive $tree
+        $installer=Join-Path $tree 'install.ps1'
+        $engine=(Get-Command pwsh -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+        $arguments=@('-NoProfile')
+        if ($Target) { $arguments+='-NonInteractive' }
+        $arguments+=@('-File',$installer,'-Prefix',$tree)
+        if ($Target) { $arguments+=@('-ExpectedVersion',$Target) }
+        if ($AssumeYes) { $arguments+='-Yes' }
+        if ($SkipDeps) { $arguments+='-NoDeps' }
+        if ($OfferKey) { $arguments+='-YubiKey' }
+        & $engine @arguments | ForEach-Object { Write-Host $_ }
+        return $LASTEXITCODE
+    } finally {
+        Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+if ($ReleaseFunctionsOnly) { return }
 
 $ErrorActionPreference = "Stop"
 $REPO = "Syntax-Read3r/powerflow"
 
 if ($Force) { $Yes = $true }   # -Force kept for backward compatibility
 
+if (!$Prefix -and (!$PSScriptRoot -or !(Test-Path -LiteralPath (Join-Path $PSScriptRoot 'components')))) {
+    # A standalone bootstrap is pinned to the release that shipped it.
+    $bootstrapVersion='5.9.3'
+    if ($ExpectedVersion -and $ExpectedVersion -cne $bootstrapVersion) { throw 'The selected release does not match this bootstrap.' }
+    $selected=Get-PFReleaseSelection $bootstrapVersion
+    $code=Invoke-PFReleaseInstall $selected $ExpectedVersion -AssumeYes:$Yes -SkipDeps:$NoDeps -OfferKey:$YubiKey -StageRoot $StageRoot
+    if ($code -ne 0) { throw "Verified installer failed (exit $code)." }
+    return
+}
+if ($Prefix -and !(Test-Path -LiteralPath (Join-Path $Prefix 'components') -PathType Container)) { throw 'Invalid explicit installation source.' }
 if (!$ExpectedVersion) {
     Write-Host ""
     Write-Host "🚀 PowerFlow Installation" -ForegroundColor Cyan
@@ -77,7 +219,7 @@ if (!$ExpectedVersion) { Write-Host "📁 Install location: $profileDir" -Foregr
 
 # A PowerFlow install writes this. Its presence means the profile on disk is OURS.
 $manifestPath     = Join-Path $profileDir '.powerflow-manifest.json'
-$alreadyInstalled = Test-Path $manifestPath
+$alreadyInstalled = Test-Path -LiteralPath $manifestPath
 $previousManifest = $null
 if ($alreadyInstalled) {
     try {
@@ -114,12 +256,12 @@ if (Test-Path $profilePath) {
             Write-Host ""
             Write-Host "   curl -fsSL <install.sh url> | bash -s -- --yes" -ForegroundColor Cyan
             Write-Host ""
-            exit 1
+            throw "Installation requires explicit consent."
         }
 
         if ((Read-Host "Overwrite it? (y/n)") -ne 'y') {
             Write-Host "❌ Installation cancelled" -ForegroundColor Red
-            exit 1
+            throw "Installation cancelled."
         }
     }
 }
@@ -139,29 +281,6 @@ if (-not (Test-Path $profileDir)) {
 # pointing at the ORIGINAL pre-PowerFlow backup recorded in the existing manifest —
 # which may legitimately be $null, meaning the user had no profile to begin with.
 
-$backup = $null
-if (Test-Path $profilePath) {
-    if ($alreadyInstalled) {
-        try {
-            $backup = $previousManifest.backup
-        } catch {
-            $backup = $null
-        }
-        if ($backup -and (Test-Path $backup)) {
-            if (!$ExpectedVersion) { Write-Host "💾 Reinstall — keeping your original backup: $(Split-Path $backup -Leaf)" -ForegroundColor Yellow }
-        } else {
-            $backup = $null
-        }
-    }
-    else {
-        $stamp  = Get-Date -Format 'yyyyMMdd-HHmmss'
-        $backup = "$profilePath.powerflow-backup.$stamp"
-        Copy-Item $profilePath $backup -Force
-        Write-Host "💾 Backed up existing profile -> $(Split-Path $backup -Leaf)" -ForegroundColor Yellow
-    }
-}
-
-# ── Source: local tree if we have one, else download ──────────────────────────
 $tempDir = $null
 if ($Prefix -and (Test-Path (Join-Path $Prefix 'components'))) {
     $source = $Prefix
@@ -176,34 +295,23 @@ elseif ($PSScriptRoot -and (Test-Path (Join-Path $PSScriptRoot 'components'))) {
     $source = $PSScriptRoot
     if (!$ExpectedVersion) { Write-Host "📦 Installing from: $source (local checkout)" -ForegroundColor White }
 }
-else {
-    if (!$ExpectedVersion) { Write-Host "⬇️  Downloading PowerFlow..." -ForegroundColor Yellow }
-    $tempDir = Join-Path ([System.IO.Path]::GetTempPath()) "powerflow-$(Get-Random)"
-    New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
-    $zip = Join-Path $tempDir 'powerflow.zip'
-
-    Invoke-WebRequest -Uri "https://github.com/$REPO/archive/refs/heads/main.zip" -OutFile $zip
-    Expand-Archive -Path $zip -DestinationPath $tempDir -Force
-    $source = (Get-ChildItem -Path $tempDir -Directory -Filter 'powerflow-*' | Select-Object -First 1).FullName
-
-    if (-not $source) {
-        Write-Host "❌ Unexpected archive layout." -ForegroundColor Red
-        exit 1
-    }
-    if (!$ExpectedVersion) { Write-Host "✅ Downloaded" -ForegroundColor Green }
-}
+else { throw 'No verified installation source.' }
 
 # Read the staged source, even under an installer scriptblock with no script root.
 # The installed adapters can be absent or from the release we are replacing.
 if ((Get-Item -LiteralPath $source).FullName -eq (Get-Item -LiteralPath $profileDir).FullName) {
     throw 'Choose a separate source directory so the installer cannot replace its own source.'
 }
+$source=(Get-Item -LiteralPath $source -ErrorAction Stop).FullName
+. (Join-Path $source 'platform/common/installation-inventory.ps1')
 . (Join-Path $source "platform/$Platform/adapters/locations.ps1")
 . (Join-Path $source 'platform/common/powerflow-update.ps1')
 $storage=Get-PFUpgradeStorage $profileDir
 $installLock=Enter-PFUpgradeLock $storage
 if (!$installLock) { throw 'Another PowerFlow installation or startup is finishing. Retry shortly.' }
 try {
+$transaction=$null
+$committed=$false
 $stagedVersion=Get-PFSettingsVersion $source
 if (!$stagedVersion -or $stagedVersion -match '[\p{C}\p{Zl}\p{Zp}]' -or !(Test-PFUpdateFiles $source)) {
     throw 'Incomplete PowerFlow source. No profile files were replaced.'
@@ -218,6 +326,9 @@ if ($alreadyInstalled -ne (Test-Path -LiteralPath $manifestPath) -or
 }
 if ($ExpectedVersion -and $alreadyInstalled -and !$priorInstall) {
     throw 'The existing profile and its manifest disagree. Run pwsh-recovery before retrying.'
+}
+if ($priorInstall -and (Test-PFReleaseVersion $priorInstall.version) -and [version]$priorInstall.version -gt [version]$stagedVersion) {
+    throw 'A newer PowerFlow version is already installed. Refusing to downgrade.'
 }
 if ($ExpectedVersion -and $priorInstall -and (Test-PFReleaseVersion $priorInstall.version) -and
     [version]$priorInstall.version -ge [version]$ExpectedVersion) {
@@ -241,58 +352,71 @@ if (!$ExpectedVersion) {
     Write-Host "📂 Installing components..." -ForegroundColor Yellow
 }
 
+$inventory=Get-PFInstallationInventory $profileDir $Platform -ForInstall
+if ($alreadyInstalled -and (!$priorInstall -or $inventory.Record.installId -cne $previousManifest.installId)) {
+    throw 'Installation identity or settings disagree with the manifest. Restore the matching files before retrying.'
+}
+# Carry ownership only from the record verified under the installation lock.
+$previousManifest=$inventory.Record
+$manifestHash=$inventory.Digest
+$backup=$inventory.Record.backup
+$transaction=$null
+$committed=$false
 $installedFiles = New-Object System.Collections.Generic.List[string]
+$hashes=[ordered]@{}
+$inputs=[ordered]@{}
+foreach ($relative in 'Microsoft.PowerShell_profile.ps1','install.ps1','uninstall.ps1') {
+    $inputs[$relative]=Join-Path $source $relative
+}
+foreach ($dir in 'config','components','platform','windows-only','docs/git-rl') {
+    $src=Join-Path $source $dir
+    if (!(Test-Path -LiteralPath $src -PathType Container)) { throw "Missing distribution folder: $dir" }
+    foreach ($f in Get-ChildItem -LiteralPath $src -File -Recurse -Force) {
+        $key=$dir+'/'+$f.FullName.Substring($src.Length+1).Replace([IO.Path]::DirectorySeparatorChar,'/')
+        if ($inputs.Contains($key)) { throw "Ambiguous file: $key" }
+        $inputs[$key]=$f.FullName
+    }
+}
+$previousHashes=@{}
+foreach ($relative in $inputs.Keys) {
+    $dest=Join-Path $profileDir $relative
+    $null=Get-PFOwnedRelativePath $profileDir $dest
+    Assert-PFInstallPath $inputs[$relative]
+    $hashes[$relative]=Get-PFInstallHash $inputs[$relative]
+    $installedFiles.Add($dest)
+    if ($inventory.Files.ContainsKey($dest)) {
+        if ($inventory.Changed -contains $dest -and $relative -ne 'config/PowerFlow.settings.ps1') {
+            throw "An installed file was edited. Preserve your edits and restore the original before upgrading: $relative"
+        }
+        $previousHashes[$dest]=$inventory.Files[$dest]
+    } elseif (Test-Path -LiteralPath $dest) {
+        if ($dest -cne $profilePath -or $alreadyInstalled) { throw "Unowned file preserved: $dest" }
+        $previousHashes[$dest]=Get-PFInstallHash $dest
+        $stamp=Get-Date -Format 'yyyyMMdd-HHmmss'
+        $backup="$profilePath.powerflow-backup.$stamp-$([guid]::NewGuid().ToString('N'))"
+        [IO.File]::Copy($profilePath,$backup,$false)
+        if ((Get-PFInstallHash $backup) -cne $previousHashes[$dest]) { throw 'Profile backup verification failed.' }
+    }
+}
+$transaction=Start-PFInstallTransaction $profileDir
+$settingsKey='config/PowerFlow.settings.ps1'
+$stagedSettings=Join-Path $transaction.Dir 'settings'
+[IO.File]::Copy($inputs[$settingsKey],$stagedSettings,$false)
 
-Copy-Item (Join-Path $source 'Microsoft.PowerShell_profile.ps1') $profilePath -Force
-$installedFiles.Add($profilePath)
-
-# ------------------------------------------------------------------------------
-# Capture the user's settings BEFORE the copy wipes config/
-# ------------------------------------------------------------------------------
-# config/ is deleted and replaced wholesale below, which is right for code — a stale
-# component left behind is worse than a missing one. But config/PowerFlow.settings.ps1 is
-# not code: `pwsh-reminders` and the update prompt REWRITE IT IN PLACE to persist what the
-# user chose (components/core/version.ps1). So turning update reminders off, then
-# upgrading, silently turned them back on, with nothing on screen to say why.
-#
-# The names are DERIVED from the two files rather than kept in a list here. A hand-kept
-# list is a rule that depends on remembering, and this repository has already had one drift
-# five names behind reality; a setting added later would simply not be preserved, and
-# nobody would find out until they had lost it.
-#
-# Only values the user actually CHANGED are carried over: if the old file matches the new
-# default, there is nothing to preserve, and a new release is free to change that default.
+# Carry forward the user's preferences into the staged settings, never into the release source.
 $preserved = @{}
 $settingsRelative = Join-Path 'config' 'PowerFlow.settings.ps1'
 $existingSettings = Join-Path $profileDir $settingsRelative
-if (Test-Path $existingSettings) {
-    foreach ($line in (Get-Content $existingSettings)) {
+if ((Test-Path -LiteralPath $existingSettings) -and (!$inventory -or $inventory.Changed -contains $existingSettings)) {
+    foreach ($line in (Get-Content -LiteralPath $existingSettings)) {
         if ($line -match '^\s*\$script:([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+?)\s*$') {
             $preserved[$Matches[1]] = $Matches[2]
         }
     }
 }
 
-foreach ($dir in @('config', 'components', 'platform', 'windows-only')) {
-    $src = Join-Path $source $dir
-    if (-not (Test-Path $src)) { continue }
-
-    $dst = Join-Path $profileDir $dir
-    if (Test-Path $dst) { Remove-Item $dst -Recurse -Force }
-    Copy-Item $src $dst -Recurse -Force
-
-    Get-ChildItem $dst -Recurse -File | ForEach-Object { $installedFiles.Add($_.FullName) }
-    if (!$ExpectedVersion) { Write-Host "   ✅ $dir/" -ForegroundColor Green }
-}
-
-# ------------------------------------------------------------------------------
-# Put the user's settings back
-# ------------------------------------------------------------------------------
-# POWERFLOW_VERSION and POWERFLOW_REPO belong to the RELEASE, not the user. Carrying an old
-# version number forward would make the profile announce a version it is not, and would
-# defeat the update check that reads it.
 $releaseOwned = @('POWERFLOW_VERSION', 'POWERFLOW_REPO')
-$newSettings  = Join-Path $profileDir $settingsRelative
+$newSettings  = if ($transaction) { Join-Path $transaction.Dir 'settings' } else { Join-Path $profileDir $settingsRelative }
 if ($preserved.Count -gt 0 -and (Test-Path $newSettings)) {
     $lines   = @(Get-Content $newSettings)
     $carried = @()
@@ -314,33 +438,30 @@ if ($preserved.Count -gt 0 -and (Test-Path $newSettings)) {
         if (!$ExpectedVersion) { Write-Host "   ✅ kept your settings: $($carried -join ', ')" -ForegroundColor Green }
     }
 }
-
-# Runtime docs. `release setup` READS docs/git-rl/ at runtime to print the setup prompt and
-# write the guide into a user's project — so these are not documentation, they are a
-# dependency. Without them, release setup has to fall back to fetching from GitHub, which
-# fails offline. The rest of docs/ (logs, plans) is deliberately NOT installed.
-$docsSrc = Join-Path $source 'docs/git-rl'
-if (Test-Path $docsSrc) {
-    $docsDst = Join-Path $profileDir 'docs/git-rl'
-    if (Test-Path $docsDst) { Remove-Item $docsDst -Recurse -Force }
-    New-Item -ItemType Directory -Path $docsDst -Force | Out-Null
-    Copy-Item "$docsSrc/*" $docsDst -Recurse -Force
-
-    Get-ChildItem $docsDst -Recurse -File | ForEach-Object { $installedFiles.Add($_.FullName) }
-    if (!$ExpectedVersion) { Write-Host "   ✅ docs/git-rl/  (release setup reads these at runtime)" -ForegroundColor Green }
+if ($inventory.Changed -contains $existingSettings) {
+    # Keep comments, custom settings and private paths even if the shipped template changed.
+    $custom=[IO.File]::ReadAllText($existingSettings)
+    foreach ($key in $releaseOwned) {
+        $pattern='(?m)^[ \t]*\$script:'+$key+'[ \t]*=[^\r\n]*'
+        $replacement=[regex]::Match([IO.File]::ReadAllText($newSettings),$pattern)
+        if (!$replacement.Success -or [regex]::Matches($custom,$pattern).Count -ne 1) { throw 'Review the release-owned settings before upgrading.' }
+        $custom=[regex]::Replace($custom,$pattern,{param($match) $replacement.Value})
+    }
+    [IO.File]::WriteAllText($newSettings,$custom)
+}
+$inputs[$settingsKey]=$newSettings
+$hashes[$settingsKey]=Get-PFInstallHash $newSettings
+foreach ($relative in $inputs.Keys) {
+    $dest=Join-Path $profileDir $relative
+    if ($previousHashes[$dest] -ceq $hashes[$relative]) { continue }
+    Set-PFInstallEntry $transaction $dest $previousHashes[$dest] $inputs[$relative] $hashes[$relative]
+}
+foreach ($old in $inventory.Files.Keys) {
+    if (!$installedFiles.Contains($old) -and $inventory.Files[$old] -and $inventory.Changed -notcontains $old) {
+        Set-PFInstallEntry $transaction $old $inventory.Files[$old]
+    }
 }
 
-# uninstall.ps1 ships alongside so the profile can remove itself later
-$uninstallSrc = Join-Path $source 'uninstall.ps1'
-if (Test-Path $uninstallSrc) {
-    $uninstallDst = Join-Path $profileDir 'uninstall.ps1'
-    Copy-Item $uninstallSrc $uninstallDst -Force
-    $installedFiles.Add($uninstallDst)
-}
-
-# ── Windows prerequisite + managed dependencies ──────────────────────────────
-# Scoop is a Windows prerequisite, not a removable PowerFlow-owned tool. Load the
-# platform adapter rather than hardcoding its bootstrap implementation here.
 $dependencies = @()
 
 # WHO OWNS EACH TOOL, ACROSS RE-INSTALLS.
@@ -385,7 +506,7 @@ if ($Platform -eq 'windows') {
         if (-not (Install-PackageManager) -or -not (Test-PackageManager)) {
             Write-Host "   ❌ Scoop is required by PowerFlow and could not be installed." -ForegroundColor Red
             Write-Host "      Retry in a new PowerShell window, or visit https://scoop.sh" -ForegroundColor DarkGray
-            exit 1
+            throw "Installer prerequisite failed."
         }
         Write-Host "   ✅ Scoop installed and active" -ForegroundColor Green
     }
@@ -403,7 +524,7 @@ if (-not $NoDeps) {
         Write-Host "   Setting up package manager..." -ForegroundColor DarkGray
         if (-not (Install-PackageManager)) {
             Write-Host "   ❌ No usable package manager — dependency installation cannot continue." -ForegroundColor Red
-            exit 1
+            throw "Installer prerequisite failed."
         }
     }
 
@@ -501,7 +622,14 @@ if ($version -cne $stagedVersion -or !(Test-PFUpdateFiles $profileDir)) {
     throw 'Installed files do not match the staged PowerFlow version. Check the profile before retrying.'
 }
 
+foreach ($key in $hashes.Keys) {
+    if ((Get-PFInstallHash (Join-Path $profileDir $key)) -cne $hashes[$key]) { throw "Installed file mismatch: $key" }
+}
 $manifest = [ordered]@{
+    inventorySchema = 1
+    customSettings = ($inventory.Changed -contains $existingSettings)
+    hashes       = $hashes
+    backupHash   = if ($backup) { Get-PFInstallHash $backup }
     version      = $version
     installId    = [guid]::NewGuid().ToString('N')
     platform     = $Platform
@@ -515,12 +643,19 @@ $manifest = [ordered]@{
 }
 
 Set-PFUpgradeRange $priorInstall $manifest $storage
-Write-PFUpgradeFile $manifestPath ($manifest | ConvertTo-Json -Depth 8)
+$recordFile=Join-Path $transaction.Dir 'manifest'
+Write-PFUpgradeFile $recordFile ($manifest | ConvertTo-Json -Depth 8)
+$receiptFile=Join-Path $transaction.Dir 'ownership'
+[IO.File]::WriteAllText($receiptFile,(Get-PFOwnershipDigest (Get-Content -Raw -LiteralPath $recordFile | ConvertFrom-Json)))
+Set-PFInstallEntry $transaction $inventory.ReceiptPath $inventory.ReceiptHash $receiptFile (Get-PFInstallHash $receiptFile)
+Set-PFInstallEntry $transaction $manifestPath $manifestHash $recordFile (Get-PFInstallHash $recordFile)
 if ((Get-PFInstalledManifest $profileDir).installId -cne $manifest.installId) {
     throw 'The PowerFlow installation record could not be verified.'
 }
+$committed=$true
 } finally {
-    $installLock.Dispose()
+    try { Close-PFInstallTransaction $transaction -Commit:$committed }
+    finally { $installLock.Dispose() }
     if ($tempDir -and (Test-Path -LiteralPath $tempDir)) {
         Remove-Item -LiteralPath $tempDir -Recurse -Force -ErrorAction SilentlyContinue
     }

@@ -177,13 +177,13 @@ $interactive = Get-Content -LiteralPath (Join-Path $root 'components/git/interac
 
 $gitFSyn = [regex]::Match($reset, "Register-PFCommand -Name 'git-f'[^\r\n]*").Value
 Assert-True ($gitFSyn -notmatch 'fetch and fast-forward') `
-    'git-f must not be advertised as "fetch and fast-forward"; it runs reset --hard + clean -fdx'
+    'git-f must not be advertised as "fetch and fast-forward"; it discards selected changes'
 Assert-True ($gitFSyn -match 'DESTRUCTIVE') 'git-f must be labelled destructive'
 $assertions += 2
 
 $gitNextSyn = [regex]::Match($reset, "Register-PFCommand -Name 'git-next'[^\r\n]*").Value
 Assert-True ($gitNextSyn -notmatch 'jump forward one commit') `
-    'git-next must not be advertised as a history walk; it deletes node_modules and the lockfile'
+    'git-next must not be advertised as a history walk; it reinstalls dependencies'
 Assert-True ($gitNextSyn -match 'DESTRUCTIVE') 'git-next must be labelled destructive'
 $assertions += 2
 
@@ -196,13 +196,9 @@ $assertions += 2
 # 1.6  a recovery tool must not be the thing that loses the file
 # ---------------------------------------------------------------------------------
 $recovery = Get-Content -LiteralPath (Join-Path $root 'components/core/recovery.ps1') -Raw
-$removeIdx = $recovery.IndexOf('Remove-Item $PROFILE -Force')
-Assert-True ($removeIdx -gt 0) 'could not find the profile delete'
-$window = $recovery.Substring([Math]::Max(0, $removeIdx - 900), [Math]::Min(900, $removeIdx))
-Assert-True ($window -match 'Copy-Item') 'the profile must be copied before it is deleted'
-Assert-True ($window -match 'backup') 'the backup must be named as such so the user knows where it went'
-Assert-True ($window -match 'nothing was removed') `
-    'if the backup cannot be written, the delete must be refused rather than proceeding'
+Assert-True ($recovery -notmatch 'Remove-Item') 'recovery must never delete profile files'
+Assert-True ($recovery -match '& pwsh -NoProfile') 'safe mode starts a clean shell'
+Assert-True ($recovery -match '& \$entry -FromProfile') 'delegate removal to the standalone ownership check'
 $assertions += 3
 
 Write-Host "  DECISIONS safety fixes: $assertions assertions passed" -ForegroundColor Green

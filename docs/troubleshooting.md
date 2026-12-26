@@ -47,10 +47,7 @@ Execution of scripts is disabled on this system
 # Solution 1: Enable for current user (recommended)
 Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser -Force
 
-# Solution 2: Bypass for single session
-powershell -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/Syntax-Read3r/powerflow/main/install.ps1 | iex"
-
-# Solution 3: Check current policy
+# Check the applicable policy before running a reviewed script
 Get-ExecutionPolicy -List
 ```
 
@@ -68,9 +65,8 @@ Failed to download profile: The remote server returned an error
 Test-NetConnection github.com -Port 443
 
 # Cause 2: Corporate firewall
-# Use alternative download method
-$profileUrl = "https://raw.githubusercontent.com/Syntax-Read3r/powerflow/main/Microsoft.PowerShell_profile.ps1"
-Start-Process $profileUrl  # Opens in browser, save manually
+# Locate the official release and its complete installer
+Start-Process 'https://github.com/Syntax-Read3r/powerflow/releases/latest'
 
 # Cause 3: TLS/SSL issues (older PowerShell)
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -567,58 +563,11 @@ Remove-Module ConflictingModuleName -Force
 
 ## 🚑 Recovery Procedures
 
-### Complete Profile Reset
-```powershell
-# Backup current profile
-Copy-Item $PROFILE "$PROFILE.backup.$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+### Start without loading the profile
 
-# Remove current profile
-Remove-Item $PROFILE -Force
+Run `pwsh -NoProfile` from a terminal or choose option 5 in `pwsh-recovery`. Exit the clean session to return to the current shell. Option 4 offers a verified reinstall if the installed version and inventory are intact.
 
-# Reinstall PowerFlow
-irm https://raw.githubusercontent.com/Syntax-Read3r/powerflow/main/install.ps1 | iex
-```
-
-### Restore from Backup
-```powershell
-# List available backups
-Get-ChildItem "$([System.IO.Path]::GetDirectoryName($PROFILE))" | Where-Object { $_.Name -like "*.backup.*" }
-
-# Restore specific backup
-$backupFile = "Microsoft.PowerShell_profile.ps1.backup.20240315-143022"
-Copy-Item $backupFile $PROFILE -Force
-
-# Reload profile
-. $PROFILE
-```
-
-### Emergency Safe Mode
-```powershell
-# Create minimal safe profile
-$safeProfile = @"
-# PowerFlow Safe Mode - Minimal Configuration
-Write-Host "PowerFlow Safe Mode - Limited functionality" -ForegroundColor Yellow
-
-# Basic aliases only
-Set-Alias ll Get-ChildItem
-Set-Alias .. Set-Location .. 
-
-# Disable all PowerFlow features
-`$script:CHECK_DEPENDENCIES = `$false
-`$script:CHECK_UPDATES = `$false
-`$script:CHECK_PROFILE_UPDATES = `$false
-
-function pwsh-recovery {
-    Write-Host "PowerFlow Recovery Options:" -ForegroundColor Cyan
-    Write-Host "1. Reinstall: irm https://raw.githubusercontent.com/Syntax-Read3r/powerflow/main/install.ps1 | iex"
-    Write-Host "2. Manual fix: code `$PROFILE"
-    Write-Host "3. Remove profile: Remove-Item `$PROFILE"
-}
-"@
-
-Set-Content $PROFILE $safeProfile
-. $PROFILE
-```
+If the installer reports a missing manifest, edited file or interrupted operation, keep the entire profile directory and [check the ownership records and recovery journal](installation-safety.md). Avoid resetting the profile by hand.
 
 ---
 

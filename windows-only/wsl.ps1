@@ -16,20 +16,22 @@ function open-ubuntu {
     $ubuntuGuid = "{07b52e3e-de2c-5db4-bd2d-ba144ed6c273}"
 
     try {
-        Start-Process "wt" -ArgumentList "-w", "0", "nt", "-p", $ubuntuGuid -NoNewWindow
+        Start-Process "wt" -ArgumentList "-w", "0", "nt", "-p", $ubuntuGuid -NoNewWindow -ErrorAction Stop
         Write-Host "✅ Ubuntu-20.04 tab opened!" -ForegroundColor Green
 
         # Show navigation command
         $currentPath = (Get-Location).Path
         $drive = $currentPath.Substring(0,1).ToLower()
         $restOfPath = $currentPath.Substring(3) -replace "\\", "/"
-        $wslPath = "/mnt/$drive/$restOfPath"
+        $wslPath = "/mnt/$drive/$restOfPath".Replace("'", "'\''")
 
         Write-Host ""
         Write-Host "📁 Navigate to current directory with:" -ForegroundColor Yellow
         Write-Host "cd '$wslPath'" -ForegroundColor White
-        Set-Clipboard "cd '$wslPath'"
-        Write-Host "📋 Command copied to clipboard!" -ForegroundColor Green
+        try {
+            Copy-ToClipboard "cd '$wslPath'"
+            Write-Host "📋 Command copied to clipboard!" -ForegroundColor Green
+        } catch { Write-Host 'Clipboard copy failed. Check clipboard access.' -ForegroundColor Yellow }
 
     } catch {
         Write-Host "❌ Failed to open Ubuntu: $($_.Exception.Message)" -ForegroundColor Red
@@ -45,15 +47,18 @@ function open-wsl-simple {
 
     Write-Host "🐧 Opening $ProfileName..." -ForegroundColor Cyan
     wt -w 0 nt -p $ProfileName
+    if ($LASTEXITCODE -ne 0) { Write-Host 'Windows Terminal could not open the tab.' -ForegroundColor Red; return }
 
     $currentPath = (Get-Location).Path
     $drive = $currentPath.Substring(0,1).ToLower()
     $restOfPath = $currentPath.Substring(3) -replace "\\", "/"
-    $wslPath = "/mnt/$drive/$restOfPath"
+    $wslPath = "/mnt/$drive/$restOfPath".Replace("'", "'\''")
 
     Write-Host "✅ Tab opened! Navigate with: cd '$wslPath'" -ForegroundColor Green
-    Set-Clipboard "cd '$wslPath'"
-    Write-Host "📋 Command copied!" -ForegroundColor Green
+    try {
+        Copy-ToClipboard "cd '$wslPath'"
+        Write-Host "📋 Command copied!" -ForegroundColor Green
+    } catch { Write-Host 'Clipboard copy failed. Check clipboard access.' -ForegroundColor Yellow }
 }
 
 # ── pwsh-h registration ───────────────────────────────────────────────────────

@@ -134,6 +134,13 @@ function Invoke-PFUpdateFlow {
         else { Write-Host "PowerFlow v$current is a development version ahead of v$target." -ForegroundColor Cyan }
         return
     }
+    if ($Mode -ne 'Check') {
+        try { $selection=Get-PFVerifiedRelease $target }
+        catch {
+            if (!$startup) { Write-PFFailure 'Cannot verify the selected release.' -Hint 'Retry when GitHub release metadata and checksums are available.' }
+            return
+        }
+    }
     $title=(Get-PFReleaseCatalogue | Where-Object version -CEQ $target | Select-Object -First 1).title
     $suffix=if ($title) { "  ·  $title" }
     Write-PFNoticeLine "PowerFlow v$current → v$target$suffix" -Color Cyan
@@ -162,7 +169,7 @@ function Invoke-PFUpdateFlow {
     Write-Host 'Installing PowerFlow…' -ForegroundColor Cyan
     $hint='Review the installer output and run pwsh-recovery if needed.'
     try {
-        $code=Invoke-PFUpdateInstaller -ExpectedVersion $target
+        $code=Invoke-PFUpdateInstaller -ExpectedVersion $target -Selection $selection
         if ($null -eq $code -or $code -ne 0) {
             Write-PFFailure "The installer reported failure (exit $code)." -Hint $hint
             return

@@ -152,6 +152,7 @@ $_pf_components = @(
     "components\navigation\directory.ps1"
 
     "components\files\listing.ps1"
+    "components\files\replacement.ps1"
     "components\files\operations.ps1"
     "components\files\rename.ps1"
     "components\files\clipboard.ps1"

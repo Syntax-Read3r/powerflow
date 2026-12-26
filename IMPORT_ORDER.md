@@ -54,6 +54,10 @@ exceptions that resolve naturally in that order:
 Both callers only invoke those functions at *runtime*, not at load time, so alphabetical
 ordering is safe.
 
+The installer and uninstaller load `platform/common/installation-inventory.ps1`
+from their own distribution. The update adapter loads the release verification
+functions in `install.ps1` on demand. Neither step runs during normal startup.
+
 ## Stage 3 — Platform paths (`config/paths.<os>.ps1`)
 
 Configures the shell environment: PATH, the Starship prompt, and Zoxide. Must run after
@@ -84,7 +88,7 @@ Shared domain logic, loaded in dependency order:
 3. **navigation** — `bookmarks` → `projects` → `nav` → `directory`. `nav` depends on the
    first two.
 4. **files** — `listing` first (it replaces `ls`, so later files may safely call `ls`),
-   then `operations`, `rename`, `clipboard`.
+   then `replacement`, `operations`, `rename`, `clipboard`. The three handlers share file identity, collision checks and verified publication through the platform file adapters.
 5. **git** — `remote.ps1` **before** `commit.ps1`, because `git-a` calls
    `Create-RemoteRepository`. And `version-files.ps1` **before** `release.ps1`, because
    `git-rl` calls `Get-ProjectVersion` to find the project's version file. The rest are
@@ -93,7 +97,7 @@ Shared domain logic, loaded in dependency order:
    Shared authentication/data precedes browser actions, review delegates to that browser,
    and the thin `github` dispatcher loads last. Legacy `gh-l` wrappers use the same flow.
 7. **terminal** — after navigation, so `open-nt` reports the correct current directory.
-8. **projects** — `create-next.ps1` reads DB settings from Stage 1.
+8. **projects** — `create-next.ps1` renders blank environment templates and CI references.
 9. **system** — standalone; nothing depends on them.
 10. **network** — `server-privacy.ps1` before `servers.ps1`; the router delegates native SSH
     argument construction and authenticated endpoint display to that privacy boundary.
