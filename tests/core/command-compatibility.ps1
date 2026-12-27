@@ -34,6 +34,7 @@ function git { throw 'Unexpected Git invocation' }
 function gh { throw 'Unexpected GitHub invocation' }
 function file { throw 'Unexpected file invocation' }
 $untouched=@(Get-Command git,gh,file)
+. "$PSScriptRoot/file-help.ps1"
 foreach ($iteration in 1,2) {
     . "$repo/Microsoft.PowerShell_profile.ps1"
     if (!$script:PFProfileReady) { throw 'Incomplete profile' }
@@ -57,6 +58,7 @@ foreach ($iteration in 1,2) {
     $names=@(foreach ($row in $entries) { $row.Name; $row.Aliases })
     $search=@(foreach ($row in $browser) { $row.Name; $row.Search }) -join ' '
     $manual=(pwsh-h 6>&1) -join ' '
+    Assert-PFFileHelp -Manual $manual
     $query='pfw help '
     $completion=(TabExpansion2 $query $query.Length).CompletionMatches.CompletionText
     foreach ($case in $cases) {
