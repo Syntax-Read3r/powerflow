@@ -120,7 +120,7 @@ jobs:
             "bash install.sh --uninstall  # from a Linux terminal",
             '```'
           ) -join "`n"
-          $notes = $notes.TrimEnd() + $installBlock
+          $notes = $notes.TrimEnd() + "`n" + $installBlock
 
           Set-Content "RELEASE_NOTES.md" $notes -Encoding UTF8
           Write-Host "✅ Generated RELEASE_NOTES.md"
