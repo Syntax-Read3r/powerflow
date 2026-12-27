@@ -381,14 +381,18 @@ function Get-ContainerInspectState {
 
     $exitCode = Get-Field $state @('ExitCode', 'exitCode')
     $ports = @()
+    $display = @()
     $portMap = Get-Field $record.NetworkSettings @('Ports', 'ports')
     if ($portMap) {
         foreach ($p in $portMap.PSObject.Properties) {
+            $before = $ports.Count
             foreach ($binding in @($p.Value)) {
                 if (-not $binding) { continue }
                 $hostPort = Get-Field $binding @('HostPort', 'hostPort')
                 if ($hostPort) { $ports += "$hostPort -> $($p.Name)" }
             }
+            if ($before -eq $ports.Count) { $display += "$($p.Name) (unbound)" }
+            else { $display += $ports[$before..($ports.Count-1)] }
         }
     }
 
@@ -409,5 +413,9 @@ function Get-ContainerInspectState {
         FinishedAt = "$(Get-Field $state @('FinishedAt', 'finishedAt'))"
         StopSignal = "$(Get-Field $config @('StopSignal', 'stopSignal'))"
         Ports      = @($ports)
+        # Human-only evidence. The public JSON contract lists bindings only.
+        PortDisplay = if ($display) { $display -join ', ' }
+                      elseif ($null -ne $portMap) { 'None reported' }
+                      else { 'Unknown (port map unavailable)' }
     }
 }

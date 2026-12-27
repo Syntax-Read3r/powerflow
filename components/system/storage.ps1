@@ -170,15 +170,18 @@ function Show-StorageVolumeDetail {
     $rows = @()
     $children = @(Get-ChildItem -LiteralPath $Volume.Root -Force -ErrorAction SilentlyContinue)
     $index = 0
-    foreach ($child in $children) {
-        $index++
-        Write-Progress -Activity (ConvertTo-PFVisibleText "Sizing $($Volume.Name)") -Status (ConvertTo-PFVisibleText $child.Name) `
-            -PercentComplete (($index / [Math]::Max(1, $children.Count)) * 100)
-        $bytes = if ($child.PSIsContainer) { [int64](Measure-FolderSize -Path $child.FullName) } else { [int64]$child.Length }
-        if ($bytes -le 0) { continue }
-        $rows += [pscustomobject]@{ Name = $child.Name; Bytes = $bytes; IsFolder = $child.PSIsContainer }
+    try {
+        foreach ($child in $children) {
+            $index++
+            Write-Progress -Activity (ConvertTo-PFVisibleText "Sizing $($Volume.Name)") -Status (ConvertTo-PFVisibleText $child.Name) `
+                -PercentComplete (($index / [Math]::Max(1, $children.Count)) * 100)
+            $bytes = if ($child.PSIsContainer) { [int64](Measure-FolderSize -Path $child.FullName) } else { [int64]$child.Length }
+            if ($bytes -le 0) { continue }
+            $rows += [pscustomobject]@{ Name = $child.Name; Bytes = $bytes; IsFolder = $child.PSIsContainer }
+        }
+    } finally {
+        Write-Progress -Activity (ConvertTo-PFVisibleText "Sizing $($Volume.Name)") -Completed
     }
-    Write-Progress -Activity (ConvertTo-PFVisibleText "Sizing $($Volume.Name)") -Completed
 
     if (-not $rows.Count) {
         Write-Host '  Nothing measurable at the top level (permissions, or an empty volume).' -ForegroundColor Yellow
@@ -239,27 +242,16 @@ function Show-StorageDocker {
 }
 
 function Show-StorageHelp {
-    Write-Host ''
-    Write-Host 'storage - where did my space go' -ForegroundColor Cyan
-    Write-Host ''
-    Write-Host '  storage                 every volume, fullest first' -ForegroundColor White
-
-    # The example uses a REAL volume from this machine rather than a hardcoded 'D:' or
-    # '/mnt/data'. That keeps the component OS-agnostic and makes the help concrete: it names
-    # something the reader can actually type here.
-    $sample = @(Get-StorageVolume | Where-Object { -not $_.IsSystem } | Select-Object -First 1)
-    if (-not $sample.Count) { $sample = @(Get-StorageVolume | Select-Object -First 1) }
-    $example = if ($sample.Count) { $sample[0].Name } else { '<volume>' }
-    Write-Host "  storage $($example.PadRight(15)) what is on one volume  (a name, never a flag)" -ForegroundColor White
-    Write-Host '  storage apps            installed apps by size band' -ForegroundColor White
-    Write-Host '  storage big             large folders and files' -ForegroundColor White
-    Write-Host '  storage docker          reclaimable container space' -ForegroundColor White
-    Write-Host ''
-    Write-Host '  --show-native           print the real command it runs' -ForegroundColor White
-    Write-Host ''
-    Write-Host '  The volume is a TARGET, not a flag: a flag per drive letter would be an' -ForegroundColor DarkGray
-    Write-Host '  unbounded set, and drive letters do not exist on Linux.' -ForegroundColor DarkGray
-    Write-Host ''
+    $view=Get-PFView
+    Write-PFHeading 'PowerFlow / Storage' $view
+    Write-PFPair 'storage' 'List every volume, fullest first.' 20 $view
+    Write-PFPair 'storage <volume>' 'Choose a name from the list to size its immediate children.' 20 $view
+    Write-PFPair 'storage report' 'See volumes, memory, swap and layout.' 20 $view
+    Write-PFPair 'storage root' 'Inspect system volume and growth locations.' 20 $view
+    Write-PFPair 'storage apps [band]' 'Compare installed apps by size band.' 20 $view
+    Write-PFPair 'storage big [band]' 'Look for large folders and files.' 20 $view
+    Write-PFPair 'storage docker' 'Review reclaimable container space.' 20 $view
+    Write-PFPair '--show-native' 'Show the underlying command where available.' 20 $view Example
 }
 
 <#

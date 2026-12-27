@@ -34,7 +34,8 @@ function Get-PFTerminalCapabilities {
     if ($color) {
         try { $light=[string]$Host.UI.RawUI.BackgroundColor -in 'White','Gray','Yellow','Cyan','Green' } catch { }
     }
-    @{Width=[int]$width; Color=$color; Unicode=$unicode; Box=$box; Light=$light}
+    $rgb=$color -and ($env:COLORTERM -in 'truecolor','24bit' -or $env:WT_SESSION -or $env:TERM -match 'direct$')
+    @{Width=[int]$width; Color=$color; Unicode=$unicode; Box=$box; Light=$light; TrueColor=[bool]$rgb}
 }
 
 function Get-PFNoticeWidth { (Get-PFTerminalCapabilities).Width }

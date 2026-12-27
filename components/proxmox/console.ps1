@@ -54,34 +54,36 @@ function Test-PmxConsoleSnapshot {
 
 function Open-PmxConsole {
     param($Vm,[string]$Selector)
+    $view=Get-PFView -Width (Get-PmxTextWidth)
     $id=$Vm.VmId
-    $target="$($Vm.Node)  ·  VM $id  $($Vm.Name)"
+    $target="$($Vm.Node)$($view.Separator)VM $id  $($Vm.Name)"
     if ($Vm.Blocked) {
-        Write-Host "VM $id is unavailable ($($Vm.Blocked)). Choose a running, unlocked VM from pmx console --check." -ForegroundColor Yellow
+        Write-PFLine "VM $id is unavailable ($($Vm.Blocked)). Choose a running, unlocked VM from pmx console --check." Danger $view
         return
     }
     $read=Invoke-PmxConsoleQuery Ports -Node $Vm.Node -Vmid $id
     $ports=ConvertFrom-PmxConsolePorts $read $Vm
     if ($ports.State -eq 'Unknown') {
-        Write-Host "Cannot verify the current configuration of VM $id. Check permissions and retry pmx console --check." -ForegroundColor Yellow
+        Write-PFLine "Cannot verify the current configuration of VM $id. Check permissions and retry pmx console --check." Warning $view
         return
     }
     if ($ports.Changes.Count) {
-        Write-Host "◷ Pending on VM $id  ·  $($ports.Changes -join ', ')" -ForegroundColor Yellow
-        Write-Host 'Only current sockets can open. Plan a restart with the owner (full shutdown and start), then rerun pmx console --check.'
+        $mark=if ($view.Box) { '◷ ' } else { '' }
+        Write-PFLine "$($mark)Pending on VM $id$($view.Separator)$($ports.Changes -join ', ')" Warning $view
+        Write-PFLine 'Only current sockets can open. Plan a restart with the owner (full shutdown and start), then rerun pmx console --check.' Body $view
     }
     if (!$ports.Active.Count) {
-        Write-Host 'This VM has no active serial console. Try its Console tab in the private Proxmox web interface if a display is available.' -ForegroundColor Yellow
+        Write-PFLine 'This VM has no active serial console. Try its Console tab in the private Proxmox web interface if a display is available.' Warning $view
         return
     }
     if (!(Test-PmxConsoleSnapshot $Vm $ports.Config)) {
-        Write-Host "Cannot verify VM $id identity or lock state. Refresh with pmx console --check." -ForegroundColor Yellow
+        Write-PFLine "Cannot verify VM $id identity or lock state. Refresh with pmx console --check." Warning $view
         return
     }
     $port=$ports.Active[0]
     if ($ports.Active.Count -gt 1) {
-        Write-Host "$target  ·  Current ports" -ForegroundColor Cyan
-        for ($i=0; $i -lt $ports.Active.Count; $i++) { Write-Host "  $($i+1)  $($ports.Active[$i])" }
+        Write-PFLine "$target$($view.Separator)Current ports" Heading $view
+        for ($i=0; $i -lt $ports.Active.Count; $i++) { Write-PFLine "  $($i+1)  $($ports.Active[$i])" Body $view }
         $answer=Read-Host 'Enter a number or port name (Enter or Q cancels)'
         if (!$answer -or $answer -eq 'q' -or $answer -eq [char]27) {
             Write-PmxResolveFailure (New-PmxCancelledResult)
@@ -89,44 +91,44 @@ function Open-PmxConsole {
         }
         if ($answer -cmatch '\A[1-4]\z' -and [int]$answer -le $ports.Active.Count) { $port=$ports.Active[[int]$answer-1] }
         elseif ($answer -cin $ports.Active) { $port=$answer }
-        else { Write-Host 'That port is unavailable. Run pmx console again and choose a listed port.' -ForegroundColor Yellow; return }
+        else { Write-PFLine 'That port is unavailable. Run pmx console again and choose a listed port.' Warning $view; return }
     }
 
     # Re-resolve after every prompt. A name must still be unique. A picked row stays bound to its ID.
     $fresh=Get-PmxConsoleInventory
-    if ($fresh.Error) { Write-Host $fresh.Error -ForegroundColor Yellow; return }
+    if ($fresh.Error) { Write-PFLine $fresh.Error Warning $view; return }
     $key=if ($Selector) { $Selector } else { "$id" }
     $match=Resolve-PmxManagedVm -Selector $key -ConsoleRows $fresh.Vms
     if (!$match.Success -or !(Test-PmxVmSnapshotIdentity $Vm $match.Vm) -or $Vm.Pid -cne $match.Vm.Pid) {
-        Write-Host "VM $id moved, restarted or changed identity, or the selection is no longer unique. Refresh with pmx console --check." -ForegroundColor Yellow
+        Write-PFLine "VM $id moved, restarted or changed identity, or the selection is no longer unique. Refresh with pmx console --check." Warning $view
         return
     }
     if ($match.Vm.Blocked) {
-        Write-Host "VM $id is now unavailable ($($match.Vm.Blocked)). Refresh with pmx console --check." -ForegroundColor Yellow
+        Write-PFLine "VM $id is now unavailable ($($match.Vm.Blocked)). Refresh with pmx console --check." Danger $view
         return
     }
     $current=Invoke-PmxConsoleQuery Current -Node $Vm.Node -Vmid $id
     if (!$current.Success -or "$($current.VmId)" -cne "$id" -or !(Test-PmxConsoleSnapshot $Vm $current.Data $port) -or
         (Get-PmxConfigDigest $ports.Config) -cne (Get-PmxConfigDigest $current.Data) -or
         (Get-PmxVmUuid $ports.Config) -cne (Get-PmxVmUuid $current.Data)) {
-        Write-Host "VM $id configuration or $port changed or could not be verified. Refresh with pmx console --check." -ForegroundColor Yellow
+        Write-PFLine "VM $id configuration or $port changed or could not be verified. Refresh with pmx console --check." Warning $view
         return
     }
 
-    Write-Host "Opening  $target  ·  $port" -ForegroundColor Cyan
-    Write-Host 'The guest handles login. A configured socket may have no serial login service.'
-    Write-Host 'Blank screen or someone already signed in? Press Ctrl+O without typing into the guest.' -ForegroundColor Yellow
-    Write-Host 'In your own shell, type exit until the login prompt returns, then press Ctrl+O. Detaching alone can leave you signed in.'
+    Write-PFLine "Opening  $target$($view.Separator)$port" Heading $view
+    Write-PFLine 'The guest handles login. A configured socket may have no serial login service.' Body $view
+    Write-PFLine 'Blank screen or someone already signed in? Press Ctrl+O without typing into the guest.' Warning $view
+    Write-PFLine 'In your own shell, type exit until the login prompt returns, then press Ctrl+O. Detaching alone can leave you signed in.' Body $view
     try { Invoke-PmxConsoleTerminal -Vmid $id -Port $port }
-    finally { Write-Host "Back on host  $target  ·  $port" -ForegroundColor Cyan }
+    finally { Write-PFLine "Back on host  $target$($view.Separator)$port" Heading $view }
     $result=Get-PmxConsoleTerminalResult
-    if ($result.Kind -eq 'RestoreFailed') { Write-Host 'Terminal settings could not be restored. Open a fresh host terminal.' -ForegroundColor Red }
+    if ($result.Kind -eq 'RestoreFailed') { Write-PFLine 'Terminal settings could not be restored. Open a fresh host terminal.' Danger $view }
     if ($result.Kind -ne 'Returned' -or $result.ExitCode -ne 0) {
         $code=if ($null -ne $result.ExitCode) { " (qm exit $($result.ExitCode))" }
-        Write-Host "Console unavailable or interrupted$code. Run pmx console --check before retrying." -ForegroundColor Yellow
+        Write-PFLine "Console unavailable or interrupted$code. Run pmx console --check before retrying." Warning $view
     }
-    Write-Host 'If busy, wait for the other user to detach. Never take over a session.' -ForegroundColor Yellow
-    Write-Host "Login and logout are unverified. After an interruption, reconnect with pmx console $id and check $port for your own session."
+    Write-PFLine 'If busy, wait for the other user to detach. Never take over a session.' Warning $view
+    Write-PFLine "Login and logout are unverified. After an interruption, reconnect with pmx console $id and check $port for your own session." Body $view
 }
 
 function Invoke-PmxConsoleCommand {
@@ -135,13 +137,13 @@ function Invoke-PmxConsoleCommand {
     $check=$selector -ceq '--check'
     if ($Arguments.Count -gt 1 -or ($Arguments.Count -and !$check -and !(Test-PmxVmId $selector) -and
         ($selector -cmatch '\A[0-9]+\z' -or $selector -cnotmatch '\A[A-Za-z0-9][A-Za-z0-9._-]{0,252}\z'))) {
-        Write-Host 'Usage  pmx console [<vmid>|<name>]  or  pmx console --check' -ForegroundColor Yellow
+        Write-PFLine 'Usage  pmx console [<vmid>|<name>]  or  pmx console --check' Warning
         return
     }
     $blocker=Get-PmxConsoleBlocker -Check:$check -Piped:$Piped
-    if ($blocker) { Write-Host $blocker -ForegroundColor Yellow; return }
+    if ($blocker) { Write-PFLine $blocker Warning; return }
     $inventory=Get-PmxConsoleInventory
-    if ($inventory.Error) { Write-Host $inventory.Error -ForegroundColor Yellow; return }
+    if ($inventory.Error) { Write-PFLine $inventory.Error Warning; return }
     if ($check) {
         Show-PmxConsoleCheck $inventory {
             param($Node,$Ids)

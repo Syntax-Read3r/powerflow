@@ -3,6 +3,259 @@
   "retired": [],
   "releases": [
     {
+      "version": "5.9.91",
+      "previous": "5.9.6",
+      "title": "Focused help and clearer command results",
+      "features": [
+        {
+          "id": "powerflow.help.tasks",
+          "title": "Find a command by task",
+          "platform": "Both",
+          "prerequisite": "",
+          "safety": "These guides work offline. Opening a guide runs no examples.",
+          "help": "pfw help",
+          "commands": [
+            {
+              "id": "git.branches",
+              "syntax": "pfw help git branches",
+              "example": "pfw help git branches",
+              "description": "Review branch switches and deletion safeguards"
+            },
+            {
+              "id": "github.token",
+              "syntax": "pfw help github token",
+              "example": "pfw help github token",
+              "description": "Find sign-in and token checks"
+            },
+            {
+              "id": "release.setup",
+              "syntax": "pfw help release setup",
+              "example": "pfw help release setup",
+              "description": "See how to prepare a project for releases"
+            },
+            {
+              "id": "health.vitals",
+              "syntax": "pfw help health vitals",
+              "example": "pfw help health vitals",
+              "description": "Read system and memory measurements"
+            },
+            {
+              "id": "storage.big",
+              "syntax": "pfw help storage big",
+              "example": "pfw help storage big",
+              "description": "Choose a size band or a search path"
+            },
+            {
+              "id": "shell.jobs",
+              "syntax": "pfw help shell jobs",
+              "example": "pfw help shell jobs",
+              "description": "Follow a background job through completion"
+            }
+          ]
+        },
+        {
+          "id": "powerflow.help.containers",
+          "title": "Read Docker and Podman output",
+          "platform": "Both",
+          "prerequisite": "",
+          "safety": "Help works without a running engine.",
+          "help": "pfw help",
+          "commands": [
+            {
+              "id": "dkr.logs",
+              "syntax": "pfw help dkr logs",
+              "example": "pfw help dkr logs",
+              "description": "Filter or follow Docker logs"
+            },
+            {
+              "id": "dkr.stores",
+              "syntax": "pfw help dkr stores",
+              "example": "pfw help dkr stores",
+              "description": "Check which Docker resources you can inspect"
+            },
+            {
+              "id": "pman.logs",
+              "syntax": "pfw help pman logs",
+              "example": "pfw help pman logs",
+              "description": "Review Podman log options"
+            },
+            {
+              "id": "pman.stores",
+              "syntax": "pfw help pman stores",
+              "example": "pfw help pman stores",
+              "description": "Find Podman pods and other resources"
+            }
+          ]
+        },
+        {
+          "id": "powerflow.help.credentials",
+          "title": "Understand YubiKey operations",
+          "platform": "Both",
+          "prerequisite": "",
+          "safety": "Reading these guides leaves your security key untouched.",
+          "help": "pfw help",
+          "commands": [
+            {
+              "id": "yubi.setup",
+              "syntax": "pfw help yubi setup",
+              "example": "pfw help yubi setup",
+              "description": "Review setup requirements"
+            },
+            {
+              "id": "yubi.ssh",
+              "syntax": "pfw help yubi ssh",
+              "example": "pfw help yubi ssh",
+              "description": "Check hardware-backed SSH prerequisites"
+            },
+            {
+              "id": "yubi.reset",
+              "syntax": "pfw help yubi reset",
+              "example": "pfw help yubi reset",
+              "description": "Understand reset scope and consequences"
+            }
+          ]
+        },
+        {
+          "id": "powerflow.help.history",
+          "title": "Check changes and recovery options",
+          "platform": "Both",
+          "prerequisite": "",
+          "safety": "Review what a command changes before running it.",
+          "help": "pfw help",
+          "commands": [
+            {
+              "id": "git.history",
+              "syntax": "pfw help git history",
+              "example": "pfw help git history",
+              "description": "Look up commit history and copy options"
+            },
+            {
+              "id": "git.rollback",
+              "syntax": "pfw help git rollback",
+              "example": "pfw help git rollback",
+              "description": "Compare ways to undo a change"
+            },
+            {
+              "id": "github.stale",
+              "syntax": "pfw help github stale",
+              "example": "pfw help github stale",
+              "description": "Review inactive repositories"
+            }
+          ]
+        },
+        {
+          "id": "powerflow.help.files",
+          "title": "Find files and manage folders",
+          "platform": "Both",
+          "prerequisite": "",
+          "safety": "These examples only display instructions.",
+          "help": "pfw help",
+          "commands": [
+            {
+              "id": "nav.roots",
+              "syntax": "pfw help nav roots",
+              "example": "pfw help nav roots",
+              "description": "Choose where navigation searches"
+            },
+            {
+              "id": "nav.anchors",
+              "syntax": "pfw help nav anchors",
+              "example": "pfw help nav anchors",
+              "description": "Name starting directories"
+            },
+            {
+              "id": "nav.bookmarks",
+              "syntax": "pfw help nav bookmarks",
+              "example": "pfw help nav bookmarks",
+              "description": "Save and revisit locations"
+            },
+            {
+              "id": "file-ops.listing",
+              "syntax": "pfw help file-ops listing",
+              "example": "pfw help file-ops listing",
+              "description": "Read file details and sorting options"
+            },
+            {
+              "id": "file-ops.clipboard",
+              "syntax": "pfw help file-ops clipboard",
+              "example": "pfw help file-ops clipboard",
+              "description": "Look up copy and paste commands"
+            },
+            {
+              "id": "file-ops.move",
+              "syntax": "pfw help file-ops move",
+              "example": "pfw help file-ops move",
+              "description": "Review move and rename options"
+            },
+            {
+              "id": "storage.apps",
+              "syntax": "pfw help storage apps",
+              "example": "pfw help storage apps",
+              "description": "Compare apps by size"
+            },
+            {
+              "id": "shell.environment",
+              "syntax": "pfw help shell environment",
+              "example": "pfw help shell environment",
+              "description": "Look up environment and profile commands"
+            }
+          ]
+        },
+        {
+          "id": "powerflow.help.lessons",
+          "title": "Browse short lessons",
+          "platform": "Both",
+          "prerequisite": "",
+          "safety": "Reading a lesson does not execute its commands.",
+          "help": "pfw help",
+          "commands": [
+            {
+              "id": "lesson.files",
+              "syntax": "pfw help lesson files",
+              "example": "pfw help lesson files",
+              "description": "Work with files and directories"
+            },
+            {
+              "id": "lesson.text",
+              "syntax": "pfw help lesson text",
+              "example": "pfw help lesson text",
+              "description": "Read and filter text"
+            },
+            {
+              "id": "lesson.archives",
+              "syntax": "pfw help lesson archives",
+              "example": "pfw help lesson archives",
+              "description": "Pack and extract files"
+            },
+            {
+              "id": "lesson.disk",
+              "syntax": "pfw help lesson disk",
+              "example": "pfw help lesson disk",
+              "description": "Inspect disk usage"
+            },
+            {
+              "id": "lesson.network",
+              "syntax": "pfw help lesson network",
+              "example": "pfw help lesson network",
+              "description": "Check network settings"
+            },
+            {
+              "id": "lesson.permissions",
+              "syntax": "pfw help lesson permissions",
+              "example": "pfw help lesson permissions",
+              "description": "Understand access permissions"
+            },
+            {
+              "id": "lesson.processes",
+              "syntax": "pfw help lesson processes",
+              "example": "pfw help lesson processes",
+              "description": "Inspect running processes"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "5.9.6",
       "previous": "5.9.5",
       "title": "Unified help, resource trees and pool moves",

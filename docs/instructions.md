@@ -276,6 +276,13 @@ fake package and device operations. Never run a physical reset in release checks
 
 ### 5e. Executable PMX Help
 
+- Review help and command results together whenever an action, alias or option changes.
+  Keep dispatch, passive metadata, examples, finder, completion and independent route tests
+  in agreement. Help must never resolve real targets or run its examples.
+- Verify a normal and an exceptional result with synthetic fixtures. Record whether a first-time
+  reader can identify the effect, uncertainty and next safe action in plain and styled output.
+  Preserve prompts, stream types, JSON, native output, privacy and query budgets.
+
 - `pmx help` must show executable syntax, not operation names without required arguments.
 - Every route accepted by `components/proxmox/command.ps1` must appear in the overview or be
   identified there as a compatibility alias. Required VM, disk, size, name, and selector values

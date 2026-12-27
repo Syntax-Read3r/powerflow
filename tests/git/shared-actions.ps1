@@ -34,6 +34,7 @@ foreach ($command in 'git-a','git-rba') {
             $prefix=if ($command -eq 'git-a') { 'commit - ' } else { '' }
             Assert-Action ($steps[1] -ceq "commit|-m|$($prefix)typed message") 'message binding'
         }
+        if ($fail -eq 'push') { Assert-Action ($result -match 'commit.*local') 'local progress on failed push' }
         Assert-Action ($result -notmatch 'Successfully pushed|completed!') 'failed push cannot be green'
     }
 }

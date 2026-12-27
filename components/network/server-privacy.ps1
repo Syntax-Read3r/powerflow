@@ -6,7 +6,7 @@
 # Purpose  : Keep saved SSH endpoints out of ordinary UI, delegate private SSH
 #            sessions to platform adapters, and reveal details after authentication
 # Functions: Get-PFServerTarget, Format-PFServerPublicRow, Invoke-PFServerSsh,
-#            Test-PFServerInteractiveAuth, Show-PFServerAuthenticatedInfo
+#            Test-PFServerInteractiveAuth, Show-PFServerAuthenticatedInfo, Update-PFServerSeen
 # Depends  : Private SSH session adapter; Format-PFServerStatus,
 #            Get-PFServers and Save-PFServers resolve at runtime from servers.ps1
 # ==============================================================================
@@ -46,6 +46,20 @@ function Test-PFServerInteractiveAuth {
     return (-not [Console]::IsInputRedirected)
 }
 
+function Update-PFServerSeen {
+    param([string]$Name,$Server)
+    $servers=Get-PFServers
+    $saved=$servers[$Name]
+    if (!$saved) { return }
+    foreach ($field in 'user','host','port') {
+        if (![string]::Equals([string]$saved.$field,[string]$Server.$field,[StringComparison]::Ordinal)) { return }
+    }
+    $saved | Add-Member -NotePropertyName lastSeen -NotePropertyValue (Get-Date).ToString('o') -Force
+    try { Save-PFServers $servers }
+    catch { Write-Host 'Connected, but the last seen time could not be saved.' -ForegroundColor Yellow }
+    $saved
+}
+
 function Show-PFServerAuthenticatedInfo {
     param(
         [Parameter(Mandatory)][string]$Name,
@@ -74,11 +88,11 @@ function Show-PFServerAuthenticatedInfo {
         return
     }
 
-    $servers = Get-PFServers
-    if ($servers[$Name]) {
-        $servers[$Name] | Add-Member -NotePropertyName lastSeen -NotePropertyValue (Get-Date).ToString('o') -Force
-        Save-PFServers $servers
-        $Server = $servers[$Name]
+    # The alias may have been replaced during the authentication prompt.
+    $Server=Update-PFServerSeen $Name $Server
+    if (!$Server) {
+        Write-Host 'The saved entry changed or is unavailable. Connection details remain hidden.' -ForegroundColor Yellow
+        return
     }
 
     $portSuffix = if ([int]$Server.port -ne 22) { ":$([int]$Server.port)" } else { '' }

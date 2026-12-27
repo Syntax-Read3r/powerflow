@@ -28,6 +28,10 @@ Assert-Core ((Get-CoreOutput { pfw new }) -match 'no release history') 'developm
 
 $newHelp=Get-CoreOutput { pfw new 5.9.6 }
 Assert-Core ($newHelp -match 'pmx -tsmc' -and $newHelp -match 'pfw help pmx console' -and $newHelp -match 'Demo --dry-run') 'new features are available offline'
+$focused=Get-CoreOutput { pfw new 5.9.91 }
+Assert-Core ($focused -match 'pfw help git branches' -and $focused -match 'pfw help lesson files' -and $focused -notmatch 'history is incomplete') 'focused guides replay offline'
+$summary=Get-CoreOutput { Show-PFUpgradeSummary -From 5.9.6 -To 5.9.91 -Automatic }
+Assert-Core ($summary -match '25 more examples .*all 31' -and $summary -notmatch 'pfw help lesson files') 'focused guides respect the startup limit'
 $data=Get-Content -Raw -LiteralPath (Join-Path $repo 'components/core/releases.json') | ConvertFrom-Json
 Assert-Core ((Get-CoreOutput { pfw new 5.9.5 }) -match 'Fixes and improvements') 'current patch is available offline'
 $feature=($data.releases | Where-Object version -eq '5.9.2').features[0]
@@ -36,12 +40,12 @@ $feature.commands[0].description="`e[31mred`e[0m`n`u{202e}text"
 $feature.commands[0].example='$(pmx console) ; pmx'
 $feature.commands[1].syntax='pfw    update'
 $data.retired=@('powerflow.recovery')
-$data.releases+=@{version='5.10.0';previous='5.9.6';title='Maintenance';fixesOnly=$true;features=@()}
+$data.releases+=@{version='5.10.0';previous='5.9.91';title='Maintenance';fixesOnly=$true;features=@()}
 $source=@{json=($data | ConvertTo-Json -Depth 10)}
 function Get-Content { $source.json }
 $unsafe=Get-CoreOutput { pfw new 5.9.2 }
 Assert-Core ($unsafe.Contains('$(pmx console) ; pmx') -and $unsafe -notmatch '[\x1b\u202e]|31m|pfw recovery|pfw check') 'inert text, no controls, duplicates or retired commands'
-$fix=Get-CoreOutput { Show-PFUpgradeSummary -From 5.9.6 -To 5.10.0 -Automatic }
+$fix=Get-CoreOutput { Show-PFUpgradeSummary -From 5.9.91 -To 5.10.0 -Automatic }
 Assert-Core ($fix -match 'Fixes and improvements' -and $fix -notmatch '\n') 'one-line explicit fixes'
 Assert-Core ((Get-CoreOutput { Show-PFUpgradeSummary -From 5.9.1 -To 5.10.0 }) -match 'pfw new') 'numeric ordering across minor versions'
 $feature.commands[0].PSObject.Properties.Remove('description')

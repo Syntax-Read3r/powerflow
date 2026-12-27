@@ -1,6 +1,6 @@
 # Domain: Proxmox | File: resource-pool-catalog.ps1
 # Purpose: Define resource-pool routes, validation and offline help.
-# Functions: Get-PmxPoolCatalog, Test-PmxPoolId, Invoke-PmxPoolCommand
+# Functions: Get-PmxPoolCatalog, ConvertFrom-PmxPoolOptions, Test-PmxPoolId, Invoke-PmxPoolCommand
 # Depends: shared.ps1, resource-pool-read.ps1 and resource-pool-change.ps1
 
 function Get-PmxPoolCatalog {
@@ -54,18 +54,10 @@ function Test-PmxPoolId {
     return $Value -cmatch "\A$segment(?:/$segment){0,2}\z"
 }
 
-function Invoke-PmxPoolCommand {
-    param([string]$Group, [object[]]$Arguments,[switch]$Piped)
-    $topic = 'tree'
-    if ($Group -eq 'pool') {
-        if (!$Arguments.Count) { Show-PmxHelp; return }
-        $topic = "pool $($Arguments[0])"
-        if ($topic -eq 'pool mv') { $topic='pool move' }
-        $Arguments = Get-PmxCommandTail -Arguments $Arguments -Start 1
-    }
-    $route = Get-PmxPoolCatalog | Where-Object { [string]::Equals($_.Topic,$topic,[StringComparison]::OrdinalIgnoreCase) }
-    if (!$route) { Write-Host 'Unknown pool action. Run pmx help.' -ForegroundColor Red; return }
-
+# Shared by execution and passive help. No session or inventory is involved.
+function ConvertFrom-PmxPoolOptions {
+    param($Route, [object[]]$Arguments)
+    $topic=$Route.Topic
     $switches = @{ 'explain'='Explain'; 'show-native'='ShowNative' }
     if ($route.Change) { $switches['dry-run']='DryRun' }
     else { $switches['json']='Json'; $switches['table']='Table' }
@@ -86,7 +78,25 @@ function Invoke-PmxPoolCommand {
     })
     $parsed = ConvertFrom-PmxArguments -Arguments $tokens -SwitchOptions $switches -MinPositionals $route.Count -MaxPositionals $route.Count
     $options = $parsed.Options
-    if (!$parsed.Success -or ($options.Json -and $options.Table) -or $tokens -ccontains '--') {
+    if (($options.Json -and $options.Table) -or $tokens -ccontains '--') { $parsed.Success=$false }
+    $parsed
+}
+
+function Invoke-PmxPoolCommand {
+    param([string]$Group, [object[]]$Arguments,[switch]$Piped)
+    $topic = 'tree'
+    if ($Group -eq 'pool') {
+        if (!$Arguments.Count) { Show-PmxHelp; return }
+        $topic = "pool $($Arguments[0])"
+        if ($topic -eq 'pool mv') { $topic='pool move' }
+        $Arguments = Get-PmxCommandTail -Arguments $Arguments -Start 1
+    }
+    $route = Get-PmxPoolCatalog | Where-Object { [string]::Equals($_.Topic,$topic,[StringComparison]::OrdinalIgnoreCase) }
+    if (!$route) { Write-Host 'Unknown pool action. Run pmx help.' -ForegroundColor Red; return }
+
+    $parsed = ConvertFrom-PmxPoolOptions $route $Arguments
+    $options = $parsed.Options
+    if (!$parsed.Success) {
         Write-Host "Check arguments and flags. Usage: $($route.Syntax). Run pmx help." -ForegroundColor Red
         return
     }

@@ -8,4 +8,6 @@ $ErrorActionPreference = 'Stop'
 
 & (Join-Path $PSScriptRoot 'shared-actions.ps1')
 
+& (Join-Path $PSScriptRoot 'release-outcomes.ps1')
+
 Write-Host 'Git suite passed.'

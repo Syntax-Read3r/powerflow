@@ -5,4 +5,6 @@ $ErrorActionPreference = 'Stop'
 
 & (Join-Path $PSScriptRoot 'command-routing.ps1')
 
+& (Join-Path $PSScriptRoot 'session-output.ps1')
+
 Write-Host 'Shell suite passed.'

@@ -145,7 +145,10 @@ function Invoke-PFUpdateFlow {
     $suffix=if ($title) { "  ·  $title" }
     Write-PFNoticeLine "PowerFlow v$current → v$target$suffix" -Color Cyan
     Write-PFNoticeLine "  https://github.com/$script:POWERFLOW_REPO/releases/tag/v$target" -Color DarkGray
-    if ($Mode -eq 'Check') { return }
+    if ($Mode -eq 'Check') {
+        Write-PFNoticeLine '  Update available. No update was installed.' -Color Yellow
+        return
+    }
     if (!$Yes) {
         if (!(Test-PFUpdateInteractive)) {
             Write-PFWarning 'Confirmation requires an interactive terminal. Use powerflow-update --yes only to approve installation.'
@@ -239,31 +242,25 @@ function powerflow-update {
     Get-PowerFlowVersion     # Shows detailed version info
 #>
 function Get-PowerFlowVersion {
-    Write-Host ""
-    Write-Host "╭─ 🚀 POWERFLOW VERSION INFO ─────────────────────────────────────────────╮" -ForegroundColor Cyan
-    Write-Host "│                                                                          │" -ForegroundColor Cyan
-   Write-Host "│  📦 Version: ${script:POWERFLOW_VERSION}".PadRight(73) + "│" -ForegroundColor Cyan
-Write-Host "│  📍 Repository: ${script:POWERFLOW_REPO}".PadRight(73) + "│" -ForegroundColor Cyan
-    Write-Host "│  📄 Profile: $PROFILE".PadRight(73) + "│" -ForegroundColor Cyan
+    $view=Get-PFView
+    Write-PFHeading 'PowerFlow / Installation' $view
+    Write-PFField 'Version' "v$script:POWERFLOW_VERSION" Command $view
+    Write-PFField 'Repository' $script:POWERFLOW_REPO Body $view
+    Write-PFField 'Profile' $PROFILE Body $view
 
-    # Check installation status
+    # Test-Path establishes presence only. A file can exist without having loaded.
     $profileExists = Test-Path $PROFILE
     $depsInstalled = @("starship", "fzf", "zoxide", "lsd", "git") | ForEach-Object {
         Get-Command $_ -ErrorAction SilentlyContinue
     } | Measure-Object | Select-Object -ExpandProperty Count
 
-    Write-Host "│  ✅ Profile Loaded: $profileExists".PadRight(73) + "│" -ForegroundColor Cyan
-    Write-Host "│  🔧 Dependencies: $depsInstalled/5 installed".PadRight(73) + "│" -ForegroundColor Cyan
-
-    # Check last update
+    $presence=if ($profileExists) { 'Found' } else { 'Missing' }
+    Write-PFField 'Profile file' $presence Body $view
+    Write-PFField 'Dependencies' "$depsInstalled/5 installed" Body $view
     if (Test-Path $script:BookmarkFile) {
-        $bookmarkCount = (Get-Bookmarks).Count
-        Write-Host "│  🔖 Bookmarks: $bookmarkCount configured".PadRight(73) + "│" -ForegroundColor Cyan
+        $bookmarkCount=(Get-Bookmarks).Count
+        Write-PFField 'Bookmarks' "$bookmarkCount configured" Body $view
     }
-
-    Write-Host "│                                                                          │" -ForegroundColor Cyan
-    Write-Host "╰──────────────────────────────────────────────────────────────────────────╯" -ForegroundColor Cyan
-    Write-Host ""
 }
 
 <#
@@ -275,9 +272,10 @@ Write-Host "│  📍 Repository: ${script:POWERFLOW_REPO}".PadRight(73) + "│"
     powerflow-version     # Shows version info
 #>
 function powerflow-version {
-    Write-Host "🚀 PowerFlow v${script:POWERFLOW_VERSION}" -ForegroundColor Cyan
-    Write-Host "📍 Repository: ${script:POWERFLOW_REPO}" -ForegroundColor DarkGray
-    Write-Host "📄 Profile: $PROFILE" -ForegroundColor DarkGray
+    $view=Get-PFView
+    Write-PFLine "PowerFlow v$script:POWERFLOW_VERSION" Heading $view
+    Write-PFField 'Repository' $script:POWERFLOW_REPO Secondary $view
+    Write-PFField 'Profile' $PROFILE Secondary $view
 }
 
 function Set-PFReminderPreference {

@@ -243,6 +243,13 @@ function create-next {
         return
     }
 
+    foreach ($tool in 'fzf','npx') {
+        if (!(Get-Command $tool -ErrorAction SilentlyContinue)) {
+            Write-Host "Project creation needs $tool. Check that it is on your PATH." -ForegroundColor Red
+            return
+        }
+    }
+
     # Step 1: Get project name
     $formLines = @(
         "",
@@ -331,6 +338,10 @@ function create-next {
     npx create-next-app@latest $projectName --typescript --tailwind --eslint --app --src-dir --yes
     if ($LASTEXITCODE -ne 0) {
         Write-Host "❌ Failed to create Next.js app" -ForegroundColor Red
+        return
+    }
+    if (!(Test-Path -LiteralPath (Join-Path $projectName 'package.json') -PathType Leaf)) {
+        Write-Host 'Project setup incomplete. The generator did not produce package.json. Check its output before retrying.' -ForegroundColor Red
         return
     }
     Write-Host "✅ Next.js application created successfully" -ForegroundColor Green

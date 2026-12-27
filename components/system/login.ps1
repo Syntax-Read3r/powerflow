@@ -46,15 +46,16 @@ function pwsh-autologin {
     }
 
     if ($Mode -eq 'status') {
-        Write-Host ""
+        $view=Get-PFView
+        $root=$script:PFShortNames | Select-Object -First 1
+        $command=if ($root) { "$root autostart" } else { 'pwsh-autologin' }
         if ($state -eq 'on') {
-            Write-Host "✅ PowerFlow starts automatically on login." -ForegroundColor Green
-            Write-Host "   Turn it off:  pwsh-autologin off" -ForegroundColor DarkGray
+            Write-PFLine 'PowerFlow starts automatically after Bash login.' Command $view
+            Write-PFLine "Turn it off with $command off" Example $view
         } else {
-            Write-Host "⭕ PowerFlow does NOT start on login — you land in bash." -ForegroundColor Yellow
-            Write-Host "   Turn it on:  pwsh-autologin" -ForegroundColor DarkGray
+            Write-PFLine 'Automatic startup is off. You stay in Bash at login.' Secondary $view
+            Write-PFLine "Turn it on with $command on" Example $view
         }
-        Write-Host ""
         return
     }
 

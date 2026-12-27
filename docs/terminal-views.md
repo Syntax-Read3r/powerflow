@@ -23,7 +23,15 @@ Read across a row. Memory usage is 34.5 GiB and the machine has 124.4 GiB in tot
 - **Storage state** uses explicit evidence. Disabled storage takes precedence. Missing or conflicting information cannot establish activity. An enabled-image query cannot tell you which disabled stores exist.
 - **VM storage** entries can draw on the same hardware. Adding the rows can double-count capacity. Use `pmx pools` locally for storage and physical ZFS pools, `pmx pool list` for resource pools and `pmx tree` for membership. A configured guest limit or provisioned virtual disk is separate from current usage.
 - **Local capacity** in `storage`, `storage report` and health views uses powers of 1024. Existing selectors such as `storage apps 2gb-4gb` still work. The RAM cache reading can overlap available memory. Do not add those figures.
-- **Console state** describes serial sockets. A configured socket cannot establish guest login readiness. `pmx console --check` is read-only and identifies pending changes separately.
+- **Guest readings** under `pmx -tsmc` count running VMs for filesystem usage and running guests, including containers, for RAM and CPU. A disk reading of `1 of 2` means one running VM supplied usable filesystem data. A missing reading contributes no usage estimate. The selected server's measurements are independent.
+- **Console state** describes serial sockets. A configured socket cannot establish guest login readiness. `pmx console --check` is read-only and identifies pending changes separately. A stopped VM may still have a configured socket. A pending-only socket cannot open. Missing means no socket was found. Unknown means PowerFlow could not read the configuration. See `pfw help pmx console` for safe connection and exit instructions.
+
+## Reading uncertain results
+
+- `pfw help dkr stores` and `pfw help pman stores` explain how to locate resources. An unreachable store has unknown counts. An unbound port has no published host port in the inspect response. An unavailable port map cannot establish which bindings exist.
+- `srv list` shows reachability. A timestamp can come from a port check. `srv <name> info` needs a successful SSH authentication against the same saved target.
+- `team-room stop <name>` disarms the room and attempts to stop its watchers. `--all` also requests a scheduler change. If one step fails, check `team-room <name>` before trying again.
+- A failed Git push can leave a local commit. A successful tag push still needs the publication pipeline to finish. Review the last completed step before retrying.
 
 ## Narrow terminals
 

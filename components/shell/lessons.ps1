@@ -613,7 +613,7 @@ function Get-LinuxLesson {
     Print a command's lesson and do nothing else. Always safe to run.
 #>
 function Show-Lesson {
-    param([Parameter(Mandatory)][string]$Command)
+    param([Parameter(Mandatory)][string]$Command,[switch]$InTopic)
 
     $lesson = Get-LinuxLesson -Command $Command
     if (-not $lesson) {
@@ -622,9 +622,20 @@ function Show-Lesson {
         return
     }
 
-    Write-Host ""
-    Write-Host $lesson.Body -ForegroundColor White
-    Write-Host ""
+    $view=Get-PFView
+    if (!$InTopic) {
+        Write-PFHeading "PowerFlow / Linux lessons / $($lesson.Brother)" $view
+        Write-PFInstruction 'Read only. None of these examples have run.' $view
+    }
+    Write-Host ''
+    foreach ($line in $lesson.Body.TrimEnd() -split '\r?\n') {
+        $ink=if ($line -match '⚠|❌') { 'Warning' }
+             elseif ($line -match '→') { 'Heading' }
+             elseif ($line -match '^\s*(?:[a-z]+\s+[-./a-z0-9]|💡)') { 'Example' }
+             else { 'Body' }
+        Write-PFLine $line $ink $view '' '    '
+    }
+    Write-Host ''
 }
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -677,8 +688,14 @@ function lesson {
         $inTopic = $script:PF_Lessons.GetEnumerator() |
                    Where-Object { $_.Value.Topic -eq $key } | Sort-Object Key
         Write-Host ""
-        Write-Host "📚 $key — $($inTopic.Count) lesson(s)" -ForegroundColor Cyan
-        foreach ($e in $inTopic) { Show-Lesson -Command $e.Key }
+        $view=Get-PFView
+        Write-PFHeading "PowerFlow / Linux lessons / $key" $view
+        Write-PFInstruction "$($inTopic.Count) lesson(s). Read only. None of these examples have run." $view
+        foreach ($e in $inTopic) { Show-Lesson -Command $e.Key -InTopic }
+        if ($script:PFShortNames.Count -and (Test-Path Function:Write-PFHelpFooter)) {
+            $root=$script:PFShortNames[0]
+            Write-PFHelpFooter @("$root -h lesson","lesson","$root help","$root find") $view
+        }
         return
     }
 
@@ -699,21 +716,18 @@ function lesson {
 
 function Show-LessonIndex {
     Write-Host ""
-    Write-Host "📚 Linux lessons" -ForegroundColor Cyan
-    Write-Host "════════════════" -ForegroundColor Cyan
-    Write-Host "  lesson <command>   learn it — runs nothing, always safe" -ForegroundColor DarkGray
-    Write-Host "  l <command>        same thing, less typing" -ForegroundColor DarkGray
-    Write-Host "  lesson <topic>     every lesson in a topic" -ForegroundColor DarkGray
-    Write-Host ""
-
+    $view=Get-PFView
+    Write-PFHeading 'PowerFlow / Linux lessons' $view
+    Write-PFPair 'lesson <command>' 'Learn it without executing examples.' 18 $view
+    Write-PFPair 'l <command>' 'Read the same lesson.' 18 $view
+    Write-PFPair 'lesson <topic>' 'Read every lesson in one topic.' 18 $view
+    Write-Host ''
     foreach ($topic in (Get-LessonTopics)) {
-        Write-Host "  $topic" -ForegroundColor Yellow
+        Write-PFLine $topic Heading $view
         $inTopic = $script:PF_Lessons.GetEnumerator() |
                    Where-Object { $_.Value.Topic -eq $topic } | Sort-Object Key
         foreach ($e in $inTopic) {
-            Write-Host ("    {0,-11}" -f $e.Key) -NoNewline -ForegroundColor Cyan
-            Write-Host ("{0,-13}" -f $e.Value.Brother) -NoNewline -ForegroundColor DarkGray
-            Write-Host $e.Value.Short -ForegroundColor White
+            Write-PFPair "$($e.Key)  $($e.Value.Brother)" $e.Value.Short 24 $view
         }
         Write-Host ""
     }

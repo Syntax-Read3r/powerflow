@@ -216,9 +216,9 @@ function git-a {
     $push = if ($hasUpstream) { Invoke-PFGitPush }
     else { Invoke-PFGitPush -Arguments @('-u','origin',$branch) }
     if (!$push.Success) {
-        Write-Host "❌ git push failed" -ForegroundColor Red
+        Write-Host "❌ git push failed. The commit remains local. Check remote access before retrying." -ForegroundColor Red
         if ($push.Message -match "repository not found|remote.*does not exist") {
-            Write-Host "⚠️  Remote repository no longer exists on GitHub" -ForegroundColor Yellow
+            Write-Host "⚠️  The remote repository could not be found with the current credentials." -ForegroundColor Yellow
             Write-Host "💡 The remote URL is configured but the repository may have been deleted" -ForegroundColor DarkGray
 
             $recreate = Read-Host "Would you like to create a new repository? (y/N)"

@@ -98,6 +98,7 @@ foreach ($case in @(@('offline','could not be verified'),@('403','rate limit'),@
     Reset-UpdateTest
     $state.Target=$case[0]
     $text=Get-CoreOutput { pfw check }
+    if ($case[0] -eq '5.9.2') { Assert-Core ($text -match 'No update was installed') 'Read-only check outcome' }
     Assert-Core ($text -match $case[1] -and $state.Lookups -eq 1 -and !$state.Reads -and !$state.Installs -and !$state.Days -and !$state.Off) "read-only $case"
 }
 $state.Completed=@{version='5.9.2'}

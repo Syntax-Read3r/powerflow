@@ -22,7 +22,7 @@ function Write-PmxStorageView {
     param($Inventory,$View,[string]$Node)
     $title=if ($Node) { (Get-PmxReadingName $Node)+$View.Separator+'VM storage' } else { 'Proxmox storage' }
     if ($View.Unicode -and (Get-PFCells $title)+4 -le $View.Width) { $title='🗄  '+$title }
-    Write-PFLine $title Cyan $View
+    Write-PFHeading $title $View
     if ($Node) { Write-PFLine 'Enabled storage for VM images' DarkGray $View; Write-Host '' }
     if ($Inventory.Error) { Write-PFLine $Inventory.Error Yellow $View }
     if (!$Inventory.Rows.Count) {
@@ -46,7 +46,8 @@ function Show-PmxPools {
     $pools=Get-PmxInventoryView (Get-ProxmoxViewData Zfs) name
     Write-PmxStorageView $storage $view
     Write-Host ''
-    Write-PFLine 'Physical ZFS pools' Cyan $view
+    Write-PFHeading 'Physical ZFS pools' $view
+    Write-PFLine 'Storage entries can share disks. Do not add these totals together.' Secondary $view
     if ($pools.Error) { Write-PFLine $pools.Error Yellow $view }
     if (!$pools.Rows.Count) {
         if (!$pools.Error) { Write-PFLine 'No ZFS pools present.' '' $view }
@@ -103,25 +104,25 @@ function Show-PmxGuests {
 function Show-PmxUpdates {
     $updates = @(Get-ProxmoxUpdates)
     Write-Host ''
-    Write-Host "📦 PENDING UPDATES — $($updates.Count)" -ForegroundColor Cyan
-    Write-Host '────────────────────────────────────────────────────────────────────────' -ForegroundColor DarkGray
-    if (-not $updates.Count) {
-        Write-Host '  No cached updates returned. This view does not run apt update.' -ForegroundColor DarkGray
+    $view=Get-PFView -Width (Get-PmxTextWidth)
+    Write-PFHeading "Pending updates  $($updates.Count)" $view
+    if (!$updates.Count) {
+        Write-PFLine 'No cached updates returned. This view does not run apt update.' Secondary $view '  ' '  '
     } else {
+        $arrow=if ($view.Unicode) { '→' } else { '->' }
         foreach ($u in $updates) {
-            Write-Host "  $($u.Package)" -NoNewline -ForegroundColor White
-            Write-Host "  $($u.Current) → $($u.Available)" -ForegroundColor DarkGray
+            Write-PFPair $u.Package "$($u.Current) $arrow $($u.Available)" 24 $view Body Secondary
         }
     }
     Write-Host ''
-    Write-Host '  Read-only: pmx never installs upgrades.' -ForegroundColor DarkGray
+    Write-PFLine 'Read-only. PMX never installs upgrades.' Secondary $view '  ' '  '
 }
 
 function Write-PmxNodeView {
     param($Data,[string]$Name,$View)
     $title=(Get-PmxReadingName $Name)+$View.Separator+'Proxmox VE'
     if ($View.Unicode -and (Get-PFCells $title)+4 -le $View.Width) { $title='⚡  '+$title }
-    Write-PFLine $title Cyan $View
+    Write-PFHeading $title $View
     Write-PFField 'Version' (Get-PmxReadingName $Data.pveversion) '' $View
     Write-PFField 'Kernel' (Get-PmxReadingName $Data.kversion) '' $View
     Write-PFField 'Uptime' (Format-PmxReadingTime $Data.uptime) '' $View

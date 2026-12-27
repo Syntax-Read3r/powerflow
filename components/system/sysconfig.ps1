@@ -45,6 +45,7 @@ $script:PF_ConfigAliases = @{
 function pwsh-config {
     param([string]$Which)
 
+    $view=Get-PFView
     if (-not (Test-SysConfigSupported)) {
         Write-Host ""
         Write-Host "❌ pwsh-config can't manage settings here." -ForegroundColor Red
@@ -87,7 +88,7 @@ function pwsh-config {
         $key = if ($script:PF_ConfigAliases.ContainsKey($Which.ToLower())) { $script:PF_ConfigAliases[$Which.ToLower()] } else { $Which.ToLower() }
         $entry = $opts | Where-Object Key -eq $key | Select-Object -First 1
         if (-not $entry) {
-            Write-Host "❌ No setting '$Which'. Options: $($opts.Key -join ', ')" -ForegroundColor Red
+            Write-PFLine "No setting '$Which'. Available settings include $($opts.Key -join ', ')." Danger $view
             return
         }
     }
@@ -97,18 +98,14 @@ function pwsh-config {
             Write-Host ""
             # Example uses hostname on purpose: without fzf only the text/toggle settings
             # (hostname, ntp) can be changed — the list ones need fzf to pick from.
-            Write-Host "⚙️  System settings — pass one to change it (e.g. pwsh-config hostname):" -ForegroundColor Cyan
-            $w = ($opts.Key | Measure-Object -Maximum Length).Maximum + 2
-            foreach ($o in $opts) {
-                Write-Host ("  {0}" -f $o.Key.PadRight($w)) -NoNewline -ForegroundColor Green
-                Write-Host ("{0,-20} " -f $o.Label) -NoNewline -ForegroundColor White
-                Write-Host $o.Current -ForegroundColor DarkGray
-            }
+            Write-PFHeading 'System settings' $view
+            foreach ($o in $opts) { Write-PFPair $o.Key "$($o.Label)  $($o.Current)" 16 $view }
+            Write-PFLine 'To change a setting in a terminal, use pwsh-config followed by its name.' Example $view
             Write-Host ""
             return
         }
 
-        $lines = $opts | ForEach-Object { "{0}`t{1}`t{2}" -f $_.Key, $_.Label, $_.Current }
+        $lines = $opts | ForEach-Object { "{0}`t{1}`t{2}" -f $_.Key, (ConvertTo-PFVisibleText $_.Label), (ConvertTo-PFVisibleText $_.Current) }
         $sel = $lines | fzf `
             --delimiter "`t" --with-nth '2,3' `
             --reverse --border=rounded --height=45% `
@@ -121,18 +118,21 @@ function pwsh-config {
             if ($fzfExit -eq 1) { Write-PFNothingFound 'No setting matched what you typed.' }
             return
         }
+        if ($fzfExit -ne 0 -or $sel -isnot [string] -or $sel -cnotin $lines) {
+            Write-PFLine 'No valid setting was selected. Nothing was changed.' Warning $view
+            return
+        }
         $entry = $opts | Where-Object Key -eq (($sel -split "`t")[0]) | Select-Object -First 1
     }
 
     # ── change it, by kind ────────────────────────────────────────────────────
     Write-Host ""
-    Write-Host "$($entry.Label) — currently: " -NoNewline -ForegroundColor Cyan
-    Write-Host $entry.Current -ForegroundColor Yellow
+    Write-PFPair $entry.Label "Currently  $($entry.Current)" 18 $view
 
     # Reached here via `pwsh-config <name>` with no usable terminal: show the value, but
     # every way to change it (prompt, toggle, fzf) needs a tty — so say so, don't dead-end.
     if (-not $canPrompt) {
-        Write-Host "   (run pwsh-config in an interactive shell to change it)" -ForegroundColor DarkGray
+        Write-PFLine 'Run pwsh-config in an interactive shell to change it.' Secondary $view
         return
     }
 
@@ -174,6 +174,10 @@ function pwsh-config {
                     if ($fzfExit -eq 1) { Write-PFNothingFound 'No option matched what you typed.' }
                     return
                 }
+                if ($fzfExit -ne 0 -or $picked -isnot [string] -or $picked -cnotin $choices) {
+                    Write-PFLine 'No valid folder preference was selected. Nothing was changed.' Warning $view
+                    return
+                }
                 $val = ("$picked" -split "`t", 2)[0].Trim()
                 if (Set-PFFolderPreference -Preference $val) {
                     Write-Host "✅ User folders: $val" -ForegroundColor Green
@@ -207,6 +211,10 @@ function pwsh-config {
             $fzfExit = $LASTEXITCODE
             if (-not $val) {
                 if ($fzfExit -eq 1) { Write-PFNothingFound 'No option matched what you typed.' }
+                return
+            }
+            if ($fzfExit -ne 0 -or $val -isnot [string] -or $val -cnotin $choices) {
+                Write-PFLine 'No valid choice was selected. Nothing was changed.' Warning $view
                 return
             }
             Complete-SysConfigChange $entry $val.Trim()

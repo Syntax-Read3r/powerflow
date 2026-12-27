@@ -384,37 +384,42 @@ function Show-PFDiskBig {
     $found = [System.Collections.Generic.List[object]]::new()
     $n = 0
 
-    foreach ($root in $roots) {
-        $n++
-        Write-Progress -Activity "Scanning for large items" -Status $root -PercentComplete (($n / $roots.Count) * 100)
+    $missed=0
+    try {
+        foreach ($root in $roots) {
+            $n++
+            Write-Progress -Activity "Scanning for large items" -Status (ConvertTo-PFVisibleText $root) -PercentComplete (($n / $roots.Count) * 100)
 
-        # Only look at the IMMEDIATE children of each hot spot. A 169 GiB vhdx shows up
-        # as a big file; a bloated node_modules shows up as a big folder. Going deeper
-        # would just re-report the same bytes at every level.
-        Get-ChildItem -LiteralPath $root -Force -ErrorAction SilentlyContinue | ForEach-Object {
-            $item  = $_
-            $bytes = if ($item.PSIsContainer) { Measure-FolderSize $item.FullName } else { [int64]$item.Length }
+            # Only look at the IMMEDIATE children of each hot spot. A 169 GiB vhdx shows up
+            # as a big file; a bloated node_modules shows up as a big folder. Going deeper
+            # would just re-report the same bytes at every level.
+            $scanErrors=@()
+            Get-ChildItem -LiteralPath $root -Force -ErrorAction SilentlyContinue -ErrorVariable scanErrors | ForEach-Object {
+                $item  = $_
+                $bytes = if ($item.PSIsContainer) { Measure-FolderSize $item.FullName } else { [int64]$item.Length }
 
-            if ($bytes -ge $window.Min -and $bytes -le $window.Max) {
-                $found.Add([pscustomobject]@{
-                    Name            = $item.Name
-                    Version         = if ($item.PSIsContainer) { 'folder' } else { $item.Extension }
-                    Publisher       = Split-Path $root -Leaf
-                    SizeBytes       = [int64]$bytes
-                    InstallLocation = $item.FullName
-                    UninstallString = $null
-                    Source          = if ($item.PSIsContainer) { 'folder' } else { 'file' }
-                    Id              = $item.FullName
-                })
+                if ($bytes -ge $window.Min -and $bytes -le $window.Max) {
+                    $found.Add([pscustomobject]@{
+                        Name            = $item.Name
+                        Version         = if ($item.PSIsContainer) { 'folder' } else { $item.Extension }
+                        Publisher       = Split-Path $root -Leaf
+                        SizeBytes       = [int64]$bytes
+                        InstallLocation = $item.FullName
+                        UninstallString = $null
+                        Source          = if ($item.PSIsContainer) { 'folder' } else { 'file' }
+                        Id              = $item.FullName
+                    })
+                }
             }
+            if ($scanErrors.Count) { $missed++ }
         }
-    }
-    Write-Progress -Activity "Scanning for large items" -Completed
+    } finally { Write-Progress -Activity "Scanning for large items" -Completed }
+
+    if ($missed) { Write-PFLine "Incomplete scan. Could not read all entries in $missed location(s). Check the path and permissions." Warning }
 
     if ($found.Count -eq 0) {
-        Write-Host "✅ Nothing in $($window.Label) in the usual hot spots." -ForegroundColor Green
-        Write-Host "💡 Try another band, or scan a specific path: " -NoNewline -ForegroundColor DarkGray
-        Write-Host "disk-big 1gb-5gb -Path D:\" -ForegroundColor Yellow
+        if (!$missed) { Write-PFLine "No matching items found in $($window.Label)." Secondary }
+        Write-PFLine 'Try a different band or choose a folder with disk-big 2gb-4gb --path <folder>.' Example
         return
     }
 

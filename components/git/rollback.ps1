@@ -35,7 +35,7 @@ function git-rba {
         Write-Host "ℹ️  No changes to commit, working tree clean" -ForegroundColor Yellow
         Write-Host "🚀 Pushing existing commits to origin..." -ForegroundColor Blue
         if (!(Invoke-PFGitPush -Arguments @('origin',$currentBranch)).Success) {
-            Write-PFFailure -Message 'Push failed — nothing was sent to origin.' `
+            Write-PFFailure -Message 'Push failed. Check origin before retrying.' `
                             -Hint 'The git output above says why. Nothing local has changed.'
             return
         }
@@ -64,7 +64,7 @@ function git-rba {
         Write-Host "✅ Successfully pushed to '$currentBranch'" -ForegroundColor Green
     } else {
         Write-Host "❌ git push failed" -ForegroundColor Red
-        Write-Host "💡 You may need to resolve conflicts or check remote access" -ForegroundColor DarkGray
+        Write-Host "The commit is local. Check remote access and branch status before retrying." -ForegroundColor DarkGray
         return
     }
 

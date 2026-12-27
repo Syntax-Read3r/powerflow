@@ -323,7 +323,8 @@ function Write-PmxGuestOutcome {
         Write-PmxJson $document
         return
     }
-    if ($Target.Success) { Write-Host "  VM $($Target.Vm.VmId) $($Target.Vm.Name) / $($Target.Vm.Node)" -ForegroundColor Cyan }
+    $view=Get-PFView -Width (Get-PmxTextWidth)
+    if ($Target.Success) { Write-PFLine "VM $($Target.Vm.VmId) $($Target.Vm.Name) / $($Target.Vm.Node)" Heading $view '  ' '    ' }
     Write-PmxField 'Result' (Protect-PmxGuestText "$($Outcome.State): $($Outcome.Message)")
     if ($Outcome.Data -is [System.Collections.IDictionary]) {
         foreach ($key in $Outcome.Data.Keys) {
@@ -343,7 +344,7 @@ function Write-PmxGuestOutcome {
             Write-PmxField $key (Protect-PmxGuestText "$value")
         }
     }
-    if ($Invocation.Options.Explain) { Write-Host "  $($Invocation.Route.Purpose)" -ForegroundColor DarkGray }
+    if ($Invocation.Options.Explain) { Write-PFLine $Invocation.Route.Purpose Secondary $view '  ' '  ' }
     if ($native) { Write-PmxField 'Native' $native DarkGray }
 }
 

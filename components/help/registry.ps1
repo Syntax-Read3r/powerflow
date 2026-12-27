@@ -25,7 +25,7 @@
 # Registration order is preserved (bootloader load order), which keeps related
 # commands adjacent within a section without any extra bookkeeping.
 $script:PF_CommandRegistry = [ordered]@{}
-$script:PFActionCache=$null
+$script:PFActionCache=$script:PFHelpNavigation=$script:PFFinderRows=$null
 
 # Canonical section order — the fine-grained grouping. Sections are what a command
 # registers into (and what `pwsh-h <section>` filters by); chapters (below) fold them
@@ -91,7 +91,7 @@ function Register-PFCommand {
         [string]$ManualHint
     )
 
-    $script:PFActionCache=$null
+    $script:PFActionCache=$script:PFHelpNavigation=$script:PFFinderRows=$null
     $script:PF_CommandRegistry[$Name] = [pscustomobject]@{
         Name     = $Name
         Synopsis = $Synopsis

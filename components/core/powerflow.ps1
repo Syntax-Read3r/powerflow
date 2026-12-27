@@ -12,16 +12,33 @@ function Get-PFShortForms {
 }
 
 function Show-PFShortHelp {
+    param([switch]$ShortcutsOnly)
     $name=$script:PFShortNames[0]
+    $view=Get-PFView
     foreach ($spelling in $script:PFShortNames) {
-        Write-Host "  $spelling update   $spelling -u   $spelling --update   $spelling -v   $spelling -h" -ForegroundColor Cyan
+        $line=''
+        foreach ($form in 'update','-u','--update','-v','-h') {
+            $next="$spelling $form"
+            if ($line -and $line.Length+3+$next.Length -gt $view.Width) {
+                Write-PFLine $line Command $view
+                $line=''
+            }
+            $line+=if ($line) { "   $next" } else { "  $next" }
+        }
+        Write-PFLine $line Command $view
     }
-    Write-Host '  Add --yes only to approve installation. The legacy powerflow-update command still works.'
-    Write-Host "  $name check           Check without installing"
-    Write-Host "  $name new [version]   Replay your last upgrade or read one release offline"
-    Write-Host "  $name version (-v)    Loaded version       $name status      Installation details"
-    Write-Host "  $name help [topic]    Manual (-h)          $name find        Search commands"
-    Write-Host "  $name reminders       Update preferences   $name recovery    Recovery menu"
+    Write-PFLine 'Add --yes only to approve installation. The legacy powerflow-update command still works.' Warning $view '  ' '  '
+    if ($ShortcutsOnly) { return }
+    foreach ($pair in @(
+        @('check','Check without installing'),
+        @('new [version]','Replay your last upgrade or read one release offline'),
+        @('version (-v)','Loaded version'),
+        @('status','Installation details'),
+        @('help [topic]','Manual (-h)'),
+        @('find','Search commands'),
+        @('reminders','Update preferences'),
+        @('recovery','Recovery menu')
+    )) { Write-PFPair "$name $($pair[0])" $pair[1] ($name.Length+14) $view }
 }
 
 function Show-PFOverview {
@@ -57,14 +74,15 @@ function Invoke-PowerFlowCommand {
     foreach ($item in $args) {
         if ($null -eq $item -or $item -is [array]) { Write-PFFailure 'Supply one argument at a time.'; return }
     }
-    if ($args[0] -in 'help','-h') {
-        $words=@($args | Select-Object -Skip 1)
+    if ($args[0] -is [string] -and $args[0] -in 'help','-h') {
+        $words=@()
+        if ($args.Count -gt 1) { $words=$args[1..($args.Count-1)] }
         foreach ($word in $words) {
             if ($word -isnot [string] -or $word -match '\p{C}' -or !$word.Trim()) { Write-PFFailure 'Invalid help topic.'; return }
         }
         if ($words.Count -eq 1 -and $words[0] -ceq '--all') { Show-PFManual -Detailed; return }
         if ($words[0] -eq '--all') { Write-PFFailure "Use $name help --all or give a topic."; return }
-        Show-PFHelpMenu -Topic (($words -join ' ').Trim() -replace '\s+',' ')
+        Show-PFHelpMenu -Focused -Topic (($words -join ' ').Trim() -replace '\s+',' ')
         return
     }
     $request=Split-PFEducateFlag -Argv $args -Command $name
@@ -187,11 +205,13 @@ if ($script:PFShortNames.Count) {
         })
         if ($parts[0] -in 'help','-h') {
             $before=(@($parts | Select-Object -Skip 1) -join ' ').Trim()
-            $lead=if ($before) { "$before " } else { '' }
-            $prefix=$lead+$wordToComplete.Trim("`"'")
-            $labels=foreach ($row in Get-PFHelpBrowserRows) { $row.Name; $row.Aliases; $row.Hints }
-            @('--all')+$labels | Where-Object { $_ -and $_.StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase) } |
-                ForEach-Object { $_.Substring($lead.Length) } | Sort-Object -Unique
+            $matchesForHelp=@(Complete-PFHelpTopic $before $wordToComplete)
+            if ($matchesForHelp.Count) { return $matchesForHelp }
+            # An empty native completion list asks PowerShell to enumerate local
+            # files. Keep the cursor on the current token instead. Returning
+            # a null element throws inside TabExpansion2 on PowerShell 7.
+            $keep=if ($wordToComplete) { $wordToComplete } else { ' ' }
+            [System.Management.Automation.CompletionResult]::new($keep,'No further help topics','Text','Use the current help topic')
             return
         }
         if ($parts[0] -in 'keys','edit','path','system','font','startup','autostart','bash') {
@@ -226,36 +246,91 @@ function Show-PFShortNameWarning {
 # Passive descriptions only. Dispatch stays in Invoke-PowerFlowCommand.
 function Get-PFPreferenceActions {
     param([string]$Root)
-    New-PFHelpAction "$Root help" 'Read the manual or look up a command' "$Root help [topic]" @("$Root -h") -Hints @('pwsh-h','pwsh-help') -Example "$Root help pmx console"
-    New-PFHelpAction "$Root help --all" 'Include full syntax, aliases and safety notes'
-    New-PFHelpAction "$Root find" 'Search interactively. Enter opens help only' -Hints @('pwsh-h -a','pwsh-help --advanced')
-    New-PFHelpAction "$Root new" 'Replay the last upgrade or read a release offline' "$Root new [version]"
-    New-PFHelpAction "$Root version" 'Show the loaded version' -Aliases @("$Root -v") -Hints @('powerflow-version')
-    New-PFHelpAction "$Root status" 'Inspect the installation' -Hints @('Get-PowerFlowVersion')
-    New-PFHelpAction "$Root check" 'Check for updates without installing'
-    New-PFHelpAction "$Root update" 'Review and confirm an update' "$Root update [--yes]" @("$Root -u","$Root --update") 'Only use --yes to approve installation.' @('powerflow-update')
-    New-PFHelpAction "$Root reminders" 'Manage update reminders' -Hints @('pwsh-reminders') -Note 'Interactive terminal required.'
-    New-PFHelpAction "$Root recovery" 'Open the recovery menu' -Hints @('pwsh-recovery') -Note 'Interactive terminal required.'
-    New-PFHelpAction "$Root keys" 'Show bindings. Only --rebind replaces them' "$Root keys [--rebind] [--educate]" -Hints @('pwsh-keys')
-    New-PFHelpAction "$Root edit profile" 'Open the active profile in your editor' -Hints @('pwsh-profile')
-    New-PFHelpAction "$Root edit starship" 'Edit the Starship prompt' -Hints @('pwsh-starship')
+    New-PFHelpAction "$Root help" 'Read the manual or look up a command' "$Root help [topic]" @("$Root -h") -Hints @('pwsh-h','pwsh-help') -Example "$Root help pmx console" -Child browse -Effect READ
+    New-PFHelpAction "$Root help --all" 'Include full syntax, aliases and safety notes' -Child browse -Effect READ
+    New-PFHelpAction "$Root find" 'Search interactively. Enter opens help only' -Hints @('pwsh-h -a','pwsh-help --advanced') -Child browse -Effect READ
+    New-PFHelpAction "$Root new" 'Replay the last upgrade or read a release offline' "$Root new [version]" -Child update -Effect READ
+    New-PFHelpAction "$Root version" 'Show the loaded version' -Aliases @("$Root -v") -Hints @('powerflow-version') -Child update -Effect READ
+    New-PFHelpAction "$Root status" 'Inspect the installation' -Hints @('Get-PowerFlowVersion') -Child update -Effect READ
+    New-PFHelpAction "$Root check" 'Check for updates without installing' -Child update -Effect READ
+    New-PFHelpAction "$Root update" 'Review and confirm an update' "$Root update [--yes]" @("$Root -u","$Root --update") 'Review the version first. Enter cancels a manual update. Use --yes only to approve installation.' @('powerflow-update') -Child update -Effect INSTALL
+    New-PFHelpAction "$Root reminders" 'Manage update reminders' -Hints @('pwsh-reminders') -Note 'Interactive terminal required.' -Child update -Effect MENU
+    New-PFHelpAction "$Root recovery" 'Open the recovery menu' -Hints @('pwsh-recovery') -Note 'Interactive terminal required.' -Child update -Effect MENU
+    New-PFHelpAction "$Root keys" 'Show bindings. Only --rebind replaces them' "$Root keys [--rebind] [--educate]" -Hints @('pwsh-keys') -Child system -Effect 'READ OR CHANGE'
+    New-PFHelpAction "$Root edit profile" 'Open the active profile in your editor' -Hints @('pwsh-profile') -Child edit -Effect OPEN
+    New-PFHelpAction "$Root edit starship" 'Edit the Starship prompt' -Hints @('pwsh-starship') -Child edit -Effect OPEN
     if ($script:PowerFlowOS -eq 'windows') {
-        New-PFHelpAction "$Root edit terminal" 'Edit Windows Terminal settings' -Platform Windows -Hints @('pwsh-settings')
+        New-PFHelpAction "$Root edit terminal" 'Edit Windows Terminal settings' -Platform Windows -Hints @('pwsh-settings') -Child edit -Effect OPEN
     } else {
-        New-PFHelpAction "$Root autostart" 'Check Bash startup after login' "$Root autostart [status]" -Aliases @("$Root autostart status") -Platform Linux -Hints @('pwsh-autologin status') -Note 'The new bare command reads status. The legacy bare command enables startup.'
-        New-PFHelpAction "$Root autostart on" 'Start PowerFlow after Bash login' -Hints @('pwsh-autologin','pwsh-autologin on') -Platform Linux -Note "Bare pwsh-autologin enables startup. Bare $Root autostart checks status. Authentication is unchanged."
-        New-PFHelpAction "$Root autostart off" 'Restore normal Bash startup' -Platform Linux -Hints @('pwsh-autologin off')
-        New-PFHelpAction "$Root bash" 'Enter Bash. Exiting also ends PowerShell' -Platform Linux -Hints @('pwsh-exit') -Note 'Warning: leaving Bash can disconnect SSH.'
+        New-PFHelpAction "$Root autostart" 'Check Bash startup after login' "$Root autostart [status]" -Aliases @("$Root autostart status") -Platform Linux -Hints @('pwsh-autologin status') -Note 'The new bare command reads status. The legacy bare command enables startup.' -Child startup -Effect READ
+        New-PFHelpAction "$Root autostart on" 'Start PowerFlow after Bash login' -Hints @('pwsh-autologin','pwsh-autologin on') -Platform Linux -Note "Bare pwsh-autologin enables startup. Bare $Root autostart checks status. Authentication is unchanged." -Child startup -Effect CHANGE
+        New-PFHelpAction "$Root autostart off" 'Restore normal Bash startup' -Platform Linux -Hints @('pwsh-autologin off') -Child startup -Effect CHANGE
+        New-PFHelpAction "$Root bash" 'Enter Bash. Exiting also ends PowerShell' -Platform Linux -Hints @('pwsh-exit') -Note 'Warning: leaving Bash can disconnect SSH.' -Child startup -Effect SESSION
     }
-    New-PFHelpAction "$Root path add" 'Persist a folder on your PATH' "$Root path add <folder> [--system]" -Hints @('set-path') -Note 'Default is the current user. Machine-wide changes require administrator rights.' -Example "$Root path add './my tools'"
-    New-PFHelpAction "$Root system" 'Manage operating system settings' "$Root system [setting]" -Hints @('pwsh-config') -Note 'Supported settings and privileges depend on your platform.'
-    New-PFHelpAction "$Root font status" 'Check the prompt font without installing' -Hints @('pwsh-font --status')
-    New-PFHelpAction "$Root font install" 'Install the prompt font' -Hints @('pwsh-font') -Note 'The old bare pwsh-font installs the font.'
-    New-PFHelpAction "$Root startup apps" 'Manage desktop apps that run at login' -Hints @('start-folder','startup') -Note 'Enter toggles an entry. Use list for a read-only view. Separate from Bash login.'
+    New-PFHelpAction "$Root path add" 'Persist a folder on your PATH' "$Root path add <folder> [--system]" -Hints @('set-path') -Note 'Default is the current user. Machine-wide changes require administrator rights.' -Example "$Root path add './my tools'" -Child system -Effect CHANGE
+    New-PFHelpAction "$Root system" 'Manage operating system settings' "$Root system [setting]" -Hints @('pwsh-config') -Note 'Choose a setting or supply its name. List choices require fzf. Changes need an interactive terminal and may require privileges.' -Child system -Effect MENU
+    New-PFHelpAction "$Root font status" 'Check the prompt font without installing' -Hints @('pwsh-font --status') -Child system -Effect READ
+    New-PFHelpAction "$Root font install" 'Install the prompt font' -Hints @('pwsh-font') -Note 'The old bare pwsh-font installs the font.' -Child system -Effect INSTALL
+    New-PFHelpAction "$Root startup apps" 'Manage desktop apps that run at login' -Hints @('start-folder','startup') -Note 'Enter toggles an entry. Ctrl+D requests deletion by name, Ctrl+O opens its folder and Esc cancels. With no fzf or redirected output you get a list.' -Child startup -Effect MENU
     foreach ($verb in 'list','open','add') {
         $description=@{list='List startup apps';open='Open the startup folder';add='Add a program to startup'}
         $syntax="$Root startup apps $verb"
         if ($verb -eq 'add') { $syntax+=' <path>' }
-        New-PFHelpAction "$Root startup apps $verb" $description[$verb] $syntax -Hints @("start-folder $verb","startup $verb")
+        New-PFHelpAction "$Root startup apps $verb" $description[$verb] $syntax -Hints @("start-folder $verb","startup $verb") -Child startup -Effect (@{list='READ';open='OPEN';add='CHANGE'}[$verb])
     }
+}
+
+# Use the same action rows as the manual and picker. Do not enumerate settings
+# or inspect an editor, login file or update source to display these pages.
+function Get-PFPreferenceTopics {
+    param($Rows)
+    foreach ($page in @(
+        @('browse','Help and search','Browse commands'),
+        @('update','Updates and recovery','Check versions, update or recover'),
+        @('edit','Configuration files','Open a configuration file'),
+        @('startup','Startup','Manage desktop apps and shell login'),
+        @('system','System settings','Settings, PATH, keys and fonts')
+    )) {
+        $items=@(foreach ($row in $Rows) { if ($row.Child -eq $page[0]) { $row } })
+        if ($items.Count) {
+            $title=$page[2]
+            if ($page[0] -eq 'startup' -and $script:PowerFlowOS -eq 'windows') { $title='Manage desktop apps at sign-in' }
+            [pscustomobject]@{Key=$page[0];Heading=$page[1];Title=$title;Rows=$items;Direct=($page[0] -eq 'browse')}
+        }
+    }
+}
+
+function Show-PFPreferenceFocus {
+    param($Topics,[string]$Topic,[string]$Root,$View)
+    if (!$Topic) {
+        Show-PFHelpModule $Root 'Settings and updates' $Topics $View $Root '' update 'Check before installing' -Shortcuts
+        return
+    }
+    $page=$Topics | Where-Object Key -eq $Topic
+    Write-PFHeading "PowerFlow / Settings and updates / $($page.Heading)" $View $script:PowerFlowOS
+    $intro=switch ($Topic) {
+        update { "Start with $Root check. It contacts the release service without installing anything." }
+        edit { 'Choose the file to open. Review your changes in the editor before saving.' }
+        startup { "Start with $Root startup apps list. Desktop apps start at desktop sign-in." }
+        system { 'Inspect the current setting before changing it. Some changes require administrator rights.' }
+    }
+    Write-PFLine $intro Body $View
+    if ($Topic -eq 'startup' -and $script:PowerFlowOS -eq 'linux') {
+        Write-PFInstruction 'Shell login and desktop startup are separate. Desktop apps do not start on SSH login.' $View
+    }
+    $group=''
+    foreach ($row in $page.Rows) {
+        if ($Topic -eq 'startup') {
+            $next=if ($row.Name -like '* startup apps*') { 'Desktop apps' } else { 'Bash login and SSH' }
+            if ($next -ne $group) { Write-Host ''; Write-PFLine $next Heading $View; $group=$next }
+        }
+        Write-Host ''
+        $syntax=@($row.Syntax)[0]
+        $role=if ($row.Effect -in 'CHANGE','INSTALL','REMOVE') { 'Warning' } else { 'Body' }
+        Write-PFPair $syntax "$($row.Effect)  $($row.Synopsis)" 28 $View Command $role
+        if ($row.Note) { Write-PFInstruction $row.Note $View Warning }
+        $also=@($row.Aliases)+@($row.Hints) | Where-Object { $_ -and !$_.StartsWith('powerflow ') } | Select-Object -Unique
+        if ($also) { Write-PFLine ('Also  '+($also -join ', ')) Example $View '    ' '      ' }
+    }
+    Write-PFHelpFooter @("$Root -h $Root","$Root help","$Root find") $View
 }

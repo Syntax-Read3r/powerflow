@@ -61,6 +61,10 @@ foreach ($release in $parsed) {
             } elseif ($release.version -eq '5.9.6' -and $family -eq 'pmx') {
                 $entry=$pmx | Where-Object { $example -cin $_.Example }
                 Assert-Core ($entry -and ($route -ceq $example -or ($entry.Syntax -join ' ').Contains($route))) "implemented resource form $route"
+            } elseif ($release.version -eq '5.9.91' -and $family -eq 'pfw') {
+                # module-help.ps1 checks the actual pages with a fully loaded profile.
+                Assert-Core ($route -cmatch '^pfw help [a-z-]+ [a-z-]+$' -and $example -ceq $route -and
+                    $feature.platform -ceq 'Both') "offline task example $route"
             } elseif ($family -eq 'pfw') {
                 Assert-Core ($route -in (@('pfw')+$shortcuts)) "implemented shortcut $route"
                 $expected=$route.Replace('<version>','5.9.1').Replace('[topic]','pfw')

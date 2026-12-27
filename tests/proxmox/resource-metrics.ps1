@@ -10,7 +10,11 @@ foreach ($bad in '-tt','-tsx','-tss','-ts --storage','-st','-s -t','-t -t','-m',
     Assert-PmxTest ((Get-PoolText {pmx @parts}) -match 'Usage|Unknown|Invalid') "Invalid $bad"
 }
 Reset-PoolFixture
+function Test-PlainTreeDocument([string]$Text) {
+    $Text -notmatch '\x1b' -and $Text.TrimStart().StartsWith('{') -and $Text.TrimEnd().EndsWith('}')
+}
 $plain=pmx tree -j
+Assert-PmxTest ((Test-PlainTreeDocument $plain) -and !(Test-PlainTreeDocument ("`e[32m"+$plain))) 'Plain tree document boundary'
 Assert-PmxEqual $plain (pmx -t -j) 'plain JSON bytes'
 Assert-PmxTest ($script:calls.Count -eq 6) 'plain query budget'
 $script:counts=@{}
@@ -19,6 +23,10 @@ function Invoke-ProxmoxMetricBatch {
     $results=@{}
     foreach ($request in $Requests) {
         $script:counts[$request.Operation]++
+        if ($request.Operation -eq 'vm-fsinfo' -and $request.Parameters.Vmid -eq $script:omitReading) {
+            $results[$request.Key]=@{Success=$false}
+            continue
+        }
         $vm=$script:sample.vmList | Where-Object vmid -eq $request.Parameters.Vmid
         $data=switch ($request.Operation) {
             'node-status' { @{cpu=0.125;cpuinfo=@{cpus=16};memory=@{used=8GB;total=32GB}} }
@@ -55,17 +63,31 @@ foreach ($form in '-ts','-t storage','tree storage','-tsm','-tms','-tsc','-tcs',
     $script:counts=@{}
     $argsForTest=$form.Split(' ')
     $json=pmx @argsForTest --json --explain --show-native
+    Assert-PmxTest (Test-PlainTreeDocument $json) 'Metrics must remain undecorated JSON'
     $data=$json | ConvertFrom-Json
     Assert-PmxTest ($data.schemaVersion -eq 2 -and $data.hostSummary.storage.pools.Count -eq 1 -and $data.guests[0].metrics.disk.capacityBytes -eq 48GB -and $null -eq $data.guests[0].metrics.disk.usedBytes) "Disk readings $form"
     Assert-PmxTest ($counts['node-zfs'] -eq 1 -and $counts['vm-config'] -eq 7 -and $counts['vm-fsinfo'] -eq $data.metricCoverage.runningVMs -and $json -notmatch 'private-mount') "Read budget $form"
 }
 Assert-PmxTest ($data.guests[3].metrics.cpu.fraction -eq 1.25 -and $data.hostSummary.cpu.busyEquivalent -eq 2 -and $data.guests[3].metrics.disk.usedBytes -eq 3GB) 'CPU scaling and distinct mounts'
-foreach ($width in 40,80,120) {
+foreach ($width in 40,60,80,120) {
     function Get-PmxTextWidth { $width }
     $text=Get-PoolText {pmx -tsmc}
     Assert-PmxTest ($text -match 'Selected server' -and $text -match '125%' -and $text -match '12.5%' -and $text -match '0/2' -and $text -match '3/48') "Columns $width $text"
+    $flat=$text -replace '\s+',' '
+    $countsText=$data.metricCoverage
+    foreach ($measure in 'disk','memory','cpu') {
+        $scope=if ($measure -eq 'disk') { "$($countsText.runningVMs) running VMs" } else { "$($data.totals.running) running guests" }
+        $title=if ($measure -eq 'memory') { 'RAM' } else { $measure }
+        Assert-PmxTest ($flat -match "Guest $title readings . $($countsText.$measure) of $scope") "Coverage for $measure at $width"
+    }
     foreach ($line in $text.Split("`n")) { Assert-PmxTest ((Get-PmxCells $line.TrimEnd()) -le $width) "Overflow $width $line" }
 }
+$script:omitReading=202
+try {
+    $partial=Get-PoolText { pmx -tsmc }
+    Assert-PmxTest ($partial -match 'Guest disk readings . 1 of 2 running VMs' -and
+        $partial -match 'Guest CPU readings . 3 of 3 running guests') 'A missing disk reading must leave CPU coverage intact'
+} finally { $script:omitReading=$null }
 Assert-PmxTest ($null -eq (Get-PmxFilesystemUsage @(@{type='ext4';name='disk';disk=@()}))) 'Unknown disk'
 Assert-PmxTest ((Format-PmxMetricNumber 0.001) -eq '<0.1') 'Small positive value'
 Assert-PmxTest (!(New-PmxManagementQueryTokens vm-fsinfo @{Node='bad/path';Vmid=102}).Success) 'Unsafe owner'

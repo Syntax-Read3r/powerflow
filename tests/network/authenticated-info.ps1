@@ -47,6 +47,22 @@ try {
     Assert-PrivateEndpointAbsent $redirectedText
     Assert-True ($redirectedText -match 'requires interactive SSH authentication') 'non-interactive info fails closed'
     Assert-True ($script:sshCalls.Count -eq 2) 'non-interactive refusal never invokes SSH'
+    & {
+        function Test-PFServerInteractiveAuth { $true }
+        $old=Get-PFServers
+        $changed=Get-PFServers
+        $changed.lab.port=22000
+        function Get-PFServers { $changed }
+        function Save-PFServers { throw 'Replaced entry must not be saved' }
+        $text=ConvertTo-TestText @(& { Show-PFServerAuthenticatedInfo -Name lab -Server $old.lab -State online } 6>&1)
+        Assert-PrivateEndpointAbsent $text
+        Assert-True ($text -match 'remain hidden' -and $text -notmatch '22000') 'changed alias during authentication'
+    }
+    & {
+        $script:sshExit=255
+        function Get-PFServers { throw 'Failed session must not update last seen' }
+        Connect-PFServer lab $servers.lab 6>$null
+    }
 }
 finally {
     Remove-TestRoot $testHome

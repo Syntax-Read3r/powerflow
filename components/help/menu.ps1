@@ -5,7 +5,8 @@
 # File     : components/help/menu.ps1
 # Purpose  : pwsh-h — rendered entirely from the command registry
 # Functions: pwsh-h, Show-PFManual, Show-PFHelpSections, Show-PFCommandDetail,
-#            Show-PFHelpBrowser
+#            Show-PFTaskFocus, Write-PFHelpTaskRow,
+#            Show-PFHelpBrowser, Show-PFHelpModule, Write-PFHelpFooter, Write-PFHelpIndexRow, Write-PFHelpMiss
 # Depends  : components/help/registry.ps1 (the data), components/shell/lessons.ps1
 # ==============================================================================
 #
@@ -45,7 +46,7 @@ function Test-PFHelpBrowserAvailable {
 }
 
 function Show-PFHelpMenu {
-    param([Parameter(Position = 0)][string]$Topic = '', [switch]$a, [switch]$advanced, [switch]$all)
+    param([Parameter(Position = 0)][string]$Topic = '', [switch]$a, [switch]$advanced, [switch]$all, [switch]$Focused)
 
     # -a / -advanced → the searchable fzf browser. Falls back to the manual when output
     # is redirected or fzf is absent (a pipe, a script, CI) so it can never hang.
@@ -59,25 +60,57 @@ function Show-PFHelpMenu {
         $reg=@(Get-PFHelpBrowserRows)
         $root=$script:PFShortNames | Select-Object -First 1
         $view=Get-PFView
-        if ($root -and $Topic -match '^pmx(?: ([\w-]+))?$' -and (Test-Path Function:Get-PmxHelpTopics)) {
-            $key=$Matches[1]
-            $pmxRows=@($reg | Where-Object Id -like 'pmx:*')
-            if (!$key -or $key -in (Get-PmxHelpTopics $pmxRows).Key) {
-                Show-PmxHelpFocus $pmxRows $key $root $view
-                return
+        $parent,$tail=$Topic -split ' ',2
+        $nav=Get-PFHelpNavigation -Scoped:($parent -eq 'pmx' -or $parent -in $script:PFShortNames)
+        if ($Topic -eq 'guest' -and 'guest' -in ($reg | Where-Object Id -eq 'pmx:guest').Aliases) {
+            $parent='pmx'
+            $tail='guest'
+        }
+        if ($parent -in $nav.Labels) {
+            $canonical=$nav.Aliases[$parent]
+            if ($canonical -and $nav.Modules[$canonical]) {
+                $parent=$canonical
+                $Topic=$Topic -replace '^\S+',$parent
             }
         }
-        if ($Topic -eq 'yubikey') { $Topic='yubi' }
-        if ($Topic -like 'yubikey *') { $Topic=$Topic -replace '^yubikey ','yubi ' }
+        if ($Topic -in 'yubi help','yubi -h','yubi --help','yubi -help','yubi /?','yubi -?' -and $nav.Modules.yubi) { Show-PFYubiReference; return }
+        if (!$Focused -and $Topic -eq 'yubi' -and $nav.Modules.yubi) { Show-PFYubiReference; return }
+        if ($nav.Modules.lesson -and $tail -and $parent -eq 'lesson' -and $script:PF_Lessons) {
+            if ($tail -in (Get-LessonTopics)) { lesson $tail; return }
+            if (Get-LinuxLesson -Command $tail) { Show-Lesson -Command $tail; return }
+        }
+        if ($Topic -in 'create-next','create-n' -and $Topic -in $nav.Labels) { $parent='projects' }
+        $topics=$nav.Topics[$parent]
+        if ($root -and $topics -and (!$tail -or ($tail -in $topics.Key -and $tail -ne 'browse'))) {
+            if ($parent -in $script:PFShortNames) { Show-PFPreferenceFocus $topics $tail $root $view }
+            elseif ($parent -eq 'pmx') { Show-PmxHelpFocus $topics $tail $root $view }
+            else { Show-PFTaskFocus $nav.Modules[$parent] $topics $tail $root $view }
+            return
+        }
         $hit=Get-PFHelpMatch $Topic $reg
         if ($hit) {
             Show-PFCommandDetail $hit
-            if ($hit.Section -eq '🔑 YubiKey') { return }
+            if ($root -and $hit.Id -notlike 'pmx:*' -and $hit.Section -ne 'PowerFlow' -and $hit.Name -notin $script:PFShortNames) {
+                foreach ($module in $nav.Modules.Values) {
+                    if ($hit -notin $module.Rows) { continue }
+                    $links=@("$root -h $($module.Key)")
+                    if ($hit.Child) { $links=@("$root -h $($module.Key) $($hit.Child)")+$links }
+                    Write-PFHelpFooter ($links+"$root help") $view
+                    return
+                }
+            }
             $children=@($reg | Where-Object { $_.Name.StartsWith($hit.Name+' ',[StringComparison]::OrdinalIgnoreCase) })
             if ($children.Count) { Show-PFHelpRows $children }
             return
         }
-        $module=Get-PFHelpIndex $reg | Where-Object Key -eq $Topic
+        # Never redirect a miss under an owned parent to another module's
+        # examples, search keywords or lessons. Keep legacy broad matches elsewhere.
+        if ($tail -and ($topics -or $parent -eq 'srv')) {
+            Write-PFHelpMiss $root $parent.ToLowerInvariant() $tail $topics $view
+            return
+        }
+        if ($Topic -match '^\.{6,}$') { Write-PFHelpMiss $root '' '' $null $view; return }
+        $module=(Get-PFHelpNavigation).Parents | Where-Object Key -eq $Topic
         if ($module) { Show-PFHelpRows $module.Rows; return }
 
         # 2. A Linux lesson (real name, brother name, or topic like 'permissions').
@@ -99,13 +132,13 @@ function Show-PFHelpMenu {
         $near = @($reg | Where-Object { $_.Name -match [regex]::Escape($Topic) -or $_.Search -match [regex]::Escape($Topic) -or $_.Synopsis -match [regex]::Escape($Topic) })
         if ($near.Count -gt 0) {
             Write-Host ""
-            Write-Host "🔍 Commands matching '$Topic':" -ForegroundColor Cyan
+            Write-PFLine 'Matching commands' Heading $view
             Show-PFHelpRows $near
             Write-Host ""
             return
         }
 
-        Write-Host "❌ Nothing called '$Topic'. Try:  pwsh-h" -ForegroundColor Red
+        Write-PFHelpMiss $root '' '' $null $view
         return
     }
 
@@ -131,13 +164,13 @@ function Write-PFHelpEntry {
     $summary=ConvertTo-PFVisibleText $Entry.Synopsis
     if ($Indent.Length+$length+$gap.Length+(Get-PFCells $summary) -le $View.Width) {
         if ($View.Color) {
-            Write-Host ($Indent+(ConvertTo-PFVisibleText $Entry.Name)) -NoNewline -ForegroundColor Green
-            Write-Host ((ConvertTo-PFVisibleText $aliases)+$gap) -NoNewline -ForegroundColor DarkGray
-            Write-Host $summary
+            Write-PFRun ($Indent+(ConvertTo-PFVisibleText $Entry.Name)) Command $View -NoNewline
+            Write-PFRun ((ConvertTo-PFVisibleText $aliases)+$gap) Secondary $View -NoNewline
+            Write-PFRun $summary Body $View
         } else { Write-Host ($Indent+$label+$gap+$summary) }
     } else {
-        Write-PFLine $label Green $View $Indent ($Indent+'  ')
-        Write-PFLine $summary '' $View ($Indent+'  ') ($Indent+'  ')
+        Write-PFLine $label Command $View $Indent ($Indent+'  ')
+        Write-PFLine $summary Body $View ($Indent+'  ') ($Indent+'  ')
     }
 }
 
@@ -162,33 +195,209 @@ function Show-PFHelpRows {
 # A printed reference grouped into chapters (registry.ps1 → $PF_HelpChapters), meant to
 # be read and scrolled, not searched. Commands are platform-filtered by the registry, so
 # a Linux box never sees Windows-only rows and vice-versa.
+
+# Shared help framing. Only show routes that belong to this shell.
+function Write-PFHelpFooter {
+    param([string[]]$Links,$View)
+    Write-Host ''
+    Write-PFRule $View FooterRule
+    Write-PFLine ($Links -join $View.Separator) Example $View '  ' '  '
+}
+
+# Only human-facing records reach this renderer. No tool or target discovery.
+function Write-PFHelpTaskRow {
+    param($Row,$View,[switch]$Examples)
+    $label=@($Row.Syntax)[0]
+    if ($Row.Aliases.Count) { $label+="  ($($Row.Aliases -join ', '))" }
+    $risk=$Row.Effect -in 'DESTRUCTIVE','STOP','REMOVE'
+    $role=if ($Row.Effect -eq 'DESTRUCTIVE') { 'Danger' } elseif ($risk) { 'Warning' } else { 'Body' }
+    $summary=if ($Row.Effect) { "$($Row.Effect)  $($Row.Synopsis)" } else { $Row.Synopsis }
+    Write-PFPair $label $summary 20 $View Command $role
+    if ($Row.Note) {
+        $tone=if ($risk) { $role } elseif ($Row.Effect -in 'READ','COPY') { 'Secondary' } else { 'Warning' }
+        Write-PFLine $Row.Note $tone $View '    ' '    '
+    }
+    if ($Examples -and $Row.Example -and $Row.Example -ne $Row.Name) {
+        Write-PFLine $Row.Example Example $View '    ' '    '
+    }
+}
+
+function Show-PFTaskFocus {
+    param($Module,$Topics,[string]$Topic,[string]$Root,$View)
+    $key=$Module.Key
+    $titles=@{dkr='Docker';pman='Podman';srv='SSH servers';yubi='YubiKey';storage='Storage'
+        health='Machine health';'team-room'='Team rooms';git='Git';github='GitHub';release='Releases'
+        projects='Create a Next.js project';nav='Navigation';'file-ops'='File operations';lesson='Linux lessons'
+        shell='Shell';tabs='Terminal tabs';wsl='Linux on Windows'}
+    $title=$titles[$key]
+    $native=if ("$key help" -in $Module.Rows.Name -or $key -eq 'yubi') { "$key help" }
+    $children=@($Topics | Where-Object { !$_.Direct })
+    if (!$Topic) {
+        $intro=switch ($key) {
+            dkr { 'Check the active Docker context. Match a container, service or stack by name. In fzf, Tab marks targets, Enter chooses an action and Esc cancels.' }
+            pman { 'Check the Podman connection and user. Match a container, service or stack by name. In fzf, Tab marks targets, Enter chooses an action and Esc cancels.' }
+            srv { 'Start with srv list. Last seen can reflect a port check. Check the saved name before opening an SSH session.' }
+            git { 'Run these helpers in a Git repository. Pickers use fzf. Press Esc to cancel selection.' }
+            github { 'Browse with PowerFlow. gh remains the GitHub CLI.' }
+            release { 'Start in your project repository. Read release help before changing files.' }
+            health { 'Start with pc-whoami for a read-only overview.' }
+            nav { 'Search from home, code or projects, or use a named root. Esc leaves the picker.' }
+            lesson { 'Read examples without running them. Try lesson chmod or lesson changemode. Use -lesson or --lesson on a friendly command to read only.' }
+            tabs { if ($script:PowerFlowOS -eq 'linux') { 'These controls use tmux windows. Check that you are inside a tmux session.' } else { 'Use Windows Terminal. Check the active window before switching or closing tabs.' } }
+            wsl { 'Requires Windows Terminal and an installed profile. Exit the Linux shell to end that session.' }
+        }
+        $links=switch ($key) {
+            git { "$Root -h github"; "$Root -h release" }
+            'file-ops' { if ($script:PowerFlowOS -eq 'windows') { "$Root -h shell" }; "$Root -h lesson files" }
+            shell { "$Root -h tabs" }
+            health { "$Root -h storage" }
+        }
+        $first=$children | Select-Object -First 1
+        Show-PFHelpModule $key $title $Topics $View $Root $native $first.Key $first.Title -Tasks -Intro $intro -Related $links
+        return
+    }
+    $page=$children | Where-Object Key -eq $Topic
+    Write-PFHeading "PowerFlow / $title / $($page.Key)" $View $script:PowerFlowOS
+    $intro=switch ($page.Key) {
+        logs { "Read recent output from a running or stopped container. Use $key inspect first to check the name." }
+        stores { if ($key -eq 'dkr') { 'Compare Docker contexts before looking for a missing resource.' } else { 'Rootless and rootful Podman stores are separate. Check the connection before looking for a missing resource.' } }
+        setup { if ($key -eq 'yubi') { 'Check for a connected security key before setting a PIN.' } else { 'Open the setup guide from the project repository and review the files it will add.' } }
+        ssh { 'Check the key with yubi status before creating or testing an SSH identity.' }
+        reset { 'Start with the preview. If you know the PIN, use yubi pin to change it.' }
+        apps { 'Use fzf to choose a size band. Bare storage apps supplies -o for the overview. Esc cancels.' }
+        big { 'Use fzf to choose a size range or supply one. Limit the scan with --path. Review paths before removing anything.' }
+        vitals { 'Start with a snapshot, then narrow it to one reading. Missing readings are unknown.' }
+        branches { 'Check your work with git-s before changing branches. git-cm requires exactly one local main or master.' }
+        history { 'Choose a commit in fzf. Esc cancels without copying a hash.' }
+        rollback { 'Use git-l to identify a commit. Create a separate branch before deciding whether to push.' }
+        token { 'Check where credentials come from without displaying the token. Keep tokens out of commands and history.' }
+        stale { 'Check the last push before archiving anything. A quiet repository may still be in use.' }
+        roots { 'List the folders searched by nav before changing saved search locations.' }
+        anchors { 'Give a folder a name so you can start searches there.' }
+        bookmarks { 'Revisit a folder directly. Use nav list to see saved names.' }
+        listing { 'Start with ls for one directory. Use --tree for branches, --recurse with --depth to limit traversal, or --perms for permissions.' }
+        clipboard { 'Copy a file path first, then paste the file in the destination folder.' }
+        move { 'Review the source and destination. A cut waits for a separate paste. -n prevents overwrite and -f can replace files without asking.' }
+        environment { 'Set values in this shell or load a trusted file. Avoid putting secrets in your history.' }
+        jobs { 'Check the job ID and state before waiting for its output.' }
+    }
+    Write-PFInstruction $intro $View
+    foreach ($row in $page.Rows) {
+        Write-Host ''
+        Write-PFHelpTaskRow $row $View -Examples
+    }
+    $back=@("$Root -h $key")
+    if ($native) { $back+=$native }
+    Write-PFHelpFooter ($back+@("$Root help","$Root find")) $View
+}
+
+function Show-PFHelpModule {
+    param([string]$Key,[string]$Title,$Topics,$View,[string]$Root,[string]$Native,[string]$Next,[string]$NextHint,[switch]$Shortcuts,
+        [switch]$Tasks,[string]$Intro,[string[]]$Related)
+    Write-PFHeading "PowerFlow / $Title" $View $script:PowerFlowOS
+    if ($Intro) { Write-PFInstruction $Intro $View }
+    if ($Shortcuts) {
+        Write-Host ''
+        Write-PFLine 'Shortcuts' Heading $View
+        Show-PFShortHelp -ShortcutsOnly
+    }
+    foreach ($group in $Topics) {
+        if (!$group.Direct) { continue }
+        Write-Host ''
+        Write-PFLine $group.Heading Heading $View
+        foreach ($row in $group.Rows) {
+            if ($Tasks) { Write-PFHelpTaskRow $row $View -Examples:($Key -eq 'projects') }
+            else { Write-PFPair $row.Name $row.Synopsis 20 $View }
+        }
+    }
+    $children=@($Topics | Where-Object { !$_.Direct })
+    if ($children.Count) {
+        Write-Host ''
+        Write-PFLine ("Topics"+$View.Separator+"$Root -h $Key <topic>") Heading $View
+        foreach ($child in $children) { Write-PFPair $child.Key $child.Title 20 $View }
+    }
+    if ($Next -or $Native) {
+        Write-Host ''
+        Write-PFLine 'Try next' Heading $View
+        if ($Next) { Write-PFPair "$Root -h $Key $Next" $NextHint 20 $View Example }
+        if ($Native) { Write-PFPair $Native 'Read the complete reference' 20 $View Example }
+    }
+    Write-PFHelpFooter (@($Related | Where-Object { $_ })+@("$Root help","$Root find")) $View
+}
+
+function Write-PFHelpMiss {
+    param([string]$Root,[string]$Parent,[string]$Word,$Topics,$View)
+    if ($Parent -and $Root) {
+        Write-PFLine "No matching topic in $Parent." Warning $View
+        if ($Word -match '^[a-z]{2,20}$' -and $Topics -and (Test-Path Function:Get-PmxRouteSuggestions)) {
+            $keys=@($Topics | Where-Object { !$_.Direct } | ForEach-Object Key)
+            $suggestions=@(if ($keys.Count) { Get-PmxRouteSuggestions -Attempted $Word -Routes $keys })
+            # A single swapped pair in a short topic costs two ordinary edits.
+            if (!$suggestions.Count -and $Word.Length -le 4) {
+                for ($i=1;$i -lt $Word.Length;$i++) {
+                    $swap=$Word.Substring(0,$i-1)+$Word[$i]+$Word[$i-1]+$Word.Substring($i+1)
+                    if ($swap -in $keys) { $suggestions=@($swap.ToLowerInvariant()); break }
+                }
+            }
+            foreach ($key in $suggestions) {
+                Write-PFLine "Try $Root -h $Parent $key" Example $View
+            }
+        }
+        Write-PFLine "See $Root -h $Parent" Example $View
+    } else {
+        $back=if ($Root) { "$Root help" } else { 'pwsh-h' }
+        Write-PFLine "Nothing called that here. Try $back." Warning $View
+    }
+}
+
+function Write-PFHelpIndexRow {
+    param([string]$Key,[string]$Description,[string]$Example,$View,[switch]$Header)
+    $padded='  '+$Key.PadRight(14)+$Description.PadRight(36)
+    if ($Header) {
+        Write-PFLine ($padded+$Example) Secondary $View
+        Write-PFRule $View ColumnRule
+    } elseif ($View.Width -lt 72 -or (Get-PFCells ($padded+$Example)) -gt $View.Width) {
+        Write-PFPair $Key $Description 12 $View
+        Write-PFLine $Example Example $View '    ' '    '
+    } elseif ($View.Color) {
+        Write-PFRun ('  '+$Key.PadRight(14)) Command $View -NoNewline
+        Write-PFRun $Description.PadRight(36) Body $View -NoNewline
+        Write-PFRun $Example Example $View
+    } else { Write-Host ($padded+$Example) }
+}
+
 function Show-PFManual {
     param([switch]$Detailed)
     $reg=@(Get-PFHelpBrowserRows)
     $view=Get-PFView
-    $groups=@(Get-PFHelpIndex $reg)
+    $groups=(Get-PFHelpNavigation).Parents
     $root=$script:PFShortNames | Select-Object -First 1
     Write-Host ''
-    Write-PFLine "PowerFlow / Command manual   v$script:POWERFLOW_VERSION   $script:PowerFlowOS" Green $view
+    Write-PFHeading 'PowerFlow / Command manual' $view $script:PowerFlowOS
     if ($root) {
-        Write-PFLine "Focus   $root -h <module>   |   $root -h <module> <topic>" Cyan $view
-        Write-PFLine "Search  $root find    Try  $root -h pmx console" Cyan $view
-    } else { Write-PFLine 'Search  pwsh-h -a    Try  pwsh-h git' Cyan $view }
-    Write-Host ''
-    $indexWide=$view.Width -ge 72
-    if ($indexWide) { Write-PFLine ('MODULE'.PadRight(14)+'WHAT IT COVERS'.PadRight(35)+'EXAMPLE') DarkGray $view }
-    $category=''
-    foreach ($group in $groups) {
-        if ($category -ne $group.Category) { $category=$group.Category; Write-PFLine $category Cyan $view }
-        if ($indexWide) {
-            Write-PFLine ($group.Key.PadRight(14)+$group.Title.PadRight(35)+$group.Example) '' $view '  ' '    '
-        } else {
-            Write-PFLine "$($group.Key)  $($group.Title)" Green $view '  ' '    '
-            Write-PFLine $group.Example Cyan $view '    ' '    '
-        }
+        Write-PFPair 'Focus' ("$root -h <module>"+$view.Separator+"$root -h <module> <topic>") 7 $view Secondary Example
+        Write-PFPair 'Search' "$root find" 7 $view Secondary Example
+        Write-PFPair 'Try' "$root -h pmx console" 7 $view Secondary Example
+    } else {
+        Write-PFPair 'Search' 'pwsh-h -a' 7 $view Secondary Example
+        Write-PFPair 'Try' 'pwsh-h git' 7 $view Secondary Example
     }
     Write-Host ''
-    Write-PFLine 'Command reference' Green $view
+    if ($view.Width -ge 72) { Write-PFHelpIndexRow 'MODULE' 'WHAT IT COVERS' 'EXAMPLE' $view -Header }
+    $category=''
+    foreach ($group in $groups) {
+        if ($category -ne $group.Category) {
+            $category=$group.Category
+            Write-Host ''
+            Write-PFLine $category Heading $view
+        }
+        Write-PFHelpIndexRow $group.Key $group.Title $group.Example $view
+    }
+    Write-Host ''
+    $arrow=if ($view.Unicode) { '↓  ' } else { '' }
+    Write-PFLine ($arrow+'Scroll for the complete command reference') Secondary $view
+    Write-PFRule $view Divider
+    Write-PFLine "Command reference  v$script:POWERFLOW_VERSION" Heading $view
     Write-PFLine 'Angle brackets mark required values. Square brackets mark options.' DarkGray $view
     foreach ($group in $groups) {
         Write-Host ''
@@ -197,14 +406,15 @@ function Show-PFManual {
             Show-PFYubiReference -RowsOnly
             continue
         }
-        Write-PFLine "$($group.Key)  /  $($group.Title)" Cyan $view
+        Write-PFLine "$($group.Key)  /  $($group.Title)" Heading $view
         $previous=''
         foreach ($row in $group.Rows) {
-            if ($Detailed) { Show-PFCommandDetail $row; continue }
             if ($row.Group -and $row.Group -ne $previous) {
                 $previous=$row.Group
-                Write-PFLine "Proxmox / $previous" Cyan $view '  ' '  '
+                Write-PFLine "Proxmox / $previous" Heading $view '  ' '  '
+                if ($Detailed -and $row.GroupHint) { Write-PFLine $row.GroupHint Warning $view '    ' '    ' }
             }
+            if ($Detailed) { Show-PFCommandDetail $row -InReference; continue }
             $label=@($row.Syntax)[0]
             if (!$label) { $label=$row.Name }
             $short=@($row.Aliases | Where-Object { $_ -and (!$root -or !($_.StartsWith('powerflow '))) })
@@ -256,20 +466,21 @@ function Show-PFHelpSections {
 
 # ── the detail view (also the fzf preview content) ────────────────────────────
 function Show-PFCommandDetail {
-    param($Command)
+    param($Command,[switch]$InReference)
     if ($Command.Name -in 'pfw','powerflow') { Show-PFShortHelp; return }
-    if ($Command.Section -eq '🔑 YubiKey') { Show-PFYubiReference; return }
 
     Write-Host ""
     $view=Get-PFView
     $label=if ($Command.Syntax) { @($Command.Syntax) -join '  |  ' } else { $Command.Name }
     if ($Command.Aliases.Count) { $label+="  ($($Command.Aliases -join ', '))" }
     if ($Command.Platform -ne 'Both') { $label+="  [$($Command.Platform) only]" }
-    Write-PFLine $label Green $view '  ' '    '
-    Write-PFLine $Command.Synopsis '' $view '  ' '  '
-    if ($Command.Note) { Write-PFLine $Command.Note Yellow $view '  ' '  ' }
+    Write-PFLine $label Command $view '  ' '    '
+    if (!$InReference -and $Command.GroupHint) { Write-PFLine $Command.GroupHint Warning $view '  ' '  ' }
+    $summary=if ($Command.Effect) { "$($Command.Effect)  $($Command.Synopsis)" } else { $Command.Synopsis }
+    Write-PFLine $summary Body $view '  ' '  '
+    if ($Command.Note) { Write-PFLine $Command.Note Warning $view '  ' '  ' }
     if ($Command.Hints -and $Command.Section -eq 'PowerFlow') { Write-PFLine ("Previous names  "+($Command.Hints -join ', ')) DarkGray $view '  ' '    ' }
-    if ($Command.Example) { Write-PFLine $Command.Example Cyan $view '  e.g.  ' '        ' }
+    if ($Command.Example) { Write-PFLine $Command.Example Example $view '  e.g.  ' '        ' }
     Write-PFLine $Command.Section DarkGray $view '  ' '  '
 
     # If a lesson exists for this command, say so — the two systems stay linked.
@@ -292,32 +503,46 @@ function Show-PFHelpBrowser {
         $hash = [Security.Cryptography.SHA256]::Create()
         try {
             $digest = [Convert]::ToBase64String($hash.ComputeHash(
-                [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $reg -Compress))))
+                [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject ([ordered]@{
+                    Format=3;Platform=$script:PowerFlowOS;Prefixes=$script:PFShortNames;Rows=$reg
+                }) -Depth 6 -Compress))))
         } finally { $hash.Dispose() }
-        if (-not (Test-Path $stamp) -or (Get-Content $stamp -ErrorAction SilentlyContinue) -cne $digest) {
-            New-Item -ItemType Directory -Path $pvDir -Force -ErrorAction Stop | Out-Null
-            foreach ($c in $reg) {
-                $safe = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($c.Id)))
-                $txt  = @("$($c.Name)" + $(if ($c.Aliases.Count) { "  ($($c.Aliases -join ', '))" } else { "" }))
-                $txt += ""
-                $txt += "  $($c.Synopsis)"
-                if ($c.Example)            { $txt += "  e.g. $($c.Example)" }
-                if ($c.Platform -ne 'Both'){ $txt += "  [$($c.Platform) only]" }
-                $txt += ""
-                $txt += "  $($c.Section)"
-                $txt -join "`n" | Set-Content -LiteralPath (Join-Path $pvDir "$safe.txt") -Encoding UTF8 -ErrorAction Stop
-            }
-            $digest | Set-Content -LiteralPath $stamp -ErrorAction Stop
+        $refresh=!(Test-Path -LiteralPath $stamp) -or (Get-Content -LiteralPath $stamp -ErrorAction SilentlyContinue) -cne $digest
+        if ($refresh) { New-Item -ItemType Directory -Path $pvDir -Force -ErrorAction Stop | Out-Null }
+        # The same digest covers preview text and selectable rows. Keep the
+        # latter only in this session, and never reuse another preview path.
+        if ($refresh -or $script:PFFinderRows.Digest -cne $digest -or $script:PFFinderRows.Path -cne $pvDir) {
+            $lines=@(foreach ($c in $reg) {
+                if ($c.Id -match '[\p{Cc}\p{Zl}\p{Zp}]') { throw 'Invalid finder ID' }
+                $safe=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($c.Id)))
+                $file=Join-Path $pvDir "$safe.txt"
+                if ($refresh) {
+                    $label=if ($c.Syntax) { @($c.Syntax) -join '  |  ' } else { $c.Name }
+                    if ($c.Aliases.Count) { $label+='  ('+($c.Aliases -join ', ')+')' }
+                    $txt=@(
+                        ConvertTo-PFVisibleText $label
+                        ''
+                        ConvertTo-PFVisibleText "  $($c.Effect)  $($c.Synopsis)"
+                        if ($c.Note) { ConvertTo-PFVisibleText "  $($c.Note)" }
+                        if ($c.GroupHint) { ConvertTo-PFVisibleText "  $($c.GroupHint)" }
+                        if ($c.Example) { ConvertTo-PFVisibleText "  e.g. $($c.Example)" }
+                        if ($c.Platform -ne 'Both') { ConvertTo-PFVisibleText "  [$($c.Platform) only]" }
+                        ''
+                        ConvertTo-PFVisibleText "  $($c.Section)"
+                    )
+                    [IO.File]::WriteAllText($file,($txt -join "`n")+"`n")
+                }
+                $suffix=if ($c.Search) { " · $($c.Search)" }
+                $name=ConvertTo-PFVisibleText $c.Name
+                $description=ConvertTo-PFVisibleText ($c.Synopsis+$suffix)
+                "{0}`t{1}`t{2}`t{3}" -f $name,$description,$file,$c.Id
+            })
+            if ($refresh) { $digest | Set-Content -LiteralPath $stamp -ErrorAction Stop }
+            $script:PFFinderRows=@{Digest=$digest;Path=$pvDir;Lines=$lines}
         }
-
     } catch { Show-PFManual; return }
     $reader = if ($script:PowerFlowOS -eq 'linux') { 'cat' } else { 'type' }
-    $lines  = $reg | ForEach-Object {
-        $safe = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($_.Id)))
-        $suffix = if ($_.Search) { " · $($_.Search)" }
-        "{0}`t{1}{2}`t{3}`t{4}" -f $_.Name, $_.Synopsis, $suffix, (Join-Path $pvDir "$safe.txt"), $_.Id
-    }
-
+    $lines=$script:PFFinderRows.Lines
     try {
         $sel = $lines | fzf `
             --delimiter "`t" --with-nth "1,2" --nth 1,2 `
@@ -341,6 +566,8 @@ function Show-PFHelpBrowser {
     }
     $id = ($sel -split "`t")[3]
     $cmd = $reg | Where-Object Id -ceq $id | Select-Object -First 1
+    # The legacy picker opens the full key reference, including the reset warning.
+    if ($cmd.Section -eq '🔑 YubiKey') { Show-PFYubiReference; return }
     if ($cmd) { Show-PFCommandDetail $cmd }
 }
 

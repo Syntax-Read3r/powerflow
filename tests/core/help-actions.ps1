@@ -44,6 +44,9 @@ foreach ($topic in 'pmx console','pmx tree','pmx -tsmc','pmx tree --cpu','pmx po
     $split=Get-HelpText { powerflow -h @parts }
     if (!$single -or $single -cne $split -or $split -match 'Nothing called|Unexpected PowerFlow') { throw "Topic $topic" }
 }
+& { . "$PSScriptRoot/focused-help.ps1" -Records $rows }
+& { . "$PSScriptRoot/preference-help.ps1" }
+& { . "$PSScriptRoot/module-help.ps1" -Records $rows }
 $guide=Get-HelpText { pfw -h pmx console }
 if ($guide -notmatch 'Ctrl\+O' -or $guide -notmatch 'guest handles login' -or $guide -notmatch 'pmx console --check') { throw 'Console guidance' }
 if ((Get-HelpText { pfw help srv info }) -notmatch 'srv <name> info') { throw 'Server argument order' }
@@ -58,7 +61,7 @@ $line='pmx pool mv 205 Te'
 if ('Team/Visible' -notin (TabExpansion2 $line $line.Length).CompletionMatches.CompletionText) { throw 'Visible pool completion' }
 $script:PmxVisiblePools.Expires=[datetime]::UtcNow.AddSeconds(-1)
 if ('Team/Visible' -in (TabExpansion2 $line $line.Length).CompletionMatches.CompletionText) { throw 'Expired pool completion' }
-foreach ($width in 40,80,120) {
+foreach ($width in 40,60,80,120) {
     $script:measuredWidth=$width
     function Get-PFTerminalCapabilities { @{Width=$script:measuredWidth;Color=$false;Unicode=$false;Box=$false} }
     $text=Get-HelpText { pfw help }
@@ -83,6 +86,24 @@ foreach ($name in $legacy.Keys) {
     $pickerExit=0
     $detail=Get-HelpText { pfw find }
     if ($detail -match 'Command manual' -or $detail -notmatch 'pmx console --check') { throw 'Picker detail' }
+    $check=$rows | Where-Object Id -eq 'pmx:console --check'
+    $hash=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($check.Id)))
+    $preview=Join-Path (Get-TempPath) "powerflow-help/$hash.txt"
+    $content=Get-Content -Raw -LiteralPath $preview
+    if ($content -notmatch 'Pending-only sockets' -or $content -notmatch 'guest handles authentication') { throw 'Missing preview safety' }
+    $cached=$script:PFFinderRows
+    if ((Get-HelpText { pfw find }) -cne $detail -or ![object]::ReferenceEquals($cached,$script:PFFinderRows)) {
+        throw 'Unchanged picker inputs should reuse the same rows'
+    }
+    $before=$check.Note
+    try {
+        $check.Note="Updated warning`e]52;c;hidden`a"
+        $null=Get-HelpText { pfw find }
+        $content=Get-Content -Raw -LiteralPath $preview
+        if ([object]::ReferenceEquals($cached,$script:PFFinderRows)) { throw 'Finder retained stale rows' }
+        if ($content -notmatch 'Updated warning' -or $content -match 'hidden|\x1b') { throw 'Stale or unsafe finder preview' }
+    } finally { $check.Note=$before }
+    if ((Get-HelpText { pfw find }) -cne $detail -or (Get-Content -Raw -LiteralPath $preview) -match 'Updated warning') { throw 'Restored preview' }
     $pickerExit=130
     if (Get-HelpText { pfw find }) { throw 'Picker cancellation' }
     $pickerExit=1
@@ -96,5 +117,6 @@ foreach ($name in $legacy.Keys) {
     if ((Get-HelpText { pfw find }) -notmatch 'Command manual') { throw 'Picker fallback' }
 }
 Register-PFCommand -Name 'test-late-entry' -Section 'test' -Synopsis 'Cache invalidation'
-if ('test-late-entry' -notin (Get-PFHelpBrowserRows).Name) { throw 'Stale catalogue' }
+if ($script:PFFinderRows) { throw 'Stale finder rows after registration' }
+if ('test-late-entry' -notin (Get-PFHelpBrowserRows).Name -or 'test-late-entry' -notin (Get-PFHelpNavigation).Labels) { throw 'Stale catalogue' }
 Write-Host "Verified $($rows.Count) help records and $($expected.Count) independent cases on $script:PowerFlowOS."

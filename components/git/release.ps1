@@ -494,14 +494,14 @@ function Invoke-PFRelease {
     Write-Host "🚀 Pushing commit..." -ForegroundColor Yellow
     $hasUpstream = git rev-parse --abbrev-ref --symbolic-full-name "@{u}" 2>$null
     if ($hasUpstream) { git push } else { git push -u origin $branch }
-    if ($LASTEXITCODE -ne 0) { Write-Host "❌ git push failed" -ForegroundColor Red; return }
+    if ($LASTEXITCODE -ne 0) { Write-Host "❌ git push failed. The commit exists locally. No release tag was created." -ForegroundColor Red; return }
     Write-Host "✅ Commit pushed to $branch" -ForegroundColor Green
 
     # ── git tag ───────────────────────────────────────────────────────────────
     Write-Host "🏷️  Creating tag $newTag..." -ForegroundColor Cyan
     git tag $newTag
     if ($LASTEXITCODE -ne 0) {
-        Write-Host "❌ git tag failed" -ForegroundColor Red
+        Write-Host "❌ git tag failed. The commit was pushed. Publication is incomplete." -ForegroundColor Red
         Write-Host "💡 Run: git tag -d $newTag   then try again" -ForegroundColor DarkGray
         return
     }
@@ -511,7 +511,7 @@ function Invoke-PFRelease {
     Write-Host "🚀 Pushing tag $newTag..." -ForegroundColor Cyan
     git push origin $newTag
     if ($LASTEXITCODE -ne 0) {
-        Write-Host "❌ Failed to push tag" -ForegroundColor Red
+        Write-Host "❌ Failed to push tag. The commit was pushed and the tag exists locally. Publication is incomplete." -ForegroundColor Red
         Write-Host "💡 Run manually: git push origin $newTag" -ForegroundColor DarkGray
         return
     }

@@ -3,6 +3,7 @@
 # Functions: Get-PFView, ConvertTo-PFVisibleText, Get-PFCells, Format-PFLines,
 #            Write-PFLine, Write-PFField, Write-PFTable, Write-PFNativePreview,
 #            ConvertTo-PFByteCount, Format-PFCapacity, Format-PFUsedPercent, Get-PFInk
+#            Write-PFRun, Write-PFRule, Write-PFHeading, Write-PFPair, Write-PFInstruction
 # Depends: terminal capabilities from the platform update adapter, where loaded
 
 function Get-PFView {
@@ -16,6 +17,7 @@ function Get-PFView {
     @{
         Width=$Width
         Color=[bool]$Capabilities.Color
+        TrueColor=[bool]$Capabilities.TrueColor
         Light=[bool]$Capabilities.Light
         Unicode=$unicode
         Box=if ($Capabilities) { [bool]$Capabilities.Box } else { $true }
@@ -25,6 +27,7 @@ function Get-PFView {
 
 function ConvertTo-PFVisibleText {
     param([string]$Text)
+    if ($Text -notmatch '[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]') { return $Text }
     # Remove control strings, including an unterminated final sequence. Do this
     # before replacing line breaks so no hidden OSC payload becomes a second row.
     $Text=$Text -replace '(?s)(?:\x1b[\]P^_X]|[\x90\x98\x9d-\x9f]).*?(?:\x07|\x1b\\|\x9c|\z)',''
@@ -97,8 +100,107 @@ function Get-PFInk {
 function Write-PFLine {
     param([string]$Text,[string]$Color,$View=(Get-PFView),[string]$Prefix='',[string]$Continuation='')
     foreach ($line in Format-PFLines $Text $View.Width $Prefix $Continuation) {
-        if ($Color -and $View.Color) { Write-Host $line -ForegroundColor (Get-PFInk $Color $View) }
-        else { Write-Host $line }
+        if ($View.Color) { Write-PFRun $line $Color $View } else { Write-Host $line }
+    }
+}
+
+
+# Choose a palette only for interactive text. Calculations, wrapping and the
+# plain branch always see the original visible characters, never ANSI bytes.
+function Write-PFRun {
+    param([string]$Text,[string]$Role,$View,[switch]$NoNewline)
+    if (!$View.Color -or !$Role) { Write-Host $Text -NoNewline:$NoNewline; return }
+    if (!$script:PFRolePalette) {
+        # Dark RGB, basic console, light console
+        $script:PFRolePalette=@{
+            Command   = @(0x65E298,'Green','DarkGreen')
+            Heading   = @(0x84BAFF,'Blue','DarkBlue')
+            Example   = @(0x6CE3E7,'Cyan','DarkCyan')
+            Body      = @(0xD4D9DE,'Gray','Black')
+            Warning   = @(0xFFCA77,'Yellow','DarkYellow')
+            Danger    = @(0xFF6371,'Red','DarkRed')
+            Brand     = @(0x74E5C3,'Cyan','DarkCyan')
+            Title     = @(0xFFFFFF,'White','Black')
+            Secondary = @(0xA4B1BE,'DarkGray','DarkGray')
+            Platform  = @(0x9AABB9,'Gray','DarkGray')
+            Connector = @(0x788591,'DarkGray','DarkGray')
+            TitleRule = @(0x47535C,'DarkGray','DarkGray')
+            ColumnRule= @(0x313B43,'DarkGray','DarkGray')
+            FooterRule= @(0x3B464F,'DarkGray','DarkGray')
+            Divider   = @(0x2D383F,'DarkGray','DarkGray')
+        }
+    }
+    $ink=$script:PFRolePalette[$Role]
+    if ($ink -and $View.TrueColor -and !$View.Light) {
+        Write-Host ($PSStyle.Foreground.FromRgb($ink[0])+$Text+$PSStyle.Reset) -NoNewline:$NoNewline
+    } else {
+        $color=if ($ink) { $ink[1+[int]$View.Light] } else { Get-PFInk $Role $View }
+        Write-Host $Text -ForegroundColor $color -NoNewline:$NoNewline
+    }
+}
+
+function Write-PFRule {
+    param($View,[string]$Role='TitleRule')
+    $glyph=if ($View.Box) { '─' } else { '-' }
+    Write-PFRun ($glyph*$View.Width) $Role $View
+}
+
+function Write-PFHeading {
+    param([string]$Path,$View,[string]$Platform)
+    $pathText=ConvertTo-PFVisibleText $Path
+    $platformText=ConvertTo-PFVisibleText $Platform
+    if ($platformText -eq 'windows') { $platformText='Windows' }
+    if ($platformText -eq 'linux') { $platformText='Linux' }
+    $gap=$View.Width-(Get-PFCells $pathText)-(Get-PFCells $platformText)
+    if (!$platformText -or $gap -lt 2) {
+        Write-PFLine $pathText Heading $View
+        if ($platformText) { Write-PFLine $platformText Platform $View }
+    } elseif (!$View.Color) { Write-Host ($pathText+(' '*$gap)+$platformText) }
+    else {
+        $segments=$pathText -split ' / '
+        for ($i=0;$i -lt $segments.Count;$i++) {
+            if ($i) { Write-PFRun ' / ' Connector $View -NoNewline }
+            $role=if (!$i) { 'Brand' } else { 'Title' }
+            Write-PFRun $segments[$i] $role $View -NoNewline
+        }
+        Write-PFRun ((' '*$gap)+$platformText) Platform $View
+    }
+    Write-PFRule $View
+}
+
+# A short label and prose with a hanging indent. Stack when either column
+# would leave too little space for a useful description.
+function Write-PFPair {
+    param([string]$Label,[string]$Text,[int]$Column,$View,[string]$Role='Command',[string]$ValueRole='Body')
+    $left=ConvertTo-PFVisibleText $Label
+    $n=Get-PFCells $left
+    if ($n -gt $Column -or $View.Width -lt $Column+28) {
+        Write-PFLine $left $Role $View '  ' '    '
+        Write-PFLine $Text $ValueRole $View '    ' '    '
+        return
+    }
+    $prefix='  '+$left+(' '*($Column+2-$n))
+    $first=$true
+    foreach ($part in Format-PFLines $Text $View.Width $prefix (' '*($Column+4))) {
+        if ($first -and $View.Color) {
+            Write-PFRun $prefix $Role $View -NoNewline
+            Write-PFRun $part.Substring($prefix.Length) $ValueRole $View
+        } else { Write-PFRun $part $ValueRole $View }
+        $first=$false
+    }
+}
+
+function Write-PFInstruction {
+    param([string]$Text,$View,[string]$Role='Body')
+    foreach ($part in Format-PFLines $Text $View.Width '  ' '  ') {
+        if (!$View.Color) { Write-Host $part; continue }
+        $start=0
+        foreach ($match in [regex]::Matches($part,'\b(?:Ctrl\+O|Enter|Esc|exit|fzf)\b')) {
+            Write-PFRun $part.Substring($start,$match.Index-$start) $Role $View -NoNewline
+            Write-PFRun $match.Value Example $View -NoNewline
+            $start=$match.Index+$match.Length
+        }
+        Write-PFRun $part.Substring($start) $Role $View
     }
 }
 
@@ -113,8 +215,8 @@ function Write-PFField {
         return
     }
     if (!$View.Color) { Write-Host ($left+$valueText); return }
-    Write-Host $left -NoNewline -ForegroundColor DarkGray
-    if ($Color) { Write-Host $valueText -ForegroundColor (Get-PFInk $Color $View) } else { Write-Host $valueText }
+    Write-PFRun $left Secondary $View -NoNewline
+    Write-PFRun $valueText $Color $View
 }
 
 # Each row is a string array. A narrow record uses its first field as a heading.

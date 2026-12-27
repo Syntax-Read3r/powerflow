@@ -238,17 +238,18 @@ function Get-PmxCommandInventory {
     $entries['pool move'].Native+=@('Optional creation after review: pvesh create /pools --poolid <pool>')
     foreach ($item in Get-PmxIdCatalog) { $entries[$item.Id]=$item }
     foreach ($form in @(
-        @('console','Pick a running local VM with fzf. Enter selects and Esc cancels.','console'),
-        @('console <vmid>','Open a running local VM by ID. Choose a port if several are configured.','console 102'),
-        @('console <name>','Open a unique full VM name. Use the ID if names match more than once.','console lab-web')
+        @('console','Pick in fzf. Enter selects, Esc cancels.','console'),
+        @('console <vmid>','Use the ID. Choose a port if prompted.','console 102'),
+        @('console <name>','Use an exact, unique name or use the ID.','console lab-web')
     )) {
         $entries[$form[0]]=[pscustomobject]@{Syntax="pmx $($form[0])";Purpose=$form[1];Example="pmx $($form[2])"
             Native='qm terminal <vmid> --iface <serialN>';Safety='In your own shell, type exit until the login prompt returns, then press Ctrl+O.'}
     }
     $entries['console --check']=[pscustomobject]@{Syntax='pmx console --check';Example='pmx console --check'
-        Purpose='Inspect local VMs and templates. Configured means a current socket. Pending changes apply after a full VM restart. Missing means no socket. Unknown means the read failed.'
+        Purpose='Inspect local VMs and templates.'
+        Story='Configured means a current socket. Pending additions, changes and removals need a full stop and start. Missing means no socket. Unknown means the read failed.'
         Native='pvesh --noproxy get /nodes/<node>/qemu/<vmid>/pending'
-        Safety='Review additions, replacements and removals. Pending-only sockets cannot open. No VM is started, restarted or changed.'}
+        Safety='Pending-only sockets cannot open. A socket cannot verify a login prompt. This check never starts, restarts or changes a VM.'}
     foreach ($route in Get-PmxZfsHelpRows) {
         $entries["zfs $($route.Verb)"]=[pscustomobject]@{Purpose=$route.Description;Syntax=$route.Syntax;Example=$route.Example;Native=$route.Native;Safety=$route.Safety}
     }
@@ -264,6 +265,7 @@ function Get-PmxCommandInventory {
     )) {
         $entries[$form[0]]=[pscustomobject]@{Purpose=$form[2];Syntax=$form[1];Example=($form[1] -split ' \[')[0];Native=$form[3];Safety='Read only.'}
     }
+    $entries['disk'].Syntax=@($entries['disk'].Syntax,'pmx disk [device|serial] [--full]')
     $entries['disk test'] = [pscustomobject]@{
         Purpose = 'Launch a short or long SMART self-test on one physical disk.'
         Syntax = @('pmx disk <device|serial> test short|long', 'Compatibility: extended is accepted as an alias of long.')
@@ -274,7 +276,7 @@ function Get-PmxCommandInventory {
     }
     $entries['disk report'] = [pscustomobject]@{
         Purpose = 'Display disk authenticity/health evidence or write a portable bundle.'
-        Syntax = @('pmx disk <device|serial> report [-Write]', 'Compatibility: evidence is accepted as an alias of report.')
+        Syntax = @('pmx disk <device|serial> report [-Write]', 'pmx disk <device|serial> report [--write]', 'Compatibility: evidence is accepted as an alias of report.')
         Example = @('pmx disk sda report', 'pmx disk sda report -Write')
         Native = @('smartctl plus filtered kernel/storage evidence collected by the Linux adapter.')
         Safety = 'Green. -Write creates an evidence folder; it does not write to the selected disk.'
@@ -282,7 +284,7 @@ function Get-PmxCommandInventory {
     }
     $entries['disk capacity-test'] = [pscustomobject]@{
         Purpose = 'Explain or, with explicit destruction gates, run an F3 raw-capacity test.'
-        Syntax = @('pmx disk <device|serial> capacity-test', 'pmx disk <device|serial> capacity-test -Destroy')
+        Syntax = @('pmx disk <device|serial> capacity-test', 'pmx disk <device|serial> capacity-test -Destroy', 'pmx disk <device|serial> capacity-test --destroy')
         Example = @('pmx disk sdz capacity-test')
         Native = @('f3probe --destructive --time-ops <stable-device>')
         Safety = 'Red. -Destroy still requires an empty/idle stable device and an exact typed confirmation.'
@@ -323,6 +325,7 @@ function Get-PmxCommandInventory {
         'vm network status'=@('vm net status','net status','network status')
         'disk'=@('disk <device|serial> smart'); 'disk report'=@('disk <device|serial> evidence')
     }
+    $groupHints=@{}
     foreach ($id in $entries.Keys) {
         $group=switch -Regex ($id) {
             '^(config|discover|node|storage list)' { 'CONNECTION AND DISCOVERY'; break }
@@ -334,13 +337,19 @@ function Get-PmxCommandInventory {
             '^console(?: |$)' { 'VM CONSOLES'; break }
             '^zfs ' { 'LOCAL ZFS MIRRORS'; break }
             '^guest <vm>' { 'GUEST OPERATING SYSTEM'; break }
+            '^disk' { 'PHYSICAL DISKS'; break }
             default { 'HOST AND PHYSICAL DISKS' }
         }
         $entry=$entries[$id]
         $change=$entry.Change -or $id -in @('config set','config reset','vm clone','vm cpu set','vm memory set','vm rename',
             'vm start','vm shutdown','disk grow','snapshot create','pool create','pool move','disk test','disk report',
             'disk capacity-test','zfs plan')
-        [pscustomobject]@{Id=$id;Group=$group;Change=$change;Purpose=$entry.Purpose;Syntax=@($entry.Syntax);Example=@($entry.Example)
+        if (!$groupHints.ContainsKey($group)) { $groupHints[$group]=Get-PmxHelpGroupHint $group }
+        $effect=if ($id -in 'console','console <vmid>','console <name>') { 'SESSION' }
+            elseif ($id -eq 'zfs apply') { 'DISABLED' }
+            elseif ($id -eq 'disk capacity-test') { 'DESTRUCTIVE' }
+            elseif ($change) { 'CHANGE' } else { 'READ' }
+        [pscustomobject]@{Id=$id;Group=$group;GroupHint=$groupHints[$group];Effect=$effect;Change=$change;Purpose=$entry.Purpose;Syntax=@($entry.Syntax);Example=@($entry.Example)
             Native=@($entry.Native);Safety=$entry.Safety;Story=$entry.Story;Aliases=@($aliases[$id] | Where-Object { $_ })}
     }
 }
@@ -462,10 +471,26 @@ function Write-PmxUnknownCommand {
     Write-Host "   Run: $Prefix help" -ForegroundColor DarkGray
 }
 
+function Get-PmxHelpGroupHint {
+    param([string]$Group)
+    switch ($Group) {
+        'VM CONSOLES' { 'Run as root on the owning Proxmox node. Opening requires an interactive terminal. The guest handles authentication. A socket does not verify a login prompt. If blank or already signed in, press Ctrl+O without typing. Detaching can leave a session signed in. PowerFlow cannot detect an occupied session. Try the private web Console tab if the VM has a display.' }
+        'GUEST OPERATING SYSTEM' { 'Use guest <vm> as a shortcut when available. Guest actions support --explain and --show-native. SSH needs a verified guest link. Explicit agent operations can run as root. Never supply passwords as arguments.' }
+        'LOCAL ZFS MIRRORS' { 'Run locally on Proxmox. Plan, apply and verify need root. Pick two disks per pair. U undoes, Q cancels, Enter reviews complete pairs and Y saves. Losing one entire mirror can lose the pool. Check independent backups. New disks do not become bootable. Live additions are disabled.' }
+        'HOST AND PHYSICAL DISKS' { 'Local Proxmox only except the dashboard and storage shortcuts.' }
+        'PHYSICAL DISKS' { 'Local Proxmox only. Check the physical disk identity carefully. Use --full, --write or --destroy on supported actions. Legacy -Full, -Write and -Destroy also work. --destroy can erase data.' }
+        'VM NETWORKING' { 'Bare pmx net lists VMs. Network and net are interchangeable. Use --show-native and --explain for detail. Reported addresses do not prove reachability.' }
+        'VIRTUAL MACHINES' { 'Omit the selector on show, config, disks, status or autostart to pick a VM. An interactive terminal and fzf are required.' }
+        'Infrastructure register' { 'The register is local. Use --live for a fresh comparison. The next ID is checked against Proxmox and is never reserved.' }
+        'RESOURCE POOLS' { 'pmx pool groups guests. pmx pools inspects host storage. A parent can contain several subgroups.' }
+    }
+}
+
 function Show-PmxHelp {
     param([int]$Width=(Get-PmxTextWidth))
     $Width=[Math]::Max(32,$Width)
-    Write-Host '⚡ PMX HELP · PowerFlow' -ForegroundColor Cyan
+    $view=Get-PFView -Width $Width
+    Write-PFLine '⚡ PMX HELP · PowerFlow' Heading $view
     foreach ($line in @(
         '<value> required · [value] optional · | alternatives. VM selectors accept a VMID or unique name.',
         'READ inspects. SESSION opens a terminal. CHANGE can write. --dry-run previews without applying. --show-native describes the native operation.',
@@ -475,19 +500,15 @@ function Show-PmxHelp {
     $groups=Get-PmxCommandInventory | Group-Object Group
     foreach ($group in $groups) {
         Write-Host ''
-        Write-Host $group.Name -ForegroundColor Yellow
-        $hint=switch ($group.Name) {
-            'VM CONSOLES' { 'Run as root on the owning Proxmox node. Opening requires an interactive terminal. The guest handles authentication. A socket does not verify a login prompt. If blank or already signed in, press Ctrl+O without typing. Detaching can leave a session signed in. Try the private web Console tab if the VM has a display.' }
-            'GUEST OPERATING SYSTEM' { 'Use guest <vm> as a shortcut when available. Guest actions support --explain and --show-native. SSH needs a verified guest link. Explicit agent operations can run as root. Never supply passwords as arguments.' }
-            'LOCAL ZFS MIRRORS' { 'Run locally on Proxmox. Plan, apply and verify need root. Pick two disks per pair. U undoes, Q cancels, Enter reviews complete pairs and Y saves. Losing one entire mirror can lose the pool. Check independent backups. New disks do not become bootable. Live additions are disabled.' }
-            'HOST AND PHYSICAL DISKS' { 'Local Proxmox only except the dashboard and storage shortcuts. Check the physical disk identity carefully.' }
-            'VM NETWORKING' { 'Bare pmx net lists VMs. Network and net are interchangeable. Use --show-native and --explain for detail. Reported addresses do not prove reachability.' }
-            'VIRTUAL MACHINES' { 'Omit the selector on show, config, disks, status or autostart to pick a VM. An interactive terminal and fzf are required.' }
-            'RESOURCE POOLS' { 'pmx pool groups guests. pmx pools inspects host storage. A parent can contain several subgroups.' }
-        }
-        if ($hint) { foreach ($part in Format-PmxWrappedLine $hint $Width) { Write-Host $part } }
+        Write-PFLine $group.Name Heading $view
+        $hint=$group.Group[0].GroupHint
+        if ($hint) { foreach ($part in Format-PmxWrappedLine $hint $Width) { Write-PFRun $part Warning $view } }
         foreach ($item in $group.Group) {
-            $effect=if ($item.Id -in 'console','console <vmid>','console <name>') { 'SESSION' } elseif ($item.Change) { 'CHANGE' } else { 'READ' }
+            $effect=switch ($item.Effect) {
+                'DISABLED' { 'READ  Live changes disabled.' }
+                'DESTRUCTIVE' { 'CHANGE  Destructive with --destroy.' }
+                default { $item.Effect }
+            }
             $lines=@(
                 foreach ($form in $item.Syntax) { Format-PmxWrappedLine $form $Width }
                 if ($item.Aliases.Count) { Format-PmxWrappedLine ('Also  '+(($item.Aliases | ForEach-Object { "pmx $_" }) -join ' · ')) $Width '    ' '      ' }
@@ -498,7 +519,16 @@ function Show-PmxHelp {
                 if ($item.Safety -notin 'Read only.','Green. Read only.') { Format-PmxWrappedLine $item.Safety $Width '    ' '      ' }
             )
             Write-Host ''
-            Write-Host ($lines -join [Environment]::NewLine)
+            if (!$view.Color) { Write-Host ($lines -join [Environment]::NewLine); continue }
+            $role='Command'
+            foreach ($line in $lines) {
+                if ($line -match '^    (Also|Try)  ') { $role='Example' }
+                elseif ($line -match '^    (READ|SESSION|CHANGE)  ') {
+                    $role=switch ($item.Effect) { READ {'Body'} SESSION {'Body'} CHANGE {'Warning'} default {'Danger'} }
+                } elseif ($line -match '^    Native  ') { $role='Secondary' }
+                elseif ($role -eq 'Secondary' -and $line -match '^    \S') { $role='Warning' }
+                Write-PFRun $line $role $view
+            }
         }
         if ($group.Name -eq 'Infrastructure register') {
             Write-Host ''
@@ -523,6 +553,11 @@ function Get-PmxHelpTopics {
         storage='Check storage capacity and host pools';disk='Inspect drives and virtual disks'
         snapshot='List or create VM snapshots';zfs='Check local mirrors and expansion plans'
     }
+    $headings=@{
+        host='Host commands';console='VM console';vm='Virtual machines';guest='Guest operating system'
+        network='Networking';pool='Resource pools';id='Infrastructure register';config='Configuration'
+        storage='Storage';disk='Disks';snapshot='Snapshots';zfs='ZFS mirrors'
+    }
     $byTopic=@{}
     foreach ($row in $Rows) {
         if ($row.Id -notlike 'pmx:*') { continue }
@@ -540,42 +575,86 @@ function Get-PmxHelpTopics {
         $byTopic[$key]+=@($row)
     }
     foreach ($key in $topics.Keys) {
-        if ($byTopic[$key]) { [pscustomobject]@{Key=$key;Title=$topics[$key];Rows=$byTopic[$key]} }
+        if ($byTopic[$key]) { [pscustomobject]@{Key=$key;Title=$topics[$key];Heading=$headings[$key];Direct=($key -eq 'host');Rows=$byTopic[$key]} }
+    }
+}
+
+function Get-PmxFocusHeading {
+    param([string]$Id)
+    switch -Regex ($Id) {
+        '^pmx:guest <vm> (access|link|unlink)$' { 'Guest access'; break }
+        '^pmx:guest <vm> (ssh|hostname)' { 'Identity'; break }
+        '^pmx:guest <vm> service ' { 'Services'; break }
+        '^pmx:guest <vm> user ' { 'Users'; break }
+        '^pmx:guest <vm> docker ' { 'Containers'; break }
+        '^pmx:guest <vm> (updates|upgrade)$' { 'Updates'; break }
+        '^pmx:guest <vm> ' { 'Inspect the guest'; break }
+        '^pmx:guests?$' { 'Local inventory'; break }
+        '^pmx:disk (list|grow)$' { 'Virtual disks'; break }
+        '^pmx:disk' { 'Physical drives'; break }
+        '^pmx:vm clone$' { 'Clone a template'; break }
+        '^pmx:vm first-boot' { 'First boot'; break }
+        '^pmx:vm (cpu|memory|start|shutdown|rename)' { 'Change a VM'; break }
+        '^pmx:(tree|pool list|pool status)$' { 'Inspect resource pools'; break }
+        '^pmx:pool ' { 'Manage membership'; break }
     }
 }
 
 function Show-PmxHelpFocus {
-    param($Rows,[string]$Topic,[string]$Root,$View)
-    $topics=@(Get-PmxHelpTopics $Rows)
-    $selected=$topics | Where-Object Key -eq $Topic
-    if ($Topic -and !$selected) { return }
-    $title='PowerFlow / Proxmox'
-    if ($Topic) { $title+=' / '+$(if ($Topic -eq 'console') { 'VM console' } else { $Topic }) }
-    Write-PFLine "$title   $script:PowerFlowOS" Green $View
-    if ($Topic -eq 'console') {
-        Write-PFLine 'Open a VM serial terminal from its owning Proxmox node.' '' $View
-        Write-PFLine 'Before connecting' Cyan $View
-        Write-PFLine 'Run as root on that Linux node. The guest handles login. The VM must be running, unlocked and have an active serial socket.' '' $View '  ' '  '
-        Write-PFLine 'Check first' Cyan $View
-        Show-PFHelpRows @($selected.Rows | Where-Object Name -eq 'pmx console --check')
-        Write-PFLine 'Pending sockets need a restart before use. An active socket cannot guarantee a login prompt.' Yellow $View '  ' '  '
-        Write-PFLine 'Open a session in an interactive terminal' Cyan $View
-        foreach ($row in $selected.Rows) {
-            if ($row.Name -ne 'pmx console --check') { Write-PFLine "$($row.Example)  $($row.Synopsis)" '' $View '  ' '    ' }
-        }
-        Write-PFLine 'Leave safely' Cyan $View
-        Write-PFLine 'In your own shell, type exit until the login prompt returns. Then press Ctrl+O to detach. Detaching alone can leave you signed in.' '' $View '  ' '  '
-        Write-PFLine 'Blank screen or someone already signed in?' Yellow $View
-        Write-PFLine 'Press Ctrl+O without typing into the guest.' '' $View '  ' '  '
-    } elseif ($selected) {
-        Show-PFHelpRows $selected.Rows
-    } else {
-        Write-PFLine 'Host commands' Cyan $View
-        Show-PFHelpRows $topics[0].Rows
-        Write-PFLine "Topics   $Root -h pmx <topic>" Cyan $View
-        foreach ($item in $topics | Select-Object -Skip 1) { Write-PFLine ($item.Key.PadRight(12)+$item.Title) '' $View '  ' '    ' }
-        Write-PFLine 'Try next' Cyan $View
-        Write-PFLine "$Root -h pmx console   Connect and leave safely" Green $View '  ' '    '
+    param($Topics,[string]$Topic,[string]$Root,$View)
+    if (!$Topic) {
+        Show-PFHelpModule pmx Proxmox $Topics $View $Root 'pmx help' console 'Connect and leave safely'
+        return
     }
-    Write-PFLine "$Root -h pmx   |   pmx help   |   $Root help" DarkGray $View
+    $selected=$Topics | Where-Object Key -eq $Topic
+    if (!$selected) { return }
+    Write-PFHeading "PowerFlow / Proxmox / $($selected.Heading)" $View $script:PowerFlowOS
+    if ($Topic -eq 'console') {
+        Write-PFLine 'Open a VM serial console on its Proxmox node.' Body $View
+        Write-Host ''
+        Write-PFLine 'Before connecting' Heading $View
+        Write-PFInstruction 'Run as root on the owning Linux node. The guest handles login.' $View
+        Write-PFInstruction 'The VM must be running, unlocked and have an active serial socket.' $View
+        Write-Host ''
+        Write-PFLine 'Check first' Heading $View
+        $check=$selected.Rows | Where-Object Effect -eq READ
+        Write-PFPair $check.Name "$($check.Effect)  $($check.Synopsis)" 28 $View
+        Write-PFInstruction $check.Note $View Warning
+        Write-Host ''
+        Write-PFLine 'Open a session in an interactive terminal' Heading $View
+        foreach ($row in $selected.Rows) {
+            if ($row.Effect -eq 'SESSION') { Write-PFPair $row.Example "$($row.Effect)  $($row.Synopsis)" 28 $View }
+        }
+        Write-Host ''
+        Write-PFLine 'Leave safely' Heading $View
+        Write-PFInstruction 'In your shell, type exit until the login prompt returns, then press Ctrl+O.' $View
+        Write-PFInstruction 'Ctrl+O can leave you signed in. PowerFlow cannot detect an occupied session.' $View Warning
+        Write-PFInstruction 'Blank screen or someone already signed in? Press Ctrl+O without typing.' $View Warning
+    } else {
+        Write-PFLine $selected.Title Body $View
+        $seen=@{}
+        $last=''
+        foreach ($row in $selected.Rows) {
+            $heading=Get-PmxFocusHeading $row.Id
+            if ($heading -and $heading -ne $last) {
+                Write-Host ''
+                Write-PFLine $heading Heading $View
+                $last=$heading
+            }
+            if ($row.GroupHint -and !$seen[$row.Group]) {
+                Write-PFInstruction $row.GroupHint $View Warning
+                $seen[$row.Group]=$true
+            }
+            Write-Host ''
+            foreach ($form in $row.Syntax) { Write-PFLine $form Command $View '  ' '    ' }
+            if ($row.Aliases.Count) { Write-PFLine ('Also  '+($row.Aliases -join ', ')) Example $View '    ' '      ' }
+            $role=switch ($row.Effect) { READ {'Body'} CHANGE {'Warning'} default {'Danger'} }
+            Write-PFLine "$($row.Effect)  $($row.Synopsis)" $role $View '    ' '    '
+            if ($row.Note -and $row.Note -notin 'Read only.','Green. Read only.') {
+                Write-PFLine $row.Note $role $View '    ' '    '
+            }
+        }
+        if ($Topic -eq 'snapshot') { Write-PFInstruction 'Keep an independent backup. A snapshot alone cannot protect against loss of the storage.' $View Warning }
+    }
+    Write-PFHelpFooter @("$Root -h pmx",'pmx help',"$Root help") $View
 }

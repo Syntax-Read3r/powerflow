@@ -45,7 +45,16 @@ function Format-PmxUptime {
 
 function Write-PmxField {
     param([string]$Label, [string]$Value, [ConsoleColor]$Color = 'White')
-    Write-PFField $Label $Value $Color (Get-PFView -Width (Get-PmxTextWidth))
+    $role=switch ($Color) {
+        White { 'Body' }
+        DarkGray { 'Secondary' }
+        Yellow { 'Warning' }
+        Red { 'Danger' }
+        Green { 'Command' }
+        Cyan { 'Example' }
+        default { "$Color" }
+    }
+    Write-PFField $Label $Value $role (Get-PFView -Width (Get-PmxTextWidth))
 }
 
 function Test-PmxReady {
@@ -345,23 +354,26 @@ function Confirm-PmxAmberPlan {
         return [string]::Equals((Read-Host 'Proceed? [y/N]'), 'y', [StringComparison]::OrdinalIgnoreCase)
     }
     Write-Host ''
-    Write-Host "⚠️  $Title" -ForegroundColor Yellow
-    Write-Host '──────────────────────────────────────────────────────────────' -ForegroundColor DarkGray
+    $view=Get-PFView -Width (Get-PmxTextWidth)
+    $marker=if ($view.Unicode) { '⚠️  ' } else { '' }
+    Write-PFLine ($marker+$Title) Warning $view
+    Write-PFRule $view
     foreach ($key in $Fields.Keys) {
         Write-PmxField (ConvertTo-PmxDisplayText $key) (ConvertTo-PmxDisplayText $Fields[$key])
     }
     if ($NativeCommand) { Write-PmxField 'Native' (ConvertTo-PmxDisplayText $NativeCommand) DarkGray }
+    $warningMark=if ($view.Unicode -or $view.Box) { '⚠ ' } else { 'Warning: ' }
     foreach ($warning in $Warnings) {
         $displayWarning = ConvertTo-PmxDisplayText $warning
-        if ($displayWarning) { Write-Host "  ⚠ $displayWarning" -ForegroundColor Yellow }
+        if ($displayWarning) { Write-PFLine ($warningMark+$displayWarning) Warning $view '  ' '  ' }
     }
 
     if ($DryRun) {
-        Write-Host '  ✅ Dry run complete — no Proxmox state was changed.' -ForegroundColor Green
+        Write-PFLine 'Dry run complete — no Proxmox state was changed.' Command $view '  ' '  '
         return $false
     }
     if ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected) {
-        Write-Host '  ❌ Refused: this change requires an interactive terminal.' -ForegroundColor Red
+        Write-PFLine 'Refused: this change requires an interactive terminal.' Danger $view '  ' '  '
         return $false
     }
     $answer = Read-Host "$(ConvertTo-PmxDisplayText $Question) [y/N]"
@@ -464,7 +476,7 @@ function Write-PmxResolveFailure {
         Write-Host '↩ Cancelled.' -ForegroundColor DarkGray
         return
     }
-    Write-Host "❌ $($Resolved.Error)" -ForegroundColor Red
+    Write-PFLine "❌ $($Resolved.Error)" Danger (Get-PFView -Width (Get-PmxTextWidth))
 }
 
 function Write-PmxQueryFailure {
@@ -476,14 +488,15 @@ function Write-PmxQueryFailure {
         $Options = $null
     )
 
-    Write-Host "❌ $Message" -ForegroundColor Red
+    $view=Get-PFView -Width (Get-PmxTextWidth)
+    Write-PFLine "❌ $Message" Danger $view
 
     if (-not $Diagnostics) {
         # Only advertise --explain when there is actually something more to show.
         return
     }
     if (-not ($Options -and $Options.Explain)) {
-        Write-Host '   Run again with --explain for the transport and parser evidence.' -ForegroundColor DarkGray
+        Write-PFLine 'Run again with --explain for the transport and parser evidence.' Secondary $view '   ' '   '
         return
     }
 

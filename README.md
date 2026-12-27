@@ -837,8 +837,56 @@ deleting them destroys every container and volume inside.
 The longer `powerflow` spelling accepts the same actions when available.
 Existing names remain supported through this transition. Look up an old name
 with `pfw help pwsh-profile`. Both `pfw help "pmx console"` and `pfw -h pmx console`
-open the same focused guide. The [resource tree guide](docs/proxmox-resource-pools.md)
-explains partial readings and how to cancel a pool move.
+open the same focused guide.
+
+### Finding a command by task
+
+Start with `pfw help` for the module list and full reference. Type `pfw -h ` and press Tab to see the guides available on this system. Try `pfw help git`, then `pfw help git branches`. The first shows the overview. The second explains branch changes, including the difference between deleting a merged branch and force-deleting one.
+
+| What you want to do | Start here | Other topics |
+|---|---|---|
+| Read container output or locate resources | `pfw help dkr logs`, `pfw help pman stores` | Both engines have `logs` and `stores`. Pods belong to Podman. |
+| Connect by a saved name | `pfw help srv` | `pfw help srv info` explains when connection details are revealed. |
+| Work with a security key | `pfw help yubi reset` | `setup`, `ssh`. Read the recovery warning before considering a reset. |
+| Check space or machine health | `pfw help storage apps`, `pfw help health vitals` | `storage big`, `pc-whoami --system`, `shutdown cancel` |
+| Manage agent watchers | `pfw help team-room` | Review what `--all` does to the scheduled connector. |
+| Inspect work or recover a commit | `pfw help git history` | `branches`, `rollback` |
+| Check access or review old repositories | `pfw help github token` | `github stale` |
+| Set up a release or start a project | `pfw help release setup`, `pfw help create-next` | `projects` also opens the generator guide. |
+| Find and revisit folders | `pfw help nav bookmarks` | `roots`, `anchors` |
+| Inspect or move files | `pfw help file-ops move` | `listing`, `clipboard` |
+| Read a Linux lesson | `pfw help lesson files` | `permissions`, `text`, `archives`, `disk`, `network`, `processes` |
+| Review shell and terminal actions | `pfw help shell jobs`, `pfw help tabs` | `shell environment` and, on Windows, `wsl` |
+
+Help labels such as `file-ops` and `git branches` work inside help. Read the command spelling on the page before running it. `pfw help lesson rm` teaches the command without deleting anything. `pfw help yubi reset` runs no device operation. `pfw find` opens the searchable reference when an interactive picker is available.
+
+For release instructions use `release help`. The legacy shortcuts `git-rl -h` and `git-release -h` open project setup.
+
+### Finding PowerFlow settings
+
+Run `pfw -h pfw` for a list of topics. These help commands work offline.
+
+| Help | What you'll find |
+|---|---|
+| `pfw -h pfw update` | Check versions, review an update, manage reminders or recover an installation |
+| `pfw -h pfw edit` | Open the profile, Starship configuration or Windows Terminal settings where available |
+| `pfw -h pfw startup` | List desktop startup apps and review Linux shell login options |
+| `pfw -h pfw system` | Check key bindings, PATH options, system settings and fonts |
+
+For a read-only version check, run `pfw check`. On Linux, `pfw autostart` reports whether PowerShell starts after Bash login. Use `pfw autostart on` to enable it or `pfw autostart off` to undo it. The older `pwsh-autologin` command enables the hook when called without arguments.
+
+For desktop login, `pfw startup apps list` prints the entries. In the interactive `pfw startup apps` picker, Enter toggles an entry, Ctrl+D requests deletion by name, Ctrl+O opens its folder and Esc closes the picker.
+
+### Finding a Proxmox command
+
+1. Run `pfw -h pmx` to see the host commands and eleven topics. Type `pfw -h pmx cons` and press Tab to complete `console`.
+2. Run `pfw help pmx console` for the prerequisites, examples and safe exit instructions. The help page works offline and opens no session. `pfw -h pmx console --check` explains just the check.
+3. On the owning Linux node as root, `pmx console --check` inspects the current and pending sockets. A configured socket does not guarantee a login prompt. The guest handles login. Pending-only ports cannot be opened.
+4. Use `pmx help` for the full native reference, `pfw find` to search or `pfw help` to return to the manual.
+
+If you see a blank screen or someone else's session, press **Ctrl+O** without typing into the guest. In your own shell, type `exit` until the login prompt returns, then press **Ctrl+O**. Detaching alone can leave you signed in.
+
+See [reading terminal output](docs/terminal-views.md) and the [resource tree guide](docs/proxmox-resource-pools.md) for partial readings and how to cancel a pool move.
 
 On startup, PowerFlow checks for updates once a day (via the `releases/latest`
 redirect — no API quota) and offers: **install now · remind me tomorrow · snooze a

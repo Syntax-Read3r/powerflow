@@ -2,6 +2,22 @@
 
 All notable changes to PowerFlow will be documented in this file.
 
+## [5.9.91] - 2026-12-27
+
+### Focused help and clearer command results
+
+Run `pfw update`, review the proposed version and confirm with `y`. Reopen PowerShell and try `pfw help pmx console`, `pfw help git branches` or `pfw new 5.9.91`.
+
+- Find console prerequisites, read-only checks, session examples and safe exit instructions together in `pfw help pmx console`. `pfw -h pmx` links the eleven topics to the complete `pmx help` reference.
+- Help completion now uses available commands and literal actions. A misspelt Proxmox topic offers a nearby topic without running it. The finder includes action safeguards.
+- Read how many running guests supplied each requested resource measurement. Narrow displays wrap guidance and preserve warnings.
+- Explore `pfw -h pfw update`, `edit`, `startup` and `system`. See which actions check status, open an editor or change login behaviour. The update check states when nothing was installed. The startup picker rejects an invalid selection before it can toggle an entry.
+- Explore focused guides across containers, servers, YubiKey, machine health, storage, team rooms, Git, GitHub, releases, projects, navigation, files, lessons, shell jobs and terminal controls. Try `pfw help git branches` or `pfw help lesson files`. Help stays offline and examples do not run.
+- Docker and Podman help now distinguish supported stores. Human inspect output explains unbound ports while preserving structured output.
+- Server, room and storage help skip live lookups. Server information stays hidden if the saved endpoint changes during authentication. Failed connections leave the previous last-seen time alone.
+- Room actions separate watcher and scheduler results. Process termination requires a verifiable start time. Disk scans flag inaccessible locations, and crash exports report missing evidence.
+- Git distinguishes local commits, pushed changes and incomplete publication. Project setup checks the generated manifest. Background job status reflects the actual state.
+
 ## [5.9.6] - 2026-12-26
 
 ### Command help, resource trees and pool moves

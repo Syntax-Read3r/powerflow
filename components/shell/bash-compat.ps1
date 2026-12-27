@@ -228,21 +228,12 @@ function jobs {
     $all = Get-Job
     if (-not $all) { Write-Host "ℹ️  No jobs." -ForegroundColor DarkGray; return }
 
-    Write-Host ""
-    Write-Host "  ID   STATE       COMMAND" -ForegroundColor DarkGray
-    foreach ($j in $all) {
-        $colour = switch ($j.State) {
-            'Running'   { 'Yellow' }
-            'Completed' { 'Green' }
-            'Failed'    { 'Red' }
-            default     { 'DarkGray' }
-        }
-        Write-Host ("  {0,-4} {1,-11} {2}" -f $j.Id, $j.State, $j.Command) -ForegroundColor $colour
-    }
-    Write-Host ""
-    Write-Host "  fg <id>   bring to foreground (wait + show output)" -ForegroundColor DarkGray
-    Write-Host "  bg <id>   leave running in the background" -ForegroundColor DarkGray
-    Write-Host ""
+    $view=Get-PFView
+    $rows=@(foreach ($job in $all) { ,@($job.Id,$job.State,$job.Command) })
+    Write-PFTable @('ID','State','Command') $rows @(0) $view -LabelHeading
+    Write-Host ''
+    Write-PFPair 'fg <id>' 'Wait for output and remove the finished job.' 10 $view Example
+    Write-PFPair 'bg <id>' 'Check a job without waiting.' 10 $view Example
 }
 
 <#
@@ -257,7 +248,7 @@ function fg {
 
     if (-not $job) { Write-Host "❌ fg: no such job" -ForegroundColor Red; return }
 
-    Write-Host "▶️  $($job.Command)" -ForegroundColor Cyan
+    Write-PFLine "Waiting for job $($job.Id)  $($job.Command)" Heading
     Receive-Job -Job $job -Wait -AutoRemoveJob
 }
 
@@ -273,8 +264,10 @@ function bg {
 
     if (-not $job) { Write-Host "❌ bg: no such job" -ForegroundColor Red; return }
 
-    Write-Host "⏸️  [$($job.Id)] $($job.Command) — running in the background" -ForegroundColor Yellow
-    Write-Host "   fg $($job.Id)  to bring it back" -ForegroundColor DarkGray
+    $view=Get-PFView
+    $ink=switch ($job.State) { 'Failed' { 'Danger' } 'Running' { 'Warning' } default { 'Body' } }
+    Write-PFLine "[$($job.Id)] $($job.State)  $($job.Command)" $ink $view
+    Write-PFLine "  fg $($job.Id)  to receive output" Example $view
 }
 
 # ── pwsh-h registration ───────────────────────────────────────────────────────

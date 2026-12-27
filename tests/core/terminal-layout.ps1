@@ -27,6 +27,34 @@ foreach ($light in $true,$false) {
     $expected=if ($light) { 'DarkCyan' } else { 'Cyan' }
     Assert-Layout (("$sample" -ceq 'Storage') -and $sample.MessageData.ForegroundColor -eq $expected) 'Title contrast'
 }
+# Compare the visible characters across colour capabilities including wrapping.
+function Get-RenderedText($Lines) {
+    $parts=foreach ($item in $Lines) {
+        "$item"
+        if (!$item.MessageData.NoNewLine) { "`n" }
+    }
+    ($parts -join '') -replace '\x1b\[[0-9;]*m',''
+}
+foreach ($cells in 40,60,80,120) {
+    foreach ($format in 'plain','dark','light','basic') {
+        $v=Get-PFView -Capabilities @{Width=$cells;Color=$format -ne 'plain';TrueColor=$format -in 'dark','light';Light=$format -eq 'light';Box=$true}
+        $runs=@(& {
+            Write-PFHeading 'PowerFlow / Proxmox / VM console' $v 'linux'
+            Write-PFPair 'pmx console --check' ('Read the current serial socket state. ' + ("東京e`u{301}" * 8)) 28 $v
+            Write-PFInstruction 'Press Ctrl+O without typing into the guest.' $v Warning
+        } 6>&1)
+        $visible=Get-RenderedText $runs
+        if ($format -eq 'plain') { $plain=$visible }
+        if ($format -eq 'dark') {
+            foreach ($rgb in '101;226;152','116;229;195','255;202;119','108;227;231') {
+                Assert-Layout (($runs -join '').Contains("`e[38;2;${rgb}m")) "Missing RGB $rgb"
+            }
+        } else { Assert-Layout (($runs -join '') -notmatch '\x1b') "Leaked RGB in $format" }
+        Assert-Layout ($visible -ceq $plain -and $visible.Contains('Ctrl+O')) "Lost text in $format"
+        foreach ($line in $visible.Split("`n")) { Assert-Layout ((Get-PFCells $line) -le $cells) "Overflow $format $cells" }
+    }
+}
+
 $prior=[cultureinfo]::CurrentCulture
 try {
     [cultureinfo]::CurrentCulture=[cultureinfo]'fr-FR'

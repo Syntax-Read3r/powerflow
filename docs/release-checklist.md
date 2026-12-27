@@ -12,6 +12,11 @@ The behavior checks below apply to the features affected by the release.
 
 ## 1 · Code gates (run these, don't trust memory)
 
+- [ ] For each changed action or option, verify both discoverability and results.
+  Compare dispatch, offline help, available aliases, finder previews, completion
+  and independent route fixtures. Record a first reader's understanding of a
+  normal and an exceptional result in plain and styled output. Verify prompts,
+  cancellation, privacy, query counts, JSON, pipeline types and native streams.
 - [ ] Match the version in `config/PowerFlow.settings.ps1` to the standalone
   installer pins in `install.ps1`, `install.sh` and `install-gui.sh`. Exercise
   the archive step locally. Verify both platform adapters and `docs/git-rl`

@@ -460,10 +460,12 @@ function Show-CrashDetail {
         $dir   = Join-Path (Get-HomePath) 'Desktop'
         if (-not (Test-Path $dir)) { $dir = Get-HomePath }   # headless boxes have no Desktop
         $dir   = Join-Path $dir 'pc-crash-report'
-        $files = Export-StabilityReport -Directory $dir -Days $Days
-        Write-Host ""
-        Write-Host "   📦 Evidence bundle written — hand this folder to whoever is helping you:" -ForegroundColor Green
-        foreach ($f in $files) { Write-Host "      $f" -ForegroundColor DarkGray }
+        try { $files=@(Export-StabilityReport -Directory $dir -Days $Days -ErrorAction Stop) }
+        catch { Write-PFLine 'Evidence export incomplete. Check the report folder and permissions.' Danger; return }
+        if (!$files.Count) { Write-PFLine 'No evidence files were reported. Check permissions before retrying.' Warning; return }
+        $view=Get-PFView
+        Write-PFInstruction 'Exported files. Review the contents for private data before sharing.' $view
+        foreach ($file in $files) { Write-PFLine $file Example $view '  ' '    ' }
     } else {
         Write-Host ""
         Write-Host "   💡 pc-whoami --crashes --export   writes the raw evidence to a folder" -ForegroundColor DarkGray
@@ -740,7 +742,7 @@ function Stop-RamGroup {
     $killed = 0; $freed = 0; $failed = @()
     foreach ($p in $targets) {
         # Same identity re-check as the single kill — this loop runs after the prompt.
-        if (-not (Test-RamStillSame -Row $p)) { $failed += "$($p.Pid) (exited before we got there)"; continue }
+        if (-not (Test-RamStillSame -Row $p)) { $failed += "$($p.Pid) (exited or identity unverified)"; continue }
         try { Stop-Process -Id $p.Pid -Force -ErrorAction Stop; $killed++; $freed += $p.Bytes }
         catch { $failed += "$($p.Pid) ($($_.Exception.Message -replace '\s+', ' '))" }
     }
@@ -788,10 +790,8 @@ function Test-RamStillSame {
     $live = Get-Process -Id $Row.Pid -ErrorAction SilentlyContinue
     if (-not $live) { return $false }
     if ($live.ProcessName -ne $Row.Name) { return $false }
-    if ($null -ne $Row.Started) {
-        try { if ($live.StartTime -ne $Row.Started) { return $false } } catch { }
-    }
-    return $true
+    if ($null -eq $Row.Started) { return $false }
+    try { return $live.StartTime -eq $Row.Started } catch { return $false }
 }
 
 # Kill ONE process, with the two refusals that matter and a confirmation naming the cost.
@@ -823,7 +823,7 @@ function Stop-RamProcess {
     # Re-check identity AFTER the prompt: the process may have exited while it was on screen,
     # and killing a recycled PID would hit something the user never saw.
     if (-not (Test-RamStillSame -Row $Process)) {
-        Write-Host "⏭️  PID $($Process.Pid) is no longer that process — it exited. Nothing closed." -ForegroundColor Yellow
+        Write-Host "⏭️  PID $($Process.Pid) exited or its identity could not be verified. Nothing closed." -ForegroundColor Yellow
         Write-Host ""; return
     }
 

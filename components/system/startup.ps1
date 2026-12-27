@@ -5,7 +5,7 @@
 # File     : components/system/startup.ps1
 # Purpose  : start-folder — see and manage everything that runs at login, from one
 #            list, without hunting for the Startup folder
-# Functions: start-folder, Show-StartupList, Invoke-StartupAction
+# Functions: start-folder, Resolve-PFStartupChoice, Show-StartupList, Invoke-StartupAction
 # Depends  : Get-StartupEntry, Set-StartupEntryState, Remove-StartupEntry,
 #            Add-StartupEntry, Get-StartupFolderPath
 #            (platform/<os>/adapters/startup.ps1) ; Open-Path ; fzf (optional)
@@ -48,20 +48,21 @@
 function start-folder {
     param([Parameter(Position = 0)][string]$Action, [Parameter(Position = 1)][string]$Target)
 
+    $view=Get-PFView
     switch ($Action.ToLower()) {
         'open' {
             $p = Get-StartupFolderPath
-            Write-Host "📂 $p" -ForegroundColor Cyan
+            Write-PFLine $p Example $view
             Open-Path $p
             return
         }
         'add' {
-            if (-not $Target) { Write-Host "❌ Which program? e.g. start-folder add C:\Tools\thing.exe" -ForegroundColor Red; return }
+            if (-not $Target) { Write-PFLine "Which program? e.g. start-folder add C:\Tools\thing.exe" Danger $view; return }
             if (Add-StartupEntry -Path $Target) {
-                Write-Host "✅ Added to startup: $Target" -ForegroundColor Green
-                Write-Host "   (start-folder to see it · Enter there toggles it off)" -ForegroundColor DarkGray
+                Write-PFLine "Added to startup: $Target" Command $view
+                Write-PFLine "(start-folder to see it · Enter there toggles it off)" Secondary $view
             } else {
-                Write-Host "❌ Could not add '$Target' (does the path exist?)" -ForegroundColor Red
+                Write-PFLine "Could not add '$Target' (does the path exist?)" Danger $view
             }
             return
         }
@@ -70,24 +71,25 @@ function start-folder {
     $entries = @(Get-StartupEntry)
     if ($entries.Count -eq 0) {
         Write-Host ""
-        Write-Host "✨ Nothing runs at login." -ForegroundColor Green
-        Write-Host "   Add something with:  start-folder add <path>" -ForegroundColor DarkGray
+        Write-PFLine 'No desktop startup entries were returned.' Secondary
+        Write-PFLine 'Add a program with start-folder add <path>' Example
         Write-Host ""
         return
     }
 
     # Print mode: asked for explicitly, piped, or no fzf. Never launches a picker.
-    $interactive = -not [Console]::IsOutputRedirected -and (Get-Command fzf -ErrorAction SilentlyContinue)
+    $interactive = -not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected -and (Get-Command fzf -ErrorAction SilentlyContinue)
     if ($Action -eq 'list' -or -not $interactive) { Show-StartupList $entries; return }
 
     # ── the picker is a MANAGER ────────────────────────────────────────────────
     # --expect reports which key ended the selection, so one picker does three verbs.
-    $lines = $entries | ForEach-Object {
-        $mark = if ($_.State -eq 'disabled') { '○' } else { '●' }
-        $adm  = if ($_.Scope -eq 'machine') { ' 🔒' } else { '' }
-        # index <TAB> display — the index maps the choice back to the real object.
-        "{0}`t{1} {2}{3}  ·  {4}  ·  {5}" -f $entries.IndexOf($_), $mark, $_.Name, $adm, $_.Source, $_.Command
-    }
+    $lines = @(for ($index=0;$index -lt $entries.Count;$index++) {
+        $item=$entries[$index]
+        $mark = if ($item.State -eq 'disabled') { '○' } else { '●' }
+        $adm  = if ($item.Scope -eq 'machine') { ' 🔒' } else { '' }
+        $label=ConvertTo-PFVisibleText "$mark $($item.Name)$adm  ·  $($item.Source)  ·  $($item.Command)"
+        "$index`t$label"
+    })
 
     $sel = $lines | fzf `
         --delimiter "`t" --with-nth 2 `
@@ -99,86 +101,91 @@ function start-folder {
         --color="header:bold:cyan,prompt:bold:green,border:cyan"
 
     $fzfExit = $LASTEXITCODE
-    if (-not $sel) {
-        if ($fzfExit -eq 1) { Write-PFNothingFound 'No startup entry matched what you typed.' }
+    if ($fzfExit -eq 130) { return }
+    if ($fzfExit -eq 1) { Write-PFNothingFound 'No startup entry matched what you typed.'; return }
+    $choice=Resolve-PFStartupChoice $lines $sel
+    if ($fzfExit -ne 0 -or !$choice) {
+        Write-PFLine 'The startup picker did not return a valid entry. Nothing was changed.' Warning
         return
     }
+    Invoke-StartupAction -Entry $entries[$choice.Index] -Key $choice.Key
+}
 
-    # fzf's FIRST output line is the pressed key ('' for Enter), the second is the row.
-    $keyPressed = @($sel)[0]
-    $row        = @($sel)[1]
-    if (-not $row) { Write-Host "↩ Cancelled" -ForegroundColor DarkGray; return }
-
-    $entry = $entries[[int](($row -split "`t")[0])]
-    Invoke-StartupAction -Entry $entry -Key $keyPressed
+function Resolve-PFStartupChoice {
+    param([string[]]$Lines,[object[]]$Selection)
+    # fzf --expect returns an empty string for Enter, then the exact selected line.
+    if ($Selection.Count -ne 2 -or $Selection[0] -isnot [string] -or $Selection[0] -cnotin '','ctrl-d','ctrl-o' -or
+        $Selection[1] -isnot [string] -or $Selection[1] -cnotmatch '\A([0-9]+)\t') { return }
+    $index=0
+    if (![int]::TryParse($Matches[1],[ref]$index) -or $index -ge $Lines.Count -or
+        ![string]::Equals($Selection[1],$Lines[$index],[StringComparison]::Ordinal)) { return }
+    @{Index=$index;Key=$Selection[0]}
 }
 
 function Show-StartupList {
     param($Entries)
-
-    Write-Host ""
-    Write-Host "🚀 Runs at login — $($Entries.Count) item$(if ($Entries.Count -ne 1) { 's' })" -ForegroundColor Cyan
-    $w = ($Entries.Name | Measure-Object -Maximum Length).Maximum + 2
-
+    $view=Get-PFView
+    $total=if ($Entries.Count -eq 1) { '1 entry' } else { "$($Entries.Count) entries" }
+    Write-PFHeading "Desktop startup  $total" $view
     foreach ($group in ($Entries | Group-Object Source)) {
-        Write-Host ""
-        Write-Host "  $($group.Name)" -ForegroundColor DarkCyan
+        Write-Host ''
+        Write-PFLine $group.Name Heading $view
         foreach ($e in $group.Group) {
-            $on = $e.State -ne 'disabled'
-            Write-Host "    $(if ($on) { '●' } else { '○' }) " -NoNewline -ForegroundColor $(if ($on) { 'Green' } else { 'DarkGray' })
-            Write-Host ($e.Name.PadRight($w)) -NoNewline -ForegroundColor $(if ($on) { 'White' } else { 'DarkGray' })
-            if ($e.State -eq 'disabled') { Write-Host "[off] " -NoNewline -ForegroundColor Yellow }
-            if ($e.Scope -eq 'machine')  { Write-Host "[admin] " -NoNewline -ForegroundColor DarkYellow }
-            Write-Host $e.Command -ForegroundColor DarkGray
+            $on=$e.State -ne 'disabled'
+            $state=if ($on) { '[on]' } else { '[off]' }
+            if ($e.Scope -eq 'machine') { $state+=' [admin]' }
+            $mark=if ($view.Unicode) { if ($on) { '● ' } else { '○ ' } }
+            $ink=if ($on) { 'Command' } else { 'Secondary' }
+            Write-PFPair "$mark$($e.Name) $state" $e.Command 28 $view $ink
         }
     }
-    Write-Host ""
-    Write-Host "   start-folder to manage these · start-folder add <path> to add one" -ForegroundColor DarkGray
+    Write-Host ''
+    Write-PFLine 'Use start-folder to manage entries or start-folder add <path> to add one.' Example $view
     if ($script:PowerFlowOS -eq 'linux') {
-        Write-Host "   (XDG autostart runs at DESKTOP login — not on SSH; services live in systemctl --user)" -ForegroundColor DarkGray
+        Write-PFLine 'XDG autostart runs at desktop login. SSH sessions are separate. See systemctl --user for services.' Secondary $view
     }
-    Write-Host ""
 }
 
 # Apply whichever verb the picker's key selected.
 function Invoke-StartupAction {
     param([Parameter(Mandatory)]$Entry, [string]$Key)
 
+    $view=Get-PFView
     switch ($Key) {
         'ctrl-o' {
             $p = Get-StartupFolderPath -Machine:($Entry.Scope -eq 'machine')
-            Write-Host "📂 $p" -ForegroundColor Cyan
+            Write-PFLine $p Example $view
             Open-Path $p
         }
         'ctrl-d' {
             Write-Host ""
-            Write-Host "🗑️  Delete this startup entry?" -ForegroundColor Yellow
-            Write-Host "    $($Entry.Name)" -ForegroundColor White
-            Write-Host "    $($Entry.Source)" -ForegroundColor DarkGray
-            Write-Host "    $($Entry.Command)" -ForegroundColor DarkGray
+            Write-PFLine "Delete this startup entry?" Warning $view
+            Write-PFLine "$($Entry.Name)" Body $view
+            Write-PFLine "$($Entry.Source)" Secondary $view
+            Write-PFLine "$($Entry.Command)" Secondary $view
             if ($Entry.Kind -eq 'registry') {
-                Write-Host "    ⚠️  A registry entry cannot be restored — nothing records its command line." -ForegroundColor Red
-                Write-Host "       Enter (toggle off) is reversible and usually what you want." -ForegroundColor DarkGray
+                Write-PFLine "A registry entry cannot be restored — nothing records its command line." Danger $view
+                Write-PFLine "Enter (toggle off) is reversible and usually what you want." Secondary $view
             }
-            if ([Console]::IsInputRedirected) { Write-Host "   (need a terminal to confirm)" -ForegroundColor DarkGray; return }
+            if ([Console]::IsInputRedirected) { Write-PFLine "(need a terminal to confirm)" Secondary $view; return }
             if ((Read-Host "    Type the name to confirm") -ne $Entry.Name) {
-                Write-Host "❌ Not deleted." -ForegroundColor Yellow; return
+                Write-PFLine "Not deleted." Warning $view; return
             }
-            if (Remove-StartupEntry -Entry $Entry) { Write-Host "✅ Deleted: $($Entry.Name)" -ForegroundColor Green }
-            else { Write-Host "❌ Could not delete '$($Entry.Name)'." -ForegroundColor Red }
+            if (Remove-StartupEntry -Entry $Entry) { Write-PFLine "Deleted: $($Entry.Name)" Command $view }
+            else { Write-PFLine "Could not delete '$($Entry.Name)'." Danger $view }
         }
-        default {
+        '' {
             # Enter → toggle. The reversible verb, so no confirmation.
             $turnOn = ($Entry.State -eq 'disabled')
             $verb   = if ($turnOn) { 'ON' } else { 'OFF' }
             Write-Host ""
-            Write-Host "🔧 Turning $($Entry.Name) $verb ..." -ForegroundColor DarkGray
+            Write-PFLine "Turning $($Entry.Name) $verb ..." Secondary $view
             if (Set-StartupEntryState -Entry $Entry -Enabled $turnOn) {
-                Write-Host "✅ $($Entry.Name) is now $verb at login" -ForegroundColor Green
-                Write-Host "   (run start-folder again and press Enter to put it back)" -ForegroundColor DarkGray
+                Write-PFLine "$($Entry.Name) is now $verb at login" Command $view
+                Write-PFLine "(run start-folder again and press Enter to put it back)" Secondary $view
             } else {
-                Write-Host "❌ Could not change '$($Entry.Name)'." -ForegroundColor Red
-                if ($Entry.Scope -eq 'machine') { Write-Host "   It is machine-wide — approve the UAC prompt, or run elevated." -ForegroundColor DarkGray }
+                Write-PFLine "Could not change '$($Entry.Name)'." Danger $view
+                if ($Entry.Scope -eq 'machine') { Write-PFLine "It is machine-wide — approve the UAC prompt, or run elevated." Secondary $view }
             }
         }
     }

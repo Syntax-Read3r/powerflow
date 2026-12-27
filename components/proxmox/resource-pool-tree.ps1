@@ -11,7 +11,7 @@ function Get-PmxTreeStyle {
     if ($interactive -and (Get-Command Test-NerdFont -ErrorAction SilentlyContinue)) {
         try { $icons=Test-NerdFont } catch { $icons=$false }
     }
-    $style=@{More='├── ';Last='└── ';Guide='│   ';Tree='';Folder='';Icons=$icons;Box=$box;Color=$view.Color}
+    $style=@{More='├── ';Last='└── ';Guide='│   ';Tree='';Folder='';Icons=$icons;Box=$box;Color=$view.Color;Light=$view.Light;TrueColor=$view.TrueColor}
 
     if (!$box) { $style.More='|-- '; $style.Last='\-- '; $style.Guide='|   ' }
     elseif ($interactive) { $style.Tree='🌳  ' }
@@ -27,24 +27,32 @@ function Get-PmxCells {
 function Write-PmxTreeLine {
     param($Style,[string]$Text,[string]$Prefix='',[string]$Guide='',[string]$Color='Gray',[string]$Id,[string]$State,[string]$StateColor,[switch]$ContinueLine)
     $width=$Style.Width
+    $Color=switch ($Color) { Blue { 'Heading' } Cyan { 'Heading' } Gray { 'Body' } DarkGray { 'Secondary' } Yellow { 'Warning' } default { $Color } }
     $Text=ConvertTo-PFVisibleText $Text
     $plain=$Prefix+$Text
     if ((Get-PmxCells $plain) -le $width) {
         if (!$Style.Color) { Write-Host $plain -NoNewline:$ContinueLine; return }
-        if ($Prefix) { Write-Host $Prefix -NoNewline -ForegroundColor DarkGray }
+        if ($Prefix) { Write-PFRun $Prefix Connector $Style -NoNewline }
         if ($Id) {
             $start=$Text.IndexOf($Id,[StringComparison]::Ordinal)
-            Write-Host $Text.Substring(0,$start) -NoNewline -ForegroundColor Cyan
-            Write-Host $Id -NoNewline -ForegroundColor Yellow
-            Write-Host $Text.Substring($start+$Id.Length,$Text.Length-$start-$Id.Length-$State.Length) -NoNewline -ForegroundColor Gray
-            Write-Host $State -ForegroundColor $StateColor -NoNewline:$ContinueLine
+            Write-PFRun $Text.Substring(0,$start) Example $Style -NoNewline
+            Write-PFRun $Id Command $Style -NoNewline
+            Write-PFRun $Text.Substring($start+$Id.Length,$Text.Length-$start-$Id.Length-$State.Length) Body $Style -NoNewline
+            $role=switch ($StateColor) {
+                Green { 'Command' }
+                Yellow { 'Warning' }
+                Red { 'Danger' }
+                Magenta { 'Heading' }
+                default { 'Secondary' }
+            }
+            Write-PFRun $State $role $Style -NoNewline:$ContinueLine
         } elseif ($Text.EndsWith('  empty')) {
-            Write-Host $Text.Substring(0,$Text.Length-7) -NoNewline -ForegroundColor $Color
-            Write-Host '  empty' -ForegroundColor DarkGray
-        } else { Write-Host $Text -ForegroundColor $Color }
+            Write-PFRun $Text.Substring(0,$Text.Length-7) Heading $Style -NoNewline
+            Write-PFRun '  empty' Secondary $Style
+        } else { Write-PFRun $Text $Color $Style -NoNewline:$ContinueLine }
         return
     }
-    foreach ($line in Format-PFLines $Text $width $Prefix $Guide) { Write-Host $line }
+    Write-PFLine $Text $Color $Style $Prefix $Guide
 }
 
 function Get-PmxTreeRows {
@@ -163,8 +171,11 @@ function Write-PmxPoolTree {
             $row | Add-Member NoteProperty Values $values
         }
         $wide=$edge+($columns.Values | Measure-Object -Sum).Sum+2*$columns.Count -le $style.Width
-        $legend='Used / assigned'
-        if ($columns.Contains('cpu')) { $legend+='   CPU % and vCPU count' }
+        $legend=@(
+            if ($columns.Contains('disk')) { 'Disk: filesystem used / provisioned' }
+            if ($columns.Contains('memory')) { 'RAM: used / limit' }
+            if ($columns.Contains('cpu')) { 'CPU % and vCPU count' }
+        ) -join $sep
         if ($wide) {
             $header='Guest'.PadRight($edge)
             foreach ($key in $columns.Keys) { $header+='  '+$titles[$key].PadLeft($columns[$key]) }
@@ -185,8 +196,8 @@ function Write-PmxPoolTree {
                     $split=$cell -split '(?=/| · | of )',2
                     $value=(' '*(2+$columns[$key]-(Get-PmxCells $cell)))+$split[0]
                     if ($style.Color) {
-                        Write-Host $value -ForegroundColor White -NoNewline
-                        Write-Host $split[1] -ForegroundColor DarkGray -NoNewline
+                        Write-PFRun $value Body $style -NoNewline
+                        Write-PFRun $split[1] Secondary $style -NoNewline
                     } else { Write-Host "  $($cell.PadLeft($columns[$key]))" -NoNewline }
                 } else { Write-PmxTreeLine $style "$($titles[$key])  $cell" $row.Guide $row.Guide }
             }
@@ -275,7 +286,17 @@ function Write-PmxServerSummary {
     if ((Get-PmxCells ($lines -join '    ')) -le $Style.Width) { Write-PmxTreeLine $Style ($lines -join '    ') }
     else { foreach ($line in $lines) { Write-PmxTreeLine $Style $line } }
     $coverage=$Data.metricCoverage
-    if ($summary.storage -and $coverage.disk -lt $coverage.runningVMs) {
-        Write-PmxTreeLine $Style "Guest disk readings$sep$($coverage.disk) of $($coverage.runningVMs) running VMs" -Color DarkGray
+    foreach ($kind in 'disk','memory','cpu') {
+        if (!$coverage.Contains($kind)) { continue }
+        # Filesystem coverage is QEMU only. CPU and memory also include running containers.
+        $total=if ($kind -eq 'disk') { $coverage.runningVMs } else { $Data.totals.running }
+        $unit=if ($kind -eq 'disk') { 'VMs' } else { 'guests' }
+        $label=switch ($kind) { memory { 'RAM' } cpu { 'CPU' } default { 'disk' } }
+        if ($null -eq $Data.totals.running) {
+            Write-PmxTreeLine $Style "Guest $label readings$($sep)unknown" -Color Yellow
+            continue
+        }
+        $ink=if ($coverage[$kind] -lt $total) { 'Yellow' } else { 'DarkGray' }
+        Write-PmxTreeLine $Style "Guest $label readings$sep$($coverage[$kind]) of $total running $unit" -Color $ink
     }
 }

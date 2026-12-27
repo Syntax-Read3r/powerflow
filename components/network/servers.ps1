@@ -43,7 +43,8 @@ function Get-PFServers {
 
 function Save-PFServers {
     param([hashtable]$Servers)
-    $Servers | ConvertTo-Json -Depth 3 | Set-Content $script:PFServersFile -Encoding UTF8
+    try { $Servers | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $script:PFServersFile -Encoding UTF8 -ErrorAction Stop }
+    catch { throw 'Could not save the server list. Check file access before retrying.' }
 }
 
 <#
@@ -99,17 +100,9 @@ function Format-PFServerStatus {
 function Connect-PFServer {
     param([string]$Name, $Server)
 
-    # Reaching this point means the caller saw it online (or chose to try anyway) —
-    # record the sighting either way; a successful ssh will prove it shortly.
-    $servers = Get-PFServers
-    if ($servers[$Name]) {
-        $servers[$Name] | Add-Member -NotePropertyName lastSeen -NotePropertyValue (Get-Date).ToString('o') -Force
-        Save-PFServers $servers
-    }
-
     Invoke-PFServerSsh -Name $Name -Server $Server
     $connection = Get-PFPrivateSshSessionResult
-    if ($connection.Success) { return }
+    if ($connection.Success) { $null=Update-PFServerSeen $Name $Server; return }
 
     switch ($connection.FailureKind) {
         'client-missing' {
@@ -156,6 +149,19 @@ function srv {
         [switch]$f
     )
 
+    if ($Command -in 'help','-h','--help','/?') {
+        $view=Get-PFView
+        Write-PFHeading 'PowerFlow / SSH servers' $view
+        Write-PFPair 'srv' 'Enter connects, Ctrl+D forgets, Ctrl+R renames and Esc cancels.' 20 $view
+        Write-PFPair 'srv list  (srv ls)' 'Show saved names and current reachability.' 20 $view
+        Write-PFPair 'srv <name>' 'Connect using SSH.' 20 $view
+        Write-PFPair 'srv <name> info' 'Show the saved endpoint after authentication.' 20 $view
+        Write-PFPair 'srv add <name> <user@host[:port]>' 'Probe the port before saving.' 20 $view
+        Write-PFPair 'srv rm <name> [-f]  (srv remove)' 'Forget the saved entry. -f skips confirmation.' 20 $view Command Warning
+        Write-PFPair 'srv rename <old> <new>' 'Change the saved name.' 20 $view
+        Write-PFInstruction 'A reachable host may have SSH unavailable. An open SSH port alone cannot confirm a login.' $view
+        return
+    }
     $servers = Get-PFServers
 
     switch ($Command) {
@@ -282,23 +288,6 @@ function srv {
         # <user@host>". Typing the obvious thing and being told to create a server called
         # "help" is exactly the friction PowerFlow exists to remove. `pmx help` and
         # `team-room help` both work; srv now matches them.
-        { $_ -in 'help', '-h', '--help', '/?' } {
-            Write-Host ''
-            Write-Host '🌐 srv — SSH connections by name, not by address' -ForegroundColor Cyan
-            Write-Host '  srv                       picker · Enter connects · ctrl-d forget · ctrl-r rename' -ForegroundColor White
-            Write-Host '  srv <name>                connect' -ForegroundColor White
-            Write-Host '  srv <name> info           reveal the saved endpoint — after you authenticate' -ForegroundColor White
-            Write-Host '  srv add <name> <user@host[:port]>' -ForegroundColor White
-            Write-Host '                            save one; the port is probed before it is saved' -ForegroundColor DarkGray
-            Write-Host '  srv rm <name> [-f]        forget one' -ForegroundColor White
-            Write-Host '  srv rename <old> <new>    rename one' -ForegroundColor White
-            Write-Host '  srv list                  every saved server, with live status' -ForegroundColor White
-            Write-Host ''
-            Write-Host '  Status:  ✅ online  ·  🟡 host up, ssh not answering  ·  ⛔ offline' -ForegroundColor DarkGray
-            Write-Host '  Addresses stay hidden until you authenticate — that is deliberate.' -ForegroundColor DarkGray
-            Write-Host ''
-            return
-        }
 
         { $_ -in 'list', 'ls' } {
             if ($servers.Count -eq 0) {

@@ -601,7 +601,10 @@ function Show-PFContainerLifecycle {
     # not tell us which signal actually stopped the container, and saying "SIGQUIT stopped
     # it" from a config field would be inventing a causal link out of a default.
     if ($State.StopSignal) { Write-PFContainerField 'Stop signal' "$($State.StopSignal)  (configured)" }
-    if (-not $Footer -and @($State.Ports).Count) { Write-PFContainerField 'Ports' (@($State.Ports) -join ', ') }
+    if (!$Footer) {
+        $ports=if ($State.PortDisplay) { $State.PortDisplay } elseif ($State.Ports) { $State.Ports -join ', ' } else { 'No bindings reported' }
+        Write-PFContainerField 'Ports' $ports
+    }
 }
 
 function Write-PFContainerField {
@@ -625,12 +628,11 @@ function Show-ContainerInspect {
     $state = Get-ContainerInspectState -Engine $Engine -Container $Container
     if ($ShowNative) { Show-ContainerNative $state.Native }
     if ($Json) {
-        $state | Select-Object * -ExcludeProperty Supported, Native, Error | ConvertTo-Json -Depth 6
+        $state | Select-Object * -ExcludeProperty Supported, Native, Error, PortDisplay | ConvertTo-Json -Depth 6
         return
     }
     Write-Host ''
-    Write-Host "📦 CONTAINER — $($Container.Name)" -ForegroundColor Cyan
-    Write-Host '  ────────────────────────────────────────────' -ForegroundColor DarkGray
+    Write-PFHeading "PowerFlow / Containers / $($Container.Name)" (Get-PFView)
     Show-PFContainerLifecycle -State $state -Name $Container.Name
     Write-Host ''
 }
@@ -745,44 +747,24 @@ function Show-ContainerEngineProblem {
 
 function Show-ContainerHelp {
     param([string]$Command, [string]$EngineName)
+    $view=Get-PFView
+    $engine=if ($EngineName -eq 'podman') { 'Podman' } else { 'Docker' }
+    Write-PFHeading "PowerFlow / $engine" $view
+    Write-PFPair $Command 'List containers by stack. In fzf, Tab marks several targets. Choose an action or press Esc to cancel.' 24 $view
+    Write-PFInstruction 'Names can match a container, Compose service or stack. Check all matches before acting.' $view
     Write-Host ''
-    Write-Host "$Command - $EngineName, without the flags" -ForegroundColor Cyan
+    foreach ($action in Get-PFContainerHelpActions $Command) {
+        if ($action.Name -eq "$Command help") { continue }
+        Write-PFHelpTaskRow $action $view -Examples
+    }
     Write-Host ''
-    Write-Host "  $Command                     the table: every container, grouped by stack" -ForegroundColor White
-    Write-Host '                          with fzf: Tab to mark several, then pick an action' -ForegroundColor DarkGray
-    Write-Host ''
-    Write-Host "  $Command logs [name]         last 30 lines, timestamped, tidied  (no name -> picker)" -ForegroundColor White
-    Write-Host "  $Command logs <name> 100     ...or that many lines      (same as --tail 100)" -ForegroundColor White
-    Write-Host "  $Command logs <name> -f      ...and follow              (streamed untouched)" -ForegroundColor White
-    Write-Host "  $Command logs <name> --raw   exactly what the engine printed, unmodified" -ForegroundColor White
-    Write-Host "  $Command logs <name> -a      all history, still tidied" -ForegroundColor White
-    Write-Host "  $Command inspect [name]      state, exit code, times, stop signal, ports" -ForegroundColor White
-    Write-Host "  $Command show [name]         the same view, shorter to type" -ForegroundColor White
-    Write-Host "  $Command shell [name]        open a shell inside it   (bash if present, else sh)" -ForegroundColor White
-    Write-Host "  $Command up [stack]          bring a compose stack up  (no name -> compose file here)" -ForegroundColor White
-    Write-Host "  $Command down [stack]        take it down; asks first, keeps named volumes" -ForegroundColor White
-    Write-Host "  $Command restart [names...]  compose-correct - picks up an edited compose file" -ForegroundColor White
-    Write-Host "  $Command stop [names...]     stop" -ForegroundColor White
-    Write-Host "  $Command start [names...]    start" -ForegroundColor White
-    Write-Host ''
-    Write-Host '  Names match the container, the compose service, or the stack - so' -ForegroundColor DarkGray
-    Write-Host "  ``$Command restart sonarr`` works from any directory." -ForegroundColor DarkGray
-    Write-Host ''
-    Write-Host "  $command stores            every store, with what each one holds" -ForegroundColor White
-    Write-Host "  $command stores volumes    or containers / images / networks / pods, per store" -ForegroundColor White
-    Write-Host ''
-    Write-Host '  --show-native           print the real command it runs' -ForegroundColor White
-    Write-Host '  -a                      include stopped containers in pickers' -ForegroundColor White
-    Write-Host '  -y                      skip the confirmation on down' -ForegroundColor White
-    Write-Host '  --json                  inspect as structured data' -ForegroundColor White
-    Write-Host '' -ForegroundColor White
-    Write-Host '  Tidied means: runs of IDENTICAL adjacent lines collapse to one row with a count.' -ForegroundColor DarkGray
-    Write-Host '  Errors, warnings, signals, stack traces, auth failures, HTTP lines and non-zero' -ForegroundColor DarkGray
-    Write-Host '  exits are never collapsed, however often they repeat.' -ForegroundColor DarkGray
-    Write-Host ''
-    Write-Host '  dkr drives docker · pman drives podman. The command name is the engine,' -ForegroundColor DarkGray
-    Write-Host '  so there is no --engine flag to remember.' -ForegroundColor DarkGray
-    Write-Host ''
+    Write-PFLine 'Options' Heading $view
+    Write-PFPair '-a  (--all)' 'Include stopped containers in pickers.' 24 $view
+    Write-PFPair '--show-native' 'Show the underlying command.' 24 $view
+    Write-PFPair '--json' 'Return structured inspect data.' 24 $view
+    Write-PFPair "$Command logs demo 100" 'Read the last 100 lines. Without a name, choose from the picker.' 24 $view Example
+    Write-PFInstruction 'Tidy logs combine identical adjacent lines. Errors, warnings, signals, stack traces, authentication failures, HTTP lines and non-zero exits remain separate.' $view Secondary
+    Write-PFInstruction 'Use dkr for Docker and pman for Podman.' $view Secondary
 }
 
 <#
@@ -1143,14 +1125,17 @@ foreach ($c in @('dkr', 'pman')) {
 function Get-PFContainerHelpActions {
     param($Root)
     $need=if ($Root -eq 'dkr') { 'Requires Docker.' } else { 'Requires Podman.' }
-    New-PFHelpAction "$Root inspect" 'Inspect state, exit code and ports' "$Root inspect [name] [--json]" @("$Root show") $need
-    New-PFHelpAction "$Root stores" 'List resources by store' "$Root stores [containers|images|volumes|networks|pods]" @("$Root store") $need
-    New-PFHelpAction "$Root logs" 'Read the last 30 lines or follow the log' "$Root logs [name] [count] [--tail N] [-f] [-a] [--raw]" -Note $need
+    $resources=if ($Root -eq 'pman') { 'containers|images|volumes|networks|pods' } else { 'containers|images|volumes|networks' }
+    $scope=if ($Root -eq 'pman') { 'Rootless and rootful stores are separate.' } else { 'Each Docker context can point at a different endpoint.' }
+    New-PFHelpAction "$Root inspect" 'Inspect state, exit code, times, stop signal and ports' "$Root inspect [name] [--json]" @("$Root show") "$need An unbound port has no published host port. Use --show-native to see the engine command."
+    New-PFHelpAction "$Root stores" 'List resources by store' "$Root stores [$resources]" @("$Root store") "$need $scope An unreachable store has unknown counts. Check the connection." -Example "$Root stores volumes"
+    New-PFHelpAction "$Root logs" 'Read the last 30 lines or follow the log' "$Root logs [name] [count] [--tail N] [-f] [-a] [--raw]" -Note "$need Use a count or --tail N. -a or --all includes history. --raw preserves each line. -f or --follow streams until Ctrl+C. Logs may contain secrets." -Example "$Root logs demo --tail 50"
     New-PFHelpAction "$Root shell" 'Open Bash or sh inside a container' "$Root shell [name]" @("$Root sh") $need
     foreach ($verb in 'up','down','start','stop','restart') {
         $target=if ($verb -in 'up','down') { '[stack]' } else { '[names...]' }
-        $summary=@{up='Start a Compose stack';down='Take a stack down after confirmation';start='Start containers';stop='Stop containers';restart='Restart containers or their Compose stack'}
-        New-PFHelpAction "$Root $verb" $summary[$verb] "$Root $verb $target" -Note "$need Check the selected targets first."
+        $summary=@{up='Start a Compose stack. Without a name, use the Compose file here';down='Take a stack down after confirmation';start='Start containers';stop='Stop containers';restart='Restart containers or pick up edits to their Compose stack'}
+        $note=if ($verb -eq 'down') { 'Keeps named volumes. -y or --yes skips confirmation.' } else { 'Check the selected targets first.' }
+        New-PFHelpAction "$Root $verb" $summary[$verb] "$Root $verb $target" -Note $note
     }
     New-PFHelpAction "$Root help" 'Read engine-specific options'
 }

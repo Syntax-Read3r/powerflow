@@ -103,6 +103,7 @@ foreach ($required in @(
     '--start --first-boot-setup --dry-run --show-native','pending first boot','without changing autostart',
     'pmx vm clone <template-name|vmid> <new-vmid> <dns-name> [--pool <pool>]',
     'pmx vm clone --source <template-name|vmid> --name <dns-name> [--new-vmid <auto|id>] [--pool <pool>]',
+    'pmx disk [device|serial] [--full]','pmx disk <device|serial> report [--write]','capacity-test --destroy',
     '--source-vmid','--vmid','--grow-by','--show','--full','--memory','--cores','pmx vm set-cpu','pmx vm set-memory',
     'pmx vm nic','pmx vm ip','pmx vm net','pmx net <vm> status','pmx disk grow --vm <vmid|name> --disk <slot> --to <size>',
     'pmx disk grow <vmid|name> <slot> <size>','pmx guest --all hostname check','pmx guest <vm> hostname sync --via agent --dry-run',

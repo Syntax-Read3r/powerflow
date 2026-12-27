@@ -13,6 +13,12 @@ try {
             function npx { throw 'Unexpected npx' }
             function fzf { $global:LASTEXITCODE=130 }
             Assert-Core (((create-next 6>&1) -join ' ') -match 'cancelled') 'cancelled creation before npx'
+            function fzf { $global:LASTEXITCODE=0; 'test-project' }
+            function npx { $global:LASTEXITCODE=0 }
+            Assert-Core (((create-next 6>&1) -join ' ') -match 'incomplete.*package.json') 'generator returned no project'
+            $null=New-Item -ItemType Directory -Path 'test-project'
+            function npx { throw 'Attempted overwrite' }
+            Assert-Core (((create-next 6>&1) -join ' ') -match 'already exists') 'existing project retained'
         }
     } finally { $global:LASTEXITCODE=$beforeCancel }
     $out=(Write-PFProjectTemplates 'demo-app' *>&1) -join ' '
