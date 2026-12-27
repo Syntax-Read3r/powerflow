@@ -195,7 +195,7 @@ function Write-PFInstruction {
     foreach ($part in Format-PFLines $Text $View.Width '  ' '  ') {
         if (!$View.Color) { Write-Host $part; continue }
         $start=0
-        foreach ($match in [regex]::Matches($part,'\b(?:Ctrl\+O|Enter|Esc|exit|fzf)\b')) {
+        foreach ($match in [regex]::Matches($part,'\b(?:fzf|Ctrl\+O|Enter|Esc|exit)\b')) {
             Write-PFRun $part.Substring($start,$match.Index-$start) $Role $View -NoNewline
             Write-PFRun $match.Value Example $View -NoNewline
             $start=$match.Index+$match.Length

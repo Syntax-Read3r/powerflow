@@ -38,6 +38,10 @@ The behavior checks below apply to the features affected by the release.
   one interactive launch shows it, the next shows the welcome and `pfw new`
   still works offline.
 
+- [ ] Run `pwsh -NoProfile -NonInteractive -File tests/gates.ps1` without a filter.
+  Check the cancellation and fzf rule as well as adapter parity. Validate the
+  skipped tag and file checks with the candidate version and workflow paths.
+
 - [ ] **Architecture gate** — the exact CI regex, locally:
   ```powershell
   $forbidden = 'Set-Clipboard|Get-Clipboard|explorer\.exe|\bscoop\b|Start-Process "wt"|WindowsPrincipal|shutdown\.exe|SetEnvironmentVariable|System\.Windows\.Forms|winget|\bpowercfg\b|Get-CimInstance|Get-WinEvent|\$env:(TEMP|USERPROFILE|LOCALAPPDATA|APPDATA|SystemRoot)'

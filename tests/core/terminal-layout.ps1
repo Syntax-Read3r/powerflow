@@ -41,6 +41,7 @@ foreach ($cells in 40,60,80,120) {
         $runs=@(& {
             Write-PFHeading 'PowerFlow / Proxmox / VM console' $v 'linux'
             Write-PFPair 'pmx console --check' ('Read the current serial socket state. ' + ("東京e`u{301}" * 8)) 28 $v
+            Write-PFInstruction 'fzf Enter Esc exit Ctrl+O' $v
             Write-PFInstruction 'Press Ctrl+O without typing into the guest.' $v Warning
         } 6>&1)
         $visible=Get-RenderedText $runs
@@ -50,7 +51,7 @@ foreach ($cells in 40,60,80,120) {
                 Assert-Layout (($runs -join '').Contains("`e[38;2;${rgb}m")) "Missing RGB $rgb"
             }
         } else { Assert-Layout (($runs -join '') -notmatch '\x1b') "Leaked RGB in $format" }
-        Assert-Layout ($visible -ceq $plain -and $visible.Contains('Ctrl+O')) "Lost text in $format"
+        Assert-Layout ($visible -ceq $plain -and $visible.Contains('fzf Enter Esc exit Ctrl+O')) "Lost text in $format"
         foreach ($line in $visible.Split("`n")) { Assert-Layout ((Get-PFCells $line) -le $cells) "Overflow $format $cells" }
     }
 }
