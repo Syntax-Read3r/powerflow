@@ -126,7 +126,7 @@ function Show-StorageOverview {
     Write-Host ''
 
     Write-Host '  * system volume' -ForegroundColor DarkGray
-    Write-PFLine '  storage <name>   what is on one volume        storage apps   installed apps by size' DarkGray $view '' '  '
+    Write-PFLine '  storage <volume> [relative-folder]   inspect a volume or folder   storage apps   installed apps by size' DarkGray $view '' '  '
     Write-PFLine '  storage big      large folders and files      storage docker container space' DarkGray $view '' '  '
     Write-Host ''
 }
@@ -151,11 +151,15 @@ Register-PFEducation -Topic 'storage-overview' `
         @{ Term = 'order';    Means = 'Fullest first, because the one about to cause a problem should be the one you see.' }
         @{ Term = 'missing?'; Means = 'Pseudo-filesystems (snap loops, per-session tmpfs) are hidden — they are not real storage.' }
     ) `
-    -Footer 'storage <name> drills into one · storage report adds memory and layout · read-only, both.'
+    -Footer 'storage <path> drills into a volume or folder · storage report adds memory and layout.'
 
 function Show-StorageVolumeDetail {
-    param([Parameter(Mandatory)]$Volume, [switch]$ShowNative)
-
+    param([Parameter(Mandatory)]$Volume, [switch]$ShowNative,[string]$Selector=$Volume.Name,$Target,$Boundary)
+    if ($Target) {
+        Write-PFLine $Target.Path Cyan
+        Show-StorageChildren -Root $Target.Path -Relative $Target.Relative -Selector $Selector -Boundary $Boundary -ShowNative:$ShowNative
+        return
+    }
     Write-Host ''
     $used=(Get-StorageUsage $Volume).Used
     $view=Get-PFView
@@ -163,46 +167,108 @@ function Show-StorageVolumeDetail {
     if ($Volume.Label) { Write-PFLine $Volume.Label DarkGray $view '  ' '  ' }
     Write-Host ''
 
-    if ($ShowNative) { Show-StorageNative (Get-StorageNativeCommand -Operation 'measure' -Root $Volume.Root) }
+    Show-StorageChildren -Root $Volume.Root -Selector $Selector -Boundary $Boundary -UsedBytes $used -ShowNative:$ShowNative
+}
 
+function Format-PFStorageOperand {
+    param([string]$Value)
+    if ($Value -match '\A[./a-zA-Z0-9_][-./a-zA-Z0-9_:]*\z') { return $Value }
+    "'"+[Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($Value)+"'"
+}
+
+function Show-StorageChildren {
+    param([Parameter(Mandatory)][string]$Root, [double]$UsedBytes, [switch]$ShowNative,
+        [string]$Selector,[string]$Relative,$Boundary)
+
+    if (!$Boundary) { $Boundary=Get-StorageBoundary }
+    $skipped=0
+
+    if ($ShowNative) {
+        # A pasted command must preserve its exact path, even at 40 cells.
+        if ($Root -match '[\p{C}\p{Zl}\p{Zp}]') {
+            Write-PFLine 'Native preview hidden because the path contains control characters.' Warning
+        } else {
+            $native=Get-StorageNativeCommand -Operation 'measure' -Root $Root
+            Write-PFRun "  $native" DarkGray (Get-PFView)
+        }
+    }
+
+    $current=Get-Item -LiteralPath $Root -Force -ErrorAction SilentlyContinue
+    if ($current -and ($current.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        Write-PFLine 'Folder redirected. Nothing measured.' Warning
+        return
+    }
     Write-Host '  sizing top-level folders...' -ForegroundColor DarkGray
 
-    $rows = @()
-    $children = @(Get-ChildItem -LiteralPath $Volume.Root -Force -ErrorAction SilentlyContinue)
+    $rows = [Collections.Generic.List[object]]::new()
+    try { $children = @(Get-ChildItem -LiteralPath $Root -Force -ErrorAction Stop) }
+    catch {
+        Write-PFLine "Could not list '$Root'. Check that the folder is accessible." Warning
+        return
+    }
     $index = 0
     try {
         foreach ($child in $children) {
             $index++
-            Write-Progress -Activity (ConvertTo-PFVisibleText "Sizing $($Volume.Name)") -Status (ConvertTo-PFVisibleText $child.Name) `
+            Write-Progress -Activity (ConvertTo-PFVisibleText "Sizing $Root") -Status (ConvertTo-PFVisibleText $child.Name) `
                 -PercentComplete (($index / [Math]::Max(1, $children.Count)) * 100)
-            $bytes = if ($child.PSIsContainer) { [int64](Measure-FolderSize -Path $child.FullName) } else { [int64]$child.Length }
-            if ($bytes -le 0) { continue }
-            $rows += [pscustomobject]@{ Name = $child.Name; Bytes = $bytes; IsFolder = $child.PSIsContainer }
+            if (($child.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $Boundary.Mounts.Contains($child.FullName)) {
+                $skipped++; continue
+            }
+            $partial=$false
+            if ($child.PSIsContainer) {
+                $measured=Measure-FolderSize -Path $child.FullName -Detailed -Boundary $Boundary
+                $bytes=$measured.Bytes
+                $partial=!$measured.Complete
+                $skipped+=$measured.Skipped
+            } else { $bytes=$child.Length }
+            $rows.Add([pscustomobject]@{ Name=$child.Name; Bytes=$bytes; IsFolder=$child.PSIsContainer; Partial=$partial; Path=$child.FullName })
         }
     } finally {
-        Write-Progress -Activity (ConvertTo-PFVisibleText "Sizing $($Volume.Name)") -Completed
+        Write-Progress -Activity (ConvertTo-PFVisibleText "Sizing $Root") -Completed
     }
 
-    if (-not $rows.Count) {
-        Write-Host '  Nothing measurable at the top level (permissions, or an empty volume).' -ForegroundColor Yellow
-        Write-Host ''
-        return
+    if (-not $PSBoundParameters.ContainsKey('UsedBytes')) {
+        $UsedBytes = ($rows | Measure-Object Bytes -Sum).Sum
+        Write-Host "  Measured total: $(Format-StorageSize $UsedBytes)" -ForegroundColor Cyan
     }
+
+    if ($skipped) { Write-PFWarning "Partial measurement. $skipped inaccessible or redirected entries skipped. Totals are lower bounds." }
+    elseif (!$rows.Count) { Write-Host '  Empty folder.' -ForegroundColor DarkGray }
 
     Write-Host ''
     $view=Get-PFView
-    foreach ($row in ($rows | Sort-Object Bytes -Descending | Select-Object -First 20)) {
-        $share = if ($used -gt 0) { $row.Bytes / $used } else { 0 }
+    $ordered=@($rows | Sort-Object @{Expression='Bytes';Descending=$true},Name)
+    foreach ($row in ($ordered | Select-Object -First 20)) {
+        $share = if ($UsedBytes -gt 0) { $row.Bytes / $UsedBytes } else { 0 }
         $kind  = if ($row.IsFolder) { 'dir ' } else { 'file' }
         $size=Format-StorageSize $row.Bytes
         $name=ConvertTo-PFVisibleText $row.Name
+        if ($row.Partial) { $name+=' (partial)' }
         $line='  {0,10}  {1}  {2} {3}' -f $size,(Format-StorageBar -UsedFraction $share -Width 12),$kind,$name
-        if ($used -le 0 -or (Get-PFCells $line) -gt $view.Width) { $line="  $size  $kind $name" }
+        if ($UsedBytes -le 0 -or (Get-PFCells $line) -gt $view.Width) { $line="  $size  $kind $name" }
         Write-PFLine $line '' $view '' '    '
     }
     Write-Host ''
 
-    Write-PFLine 'Only top-level children are sized - going deeper re-counts the same bytes.' DarkGray $view '  ' '  '
+    if ($rows.Count -gt 20) { Write-PFLine "$($rows.Count-20) omitted. Totals include every measured item." Secondary $view }
+    $next=$ordered | Where-Object { $_.IsFolder -and !$_.Partial -and $_.Name -notmatch '[\p{C}\p{Zl}\p{Zp}]' } | Select-Object -First 1
+    if ("$Selector$Root$Relative" -match '[\p{C}\p{Zl}\p{Zp}]') { return }
+    $base='storage'
+    if ($Selector) { $base+=' '+(Format-PFStorageOperand $Selector) }
+    if ($next) {
+        $path=if (!$Selector) { $next.Path } elseif ($Relative) { "$Relative/$($next.Name)" } else { $next.Name }
+        if ($path -match '^-') { $path="./$path" }
+        # Let the terminal soft-wrap the command. Hard line breaks or extra
+        # indentation inside a quoted folder change the pasted argument.
+        Write-PFRun "  Next  $base $(Format-PFStorageOperand $path)" Example $view
+    }
+    if ($Relative -or !$Selector) {
+        $parent=if ($Relative) { $Relative -replace '(^|/)[^/]+$','' } else { Split-Path -LiteralPath $Root }
+        if ($parent -like '-*') { $parent="./$parent" }
+        if ($parent) { $base+=' '+(Format-PFStorageOperand $parent) }
+        if ($Selector -or $parent) { Write-PFRun "  Up    $base" Example $view }
+    }
     Write-Host ''
 }
 
@@ -245,7 +311,11 @@ function Show-StorageHelp {
     $view=Get-PFView
     Write-PFHeading 'PowerFlow / Storage' $view
     Write-PFPair 'storage' 'List every volume, fullest first.' 20 $view
-    Write-PFPair 'storage <volume>' 'Choose a name from the list to size its immediate children.' 20 $view
+    Write-PFPair 'storage <volume> [relative-folder]' 'Show the largest immediate children. Quote folders with spaces.' 20 $view
+    Write-PFPair 'storage d SteamLibrary/steamapps/common' 'Inspect a nested folder from anywhere.' 20 $view Example
+    Write-PFPair 'storage /mnt/data Projects/Builds' 'Inspect a folder under a Linux mount.' 20 $view Example
+    Write-PFPair 'storage apps browse' 'Choose an installed application size band.' 20 $view
+    Write-PFPair 'storage <folder>' 'Size the immediate files and folders inside a path.' 20 $view
     Write-PFPair 'storage report' 'See volumes, memory, swap and layout.' 20 $view
     Write-PFPair 'storage root' 'Inspect system volume and growth locations.' 20 $view
     Write-PFPair 'storage apps [band]' 'Compare installed apps by size band.' 20 $view
@@ -346,7 +416,7 @@ function Show-StorageReport {
     }
 
     Write-Host ''
-    Write-PFLine '  storage <name> drills into one volume · storage big finds what is eating it' DarkGray $view '' '  '
+    Write-PFLine '  storage <path> drills into a volume or folder · storage big filters by size' DarkGray $view '' '  '
 }
 
 Register-PFEducation -Topic 'storage-report' `
@@ -461,7 +531,7 @@ function storage {
 
     foreach ($argument in $educated.Argv) {
         $token = "$argument"
-        if (-not $token) { continue }
+        if (!$token.Trim()) { Write-Host 'Supply a nonempty folder path.' -ForegroundColor Red; return }
         if ($token -eq '--show-native') { $showNative = $true; continue }
         if ($token -in @('-h', '--help')) { Show-StorageHelp; return }
         $words += $token
@@ -491,7 +561,10 @@ function storage {
         'apps'   {
             # Delegates rather than reimplements: installed-apps already owns the size-band
             # browser, and duplicating it would create two things to keep in step.
-            if ($rest.Count) { installed-apps @rest } else { installed-apps -o }
+            if ($rest[0] -eq 'browse') {
+                if ($rest.Count -ne 1) { Write-Host 'Use storage apps browse without additional words.' -ForegroundColor Red; return }
+                installed-apps
+            } elseif ($rest.Count) { installed-apps @rest } else { installed-apps -o }
             return
         }
         'big' {
@@ -500,21 +573,48 @@ function storage {
         }
     }
 
-    # Not a verb, so it is a volume target.
-    $volume = Resolve-StorageVolume -Selector $verb
+    if ($rest.Count -gt 1) {
+        Write-Host "Quote a folder with spaces. Try storage d 'Games/Example Game'." -ForegroundColor Red
+        return
+    }
+    try {
+        $volume=Resolve-StorageVolume -Selector $verb
+        $boundary=Get-StorageBoundary
+    } catch { Write-Host 'Cannot identify a unique volume. Check storage for the exact root.' -ForegroundColor Red; return }
     if ($volume) {
-        Show-StorageVolumeDetail -Volume $volume -ShowNative:$showNative
+        $target=$null
+        if ($rest.Count) {
+            try { $target=Resolve-PFStorageDirectory $volume.Root $rest[0] $boundary }
+            catch { Write-Host 'Folder missing, inaccessible or redirected. Nothing was measured. Check the relative folder path.' -ForegroundColor Red; return }
+        }
+        Show-StorageVolumeDetail -Volume $volume -Target $target -Boundary $boundary -Selector $verb -ShowNative:$showNative
+        if ($educate) { Write-PFLine 'A folder includes its descendants. Next opens a child, Up shows its parent. Partial totals are lower bounds.' Secondary }
+        return
+    }
+    if ($rest.Count) { Write-Host 'Unknown volume. Use storage to check available volumes.' -ForegroundColor Red; return }
+
+    $folder = Get-Item -LiteralPath $verb -Force -ErrorAction SilentlyContinue
+    if ($folder -and $folder.PSProvider.Name -eq 'FileSystem' -and $folder.PSIsContainer) {
+        Write-Host ''
+        Write-PFLine $folder.FullName Cyan
+        for ($ancestor=$folder;$ancestor;$ancestor=$ancestor.Parent) {
+            if ($ancestor.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                Write-Host 'Choose the original folder instead of a link.' -ForegroundColor Red; return
+            }
+        }
+        Show-StorageChildren -Root $folder.FullName -Boundary $boundary -ShowNative:$showNative
+        if ($educate) { Write-PFLine 'Each row includes its descendants. Folder bars use the total measured here, including omitted rows.' Secondary }
         return
     }
 
-    Write-PFLine "No volume or command matching '$verb'." Red
+    Write-PFLine "No volume, folder or command matching '$verb'." Red
     $names = @(Get-StorageVolume | ForEach-Object { $_.Name })
     if ($names.Count) { Write-Host "  Volumes here: $($names -join '  ')" -ForegroundColor DarkGray }
     Write-Host '  storage help' -ForegroundColor DarkGray
 }
 
 Register-PFCommand -Name 'storage' -Section '🗄️ DISK RECLAIM' `
-    -Synopsis 'every volume, fullest first; a name drills into one' -Example 'storage · storage D: · storage apps'
+    -Synopsis 'list volumes or show the largest immediate children of a volume or folder' -Example 'storage · storage D: · storage d SteamLibrary · storage ./SteamLibrary'
 Register-PFCommand -Name 'storage report' -Section '🗄️ DISK RECLAIM' `
     -Synopsis 'volumes, memory, swap and disk layout in one read-only view' -Example 'storage report --educate'
 Register-PFCommand -Name 'storage apps' -Section '🗄️ DISK RECLAIM' `
@@ -527,6 +627,6 @@ Register-PFCommand -Name 'storage root' -Section '🗄️ DISK RECLAIM' `
     -Synopsis 'which drive could hold what grows, and what is still on the system one' -Example 'storage root --educate'
 
 function Get-PFStorageHelpActions {
-    New-PFHelpAction 'storage <volume>' 'Size the immediate children of a volume'
+    New-PFHelpAction 'storage <volume>' 'Size the immediate children of a volume or folder' 'storage <volume> [relative-folder]' -Example 'storage d SteamLibrary/steamapps/common'
     New-PFHelpAction 'storage help' 'Read disk usage options'
 }

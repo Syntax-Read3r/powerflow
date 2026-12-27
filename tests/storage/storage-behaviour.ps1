@@ -244,15 +244,127 @@ try {
 
     $script:measured=0
     $measureReal=(Get-Command Measure-FolderSize).ScriptBlock
-    function Measure-FolderSize($Path) { $script:measured++; & $measureReal -Path $Path }
-    $testVolume=@{Name='sample'; Root=$fixtureLibrary; SizeBytes=8KB; FreeBytes=3584}
-    $volumeTable=(Show-StorageVolumeDetail -Volume $testVolume -ShowNative 6>&1) -join "`n"
-    Assert-True ($volumeTable -match '8 KiB' -and
-        $volumeTable -match '(?s)4 KiB\s+\S+\s+dir\s+Large Game.*512 B\s+\S+\s+file small\.bin') `
-        'Volume view should sort children, including nested bytes in their parent row'
+    function Measure-FolderSize($Path,[switch]$Detailed,$Boundary) { $script:measured++; & $measureReal -Path $Path -Detailed:$Detailed -Boundary $Boundary }
+    Push-Location -LiteralPath $storageFixture
+    try { $folderTable = (storage './Library [test]' --show-native 6>&1) -join "`n" }
+    finally { Pop-Location }
+    Assert-True ($folderTable -match 'Measured total: 4 KiB' -and
+        $folderTable -match '(?s)4 KiB\s+\S+\s+dir\s+Large Game.*512 B\s+\S+\s+file small\.bin') `
+        'folder target should size and sort immediate children, including nested bytes in their parent row'
     Assert-True ($script:measured -eq 1) 'Size each directory once'
-    Assert-True ($volumeTable -notmatch '\bnested\.bin\b') 'nested files must not get a separate row'
-    $assertions += 3
+    Assert-True ($folderTable -notmatch '\bnested\.bin\b') 'nested files must not get a separate row'
+    $drilled = (storage $fixtureChild 6>&1) -join "`n"
+    Assert-True ($drilled -match 'file nested\.bin') 'an absolute child path should drill into that folder'
+    $fileTarget = (storage (Join-Path $fixtureLibrary 'small.bin') 6>&1) -join "`n"
+    Assert-True ($fileTarget -match 'No volume, folder or command') 'file targets should be rejected'
+    & {
+        function Get-StorageVolume { [pscustomobject]@{ Name='D:'; Root=$storageFixture; Label='Sample'; SizeBytes=10MB; FreeBytes=1MB } }
+        $null=[IO.Directory]::CreateDirectory((Join-Path $storageFixture 'Outside'))
+        $script:measured=0
+        $inside=(storage d 'Library [test]' 6>&1) -join ' '
+        Assert-True ($inside -match 'Large Game' -and $inside -notmatch 'Outside' -and $inside -match 'Next' -and $inside -match 'Up' -and $script:measured -eq 1) 'volume relative selection measured only requested directory'
+        $script:measured=0
+        foreach ($bad in 'missing','../Outside','/absolute','C:\outside','Library [test]/small.bin','') {
+            $null=storage d $bad 6>&1
+        }
+        $null=storage d too many 6>&1
+        Assert-True ($script:measured -eq 0) 'invalid folder never measures the root'
+        $null=[IO.Directory]::CreateDirectory((Join-Path $storageFixture 'apps'))
+        foreach ($i in 1..21) { [IO.File]::WriteAllBytes((Join-Path $storageFixture "apps/file-$i"),[byte[]]::new(1024)) }
+        $top=(storage Sample apps 6>&1) -join ' '
+        Assert-True ($top -match '21 KiB' -and $top -match '1 omitted' -and [regex]::Matches($top,'file-\d+').Count -eq 20) 'all items in denominator before top 20'
+    }
+    & {
+        $platform=if ($IsWindows) { 'windows' } else { 'linux' }
+        . "$root/platform/$platform/adapters/apps.ps1"
+        $bounds=Get-StorageBoundary
+        $name="O'Brien [data] O$([char]0x2019)Neil"
+        $deep=Join-Path $fixtureChild "$name/fourth"
+        [void][IO.Directory]::CreateDirectory($deep)
+        [IO.File]::WriteAllBytes("$deep/.hidden",[byte[]]::new(8))
+        $relative="Library [test]/Large Game/$name/fourth"
+        $path=if ($IsWindows) { $relative.ToUpperInvariant().Replace('/','\') } else { $relative }
+        $resolved=Resolve-PFStorageDirectory $storageFixture "$path/" $bounds
+        Assert-True ($resolved.Relative -ceq $relative -and $resolved.Path -ceq $deep) 'actual spelling across four levels'
+        $full=Measure-FolderSize $fixtureChild -Boundary $bounds -Detailed
+        Assert-True ($full.Bytes -eq 4104 -and $full.Complete) 'logical bytes including hidden entries'
+        function Get-PFTerminalCapabilities { @{Width=40;Color=$false;Unicode=$false} }
+        $view=(Show-StorageChildren -Root $fixtureChild -Selector 'sample disk' -Relative 'Library [test]/Large Game' -Boundary $bounds 6>&1) -join "`n"
+        foreach ($label in 'Next','Up') {
+            $line=($view -split "`n" | Where-Object { $_.TrimStart().StartsWith($label) }).Trim().Substring($label.Length).Trim()
+            $parsed=[Management.Automation.Language.Parser]::ParseInput($line,[ref]$null,[ref]$null)
+            $words=$parsed.EndBlock.Statements[0].PipelineElements[0].CommandElements
+            $wanted=if ($label -eq 'Next') { "Library [test]/Large Game/$name" } else { 'Library [test]' }
+            Assert-True ($words.Count -eq 3 -and $words[0].Value -ceq 'storage' -and $words[1].Value -ceq 'sample disk' -and $words[2].Value -ceq $wanted) "literal hint $label"
+            $folder=Resolve-PFStorageDirectory $storageFixture $words[2].Value $bounds
+            $expected=if ($label -eq 'Next') { Split-Path -LiteralPath $deep } else { $fixtureLibrary }
+            Assert-True ($folder.Path -ceq $expected) "copied $label reaches the same folder"
+        }
+        function Get-StorageVolume { [pscustomobject]@{ Name=$storageFixture; Root=$storageFixture; Label='sample disk'; SizeBytes=10MB; FreeBytes=1MB } }
+        $preview=(storage 'sample disk' $relative --educate --show-native 6>&1) -join "`n"
+        $native=Get-StorageNativeCommand -Operation measure -Root $deep
+        Assert-True ($preview.Contains($native) -and $preview -match 'Partial\s+totals' -and $preview -match '\.hidden') 'narrow native command preserves the full path beside education'
+        if ($IsWindows) {
+            $parseErrors=$null
+            $cmd=[Management.Automation.Language.Parser]::ParseInput($native,[ref]$null,[ref]$parseErrors)
+            Assert-True (!$parseErrors -and $cmd.EndBlock.Statements[0].PipelineElements[0].CommandElements[2].Value -ceq $deep) 'Windows native literal path'
+        } else {
+            Assert-True ($native.Contains($deep.Replace("'","'\''"))) 'Linux native shell quoting'
+        }
+        function Get-PFTerminalCapabilities { @{Width=120;Color=$false;Unicode=$true} }
+        $wide=(storage 'sample disk' $relative --show-native 6>&1) -join "`n"
+        Assert-True ($wide.Contains($native) -and $wide -match '8 B' -and $wide -notmatch 'Partial\s+totals') 'wide storage output with native and without education'
+        & {
+            function Get-StorageVolume { throw 'help should not probe volumes' }
+            function Get-StorageBoundary { throw 'help should not scan mounts' }
+            $help=(storage --help 6>&1) -join ' '
+            Assert-True ($help -match 'relative-folder') 'storage help does not require a volume'
+        }
+        & {
+            function Get-StorageVolume {
+                foreach ($disk in 'one','two') { [pscustomobject]@{ Name=$disk; Label='shared'; Root=$storageFixture } }
+            }
+            function Measure-FolderSize { throw 'Ambiguous selection measured a directory' }
+            $warning=(storage shared 'Library [test]' 6>&1) -join ' '
+            Assert-True ($warning -match 'unique volume') 'ambiguous label does not scan'
+        }
+        $control=[IO.Directory]::CreateDirectory((Join-Path $storageFixture "ambiguous$([char]0x2028)line"))
+        $suppressed=(Show-StorageChildren -Root $control.FullName -ShowNative -Boundary $bounds 6>&1) -join ' '
+        Assert-True ($suppressed -match 'Native preview hidden' -and $suppressed -notmatch 'Next|Up|Get-ChildItem|du -shx') 'suppress unsafe pasted paths'
+        if ($IsLinux) {
+            $refused=$false
+            try { $null=Resolve-PFStorageDirectory $storageFixture $relative.ToUpperInvariant() $bounds } catch { $refused=$true }
+            Assert-True $refused 'Linux path case'
+            [void][IO.Directory]::CreateSymbolicLink("$deep/cycle",$fixtureChild)
+            $partial=Measure-FolderSize $fixtureChild -Boundary $bounds -Detailed
+            Assert-True (!$partial.Complete -and $partial.Skipped -eq 1 -and $partial.Bytes -eq 4104) 'skip a real symlink cycle'
+        }
+        if ($IsWindows) {
+            $link=Join-Path $storageFixture 'redirect'
+            $junction=New-Item -ItemType Junction -Path $link -Target (Join-Path $storageFixture 'Outside') -ErrorAction Stop
+            try {
+                $refused=$false
+                try { $null=Resolve-PFStorageDirectory $storageFixture 'redirect' $bounds } catch { $refused=$true }
+                Assert-True $refused 'junction target refused before measuring'
+                $partial=Measure-FolderSize $storageFixture -Boundary $bounds -Detailed
+                Assert-True (!$partial.Complete -and $partial.Skipped -eq 1) 'skip a real Windows junction'
+            } finally {
+                if ($junction.LinkType -eq 'Junction') { Remove-Item -LiteralPath $link -Force }
+            }
+        }
+        $gone=[IO.Directory]::CreateDirectory((Join-Path $fixtureChild 'gone'))
+        $gone.Delete()
+        $missing=Measure-FolderSize $gone.FullName -Boundary $bounds -Detailed
+        Assert-True (!$missing.Complete -and $missing.Skipped -eq 1 -and !$missing.Bytes) 'a vanished folder is not reported as empty'
+        [void]$bounds.Mounts.Add($deep)
+        $partial=Measure-FolderSize $fixtureChild -Boundary $bounds -Detailed
+        Assert-True (!$partial.Complete -and $partial.Bytes -eq 4096) 'nested mount excluded'
+        $refused=$false
+        try { $null=Resolve-PFStorageDirectory $storageFixture $relative $bounds } catch { $refused=$true }
+        Assert-True $refused 'mount crossing refused before measuring'
+    }
+    $assertions += 22
+    if ($IsWindows -or $IsLinux) { $assertions+=2 }
 }
 finally { if ([IO.Directory]::Exists($storageFixture)) { [IO.Directory]::Delete($storageFixture, $true) } }
 

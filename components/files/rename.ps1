@@ -29,6 +29,10 @@ function Invoke-PFRenameFile {
         [string[]]$fileNameParts
     )
 
+    if (!(Get-Command fzf -ErrorAction SilentlyContinue)) {
+        Write-Host 'Interactive rename requires fzf. No files changed.' -ForegroundColor Yellow
+        return
+    }
     # Join all arguments to handle filenames with spaces
     $fileName = if ($fileNameParts) { $fileNameParts -join ' ' } else { $null }
 

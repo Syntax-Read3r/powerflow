@@ -47,11 +47,21 @@ try {
         }
         Set-Content -LiteralPath "$source/platform/$platform/adapters/packages.ps1" -Value 'function Test-PackageManager { $false }; function Install-PackageManager { throw "Unexpected install" }'
         if ($IsWindows) { Set-Content -LiteralPath "$source/platform/$platform/adapters/packages.ps1" -Value 'function Test-PackageManager { $true }; function Confirm-PackageManagerRemoval { $false }' }
+        # Model a previously managed component, with unrelated user files
+        # alongside it. The new package deliberately omits the old generator.
+        $former='components/projects/create-next.ps1'
+        [void][IO.Directory]::CreateDirectory("$source/components/projects")
+        [IO.File]::WriteAllText("$source/$former",'# previously managed')
         & "$source/install.ps1" -Prefix $source -Yes -NoDeps 6>$null
+        Assert-Core (Test-Path -LiteralPath "$profileDir/$former") 'old package inventoried'
+        $project=Join-Path $profileDir 'components/projects/.env.local'
+        [IO.File]::WriteAllText($project,'unrelated')
+        Remove-Item -LiteralPath "$source/$former"
         Add-Content -LiteralPath "$profileDir/config/PowerFlow.settings.ps1" -Value '# keep me'
         $private=Join-Path $profileDir 'components/core/private.txt'
         [IO.File]::WriteAllText($private,'unowned')
         & "$source/install.ps1" -Prefix $source -Yes -NoDeps 6>$null
+        Assert-Core (!(Test-Path -LiteralPath "$profileDir/$former") -and [IO.File]::ReadAllText($project) -ceq 'unrelated') 'retired only the owned generator'
         Assert-Core ((Get-Content $private) -ceq 'unowned') 'unowned nested file survived reinstall'
         $recordPath=Join-Path $profileDir '.powerflow-manifest.json'
         $record=[IO.File]::ReadAllText($recordPath)
@@ -65,6 +75,21 @@ try {
         $script:PowerFlowRoot=$profileDir
         . "$repo/components/core/recovery.ps1"
         function Read-Host { 'no' }
+        $verified=Join-Path $profileDir 'uninstall.ps1'
+        $originalBytes=[IO.File]::ReadAllBytes($verified)
+        try {
+            [IO.File]::WriteAllText($verified,'throw "unexpected modified script executed"')
+            $blocked=Get-CoreOutput { powerflow-uninstall }
+            Assert-Core ($blocked -match 'Restore the original' -and $blocked -notmatch 'modified script executed') 'tampered uninstaller blocked before invocation'
+        } finally { [IO.File]::WriteAllBytes($verified,$originalBytes) }
+        & {
+            function Test-PFUpdateInteractive { $true }
+            $declined=Get-CoreOutput { pfw uninstall }
+            Assert-Core ($declined -match 'verified PowerFlow files' -and (Test-Path $verified)) 'new route retains explicit decline'
+            foreach ($flag in '-Yes','-Purge','--yes','--educate') {
+                Assert-Core ((Get-CoreOutput { pfw uninstall $flag }) -match 'by itself') 'uninstall rejects bypasses'
+            }
+        }
         $preview=Get-CoreOutput { powerflow-uninstall }
         Assert-Core ($preview -match 'verified PowerFlow files' -and (Test-Path "$profileDir/uninstall.ps1")) 'profile removal can decline'
         $receipt="$profileDir/.powerflow-ownership.sha256"

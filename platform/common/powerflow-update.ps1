@@ -2,6 +2,25 @@
 # Shared by the standalone installer and the profile. No work occurs on import.
 # Depends: the active platform's locations.ps1
 
+function Invoke-PFVerifiedRemoval {
+    param([string]$Root,[string]$Platform)
+    $entry=Join-Path $Root 'uninstall.ps1'
+    $base=Split-Path $PROFILE -Parent
+    if ($base -cne $Root) { throw 'Open the verified installed profile first.' }
+    $helper=Join-Path $base 'platform/common/installation-inventory.ps1'
+    $record=Get-Content -LiteralPath (Join-Path $base '.powerflow-manifest.json') -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+    if (!$record.hashes -or (Get-FileHash -LiteralPath $helper -ErrorAction Stop).Hash -cne $record.hashes.'platform/common/installation-inventory.ps1') {
+        throw 'Restore the verified installation inventory before removal.'
+    }
+    . $helper
+    $inventory=Get-PFInstallationInventory $base $Platform
+    foreach ($file in $helper,$entry,$PROFILE) {
+        if (!$inventory.Files[$file] -or $inventory.Changed -contains $file -or
+            $inventory.Files[$file] -cne (Get-PFInstallHash $file)) { throw 'Restore the original profile and removal files first.' }
+    }
+    & $entry -FromProfile
+}
+
 function Test-PFUpdateInteractive {
     param([switch]$Piped)
     if ($Piped -or $Host.Name -ne 'ConsoleHost' -or $env:CI -in 'true','1' -or $env:SSH_ORIGINAL_COMMAND -or

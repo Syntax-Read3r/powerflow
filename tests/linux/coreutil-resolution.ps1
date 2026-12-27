@@ -21,7 +21,7 @@ Write-Host ''
 # ── 1. load the real profile, exactly as a Linux user would ───────────────────
 Write-Host '-- loading the profile --------------------------------------'
 $loadOutput = @()
-try { $loadOutput = @(. /pf/Microsoft.PowerShell_profile.ps1 *>&1 | ForEach-Object { "$_" }) }
+try { $loadOutput = @(. "$PSScriptRoot/../../Microsoft.PowerShell_profile.ps1" *>&1 | ForEach-Object { "$_" }) }
 catch { Write-Host "  FAIL profile threw: $($_.Exception.Message)"; exit 1 }
 $loadOutput | ForEach-Object { Write-Host "  | $_" }
 

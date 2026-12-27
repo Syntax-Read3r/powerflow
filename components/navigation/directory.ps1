@@ -18,7 +18,15 @@
 .EXAMPLE
     here    # Show current directory info
 #>
+$previousHere=Get-Command here -ErrorAction SilentlyContinue
+if (!$previousHere -or $previousHere.ScriptBlock.File -eq $PSCommandPath) {
 function here {
+    if ($args.Count) {
+        if ($args.Count -eq 1 -and $args[0] -in 'copy','c') { copy-pwd; return }
+        if ($args.Count -eq 1 -and $args[0] -in 'open','o') { open-pwd; return }
+        Write-PFFailure 'Use here, here copy or here open.'
+        return
+    }
     $location = Get-Location
     $items = Get-ChildItem -Force
     $dirs = $items | Where-Object { $_.PSIsContainer }
@@ -41,6 +49,7 @@ function here {
     if (Test-Path "Cargo.toml") { Write-Host "  🦀 Rust Project" -ForegroundColor Yellow }
     if (Test-Path "requirements.txt") { Write-Host "  🐍 Python Project" -ForegroundColor Yellow }
     if (Test-Path "go.mod") { Write-Host "  🐹 Go Project" -ForegroundColor Yellow }
+}
 }
 
 # ============================================================================
@@ -108,7 +117,7 @@ function copy-pwd {
 
 # ── pwsh-h registration ───────────────────────────────────────────────────────
 Register-PFCommand -Name '..'       -Aliases @('...', '....', '.....') -Section '🧭 SMART NAVIGATION & BOOKMARKS' -Synopsis 'up one level (each extra dot goes one deeper)'
-Register-PFCommand -Name 'here'     -Section '🧭 SMART NAVIGATION & BOOKMARKS' -Synopsis 'show the current path, contents and project details'
+if ((Get-Command here).ScriptBlock.File -eq $PSCommandPath) { Register-PFCommand -Name 'here'     -Section '🧭 SMART NAVIGATION & BOOKMARKS' -Synopsis 'show the current path, contents and project details' }
 Register-PFCommand -Name 'back'     -Aliases @('cd-') -Section '🧭 SMART NAVIGATION & BOOKMARKS' -Synopsis 'return to the previous directory'
 Register-PFCommand -Name '~'        -Section '🧭 SMART NAVIGATION & BOOKMARKS' -Synopsis 'go home'
 Register-PFCommand -Name 'copy-pwd' -Section '🧭 SMART NAVIGATION & BOOKMARKS' -Synopsis 'copy the current path to the clipboard'

@@ -497,7 +497,6 @@ components/
   git/         remote, commit, branches, rollback, interactive, release, reset
   github/      repo browser (gh-l)
   terminal/    tab management, WSL launchers
-  projects/    Next.js scaffold (create-next)
   system/      config-file editors, shutdown timer
   help/        pwsh-h (the full command reference)
 ```

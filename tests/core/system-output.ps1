@@ -79,7 +79,8 @@ try {
         function Get-PFTerminalCapabilities { @{Width=80;Color=$false;Unicode=$false} }
         function Write-Progress { param($Activity,$Status,$PercentComplete,[switch]$Completed) if ($Completed) { $calls.Add('completed') } }
         function Get-ChildItem { param($LiteralPath,[switch]$Force,$ErrorAction) [pscustomobject]@{Name='sample';FullName='sample';PSIsContainer=$true} }
-        function Measure-FolderSize { 20GB }
+        function Get-StorageBoundary { @{Mounts=[Collections.Generic.HashSet[string]]::new()} }
+        function Measure-FolderSize { @{Bytes=20GB;Complete=$true;Skipped=0} }
         $calls.Clear()
         $volume=@{Name='demo';Label='';Root='fixture';SizeBytes=100GB;FreeBytes=20GB}
         $result=Get-OutputText { Show-StorageVolumeDetail -Volume $volume }

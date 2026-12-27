@@ -99,8 +99,16 @@ $script:PF_UninstallKeys = @(
 )
 
 # Measure a folder on disk. Slow, so only called when the registry has no size.
+. (Join-Path $PSScriptRoot '../../common/storage-folders.ps1')
+function Get-StorageBoundary {
+    $mounts=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    # Windows junctions and mounted volumes have the reparse-point attribute.
+    @{Windows=$true;Mounts=$mounts}
+}
+
 function Measure-FolderSize {
-    param([string]$Path)
+    param([string]$Path,[switch]$Detailed,$Boundary)
+    if ($Detailed) { return Measure-PFStorageTree $Path $Boundary }
 
     if (-not $Path -or -not (Test-Path -LiteralPath $Path)) { return 0 }
     try {
@@ -374,6 +382,7 @@ function Resolve-StorageVolume {
     $hit = @($Volumes | Where-Object { $_.Name -ieq $wanted })
     if (-not $hit.Count) { $hit = @($Volumes | Where-Object { $_.Root -ieq $Selector }) }
     if (-not $hit.Count) { $hit = @($Volumes | Where-Object { $_.Label -and $_.Label -ieq $Selector }) }
+    if ($hit.Count -gt 1) { throw 'Ambiguous storage selector. Use the exact volume root.' }
     if ($hit.Count) { return $hit[0] }
     return $null
 }
@@ -464,7 +473,7 @@ function Get-StorageNativeCommand {
     switch ($Operation) {
         'report'  { return 'Get-Volume; Get-CimInstance Win32_PerfRawData_PerfOS_Memory; Get-CimInstance Win32_PageFileUsage; Get-Partition' }
         'list'    { return 'Get-Volume | Where-Object DriveType -in Fixed,Removable' }
-        'measure' { return "Get-ChildItem -LiteralPath '$Root' -Force | ForEach-Object { measure its size }" }
+        'measure' { return "Get-ChildItem -LiteralPath '$([Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($Root))' -Force" }
     }
     return ''
 }

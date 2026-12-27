@@ -75,6 +75,8 @@ own `z`.
 
 ## Stage 4 — Components (`components/**`)
 
+Load `help/names.ps1` alongside the registry and catalogue. Project names lazily after all registrations. Both apps adapters include `platform/common/storage-folders.ps1` before the storage component is loaded.
+
 Shared domain logic, loaded in dependency order:
 
 1. **core** — `version`, `dependencies`, `recovery`. Loaded early because the startup
@@ -91,20 +93,19 @@ Shared domain logic, loaded in dependency order:
    both depend on it forwards — putting it beside `storage` would have worked at runtime,
    because function bodies resolve at call time, while leaving a dependency running backwards
    through this list for whoever next reorders it.
-3. **navigation** — `bookmarks` → `projects` → `nav` → `directory`. `nav` depends on the
-   first two.
+3. **shell and navigation** — load `keys.ps1` for shell settings and `lessons.ps1` before `teach.ps1` and `brothers.ps1`. Navigation follows in the order `roots` → `bookmarks` → `projects` → `nav` → `directory`.
 4. **files** — `listing` first (it replaces `ls`, so later files may safely call `ls`),
-   then `replacement`, `operations`, `rename`, `clipboard`. The three handlers share file identity, collision checks and verified publication through the platform file adapters.
+   then `replacement`, `operations`, `rename`, `clipboard`, `command`. The three handlers share file identity, collision checks and verified publication through the platform file adapters.
 5. **git** — `remote.ps1` **before** `commit.ps1`, because `git-a` calls
    `Create-RemoteRepository`. And `version-files.ps1` **before** `release.ps1`, because
    `git-rl` calls `Get-ProjectVersion` to find the project's version file. Load `commit.ps1` before `rollback.ps1` for the shared
-   commit-message, staging and push checks.
+   commit-message, staging and push checks. Load `git/command.ps1` after the Git helpers.
 6. **github** — after git; `repositories` → `browser` → `review` → `command`.
    Shared authentication/data precedes browser actions, review delegates to that browser,
    and the thin `github` dispatcher loads last. Legacy `gh-l` wrappers use the same flow.
 7. **terminal** — after navigation, so `open-nt` reports the correct current directory.
-8. **projects** — `create-next.ps1` renders blank environment templates and CI references.
-9. **system** — standalone; nothing depends on them.
+8. **system** — load health, shutdown, storage and preference handlers before `system/pc.ps1`.
+9. **containers** — the shared Docker and Podman router follows health. Remaining settings and `system/pc.ps1` load after the Proxmox components.
 10. **network** — `server-privacy.ps1` before `servers.ps1`; the router delegates native SSH
     argument construction and authenticated endpoint display to that privacy boundary.
 11. **Proxmox views** — load `resource-readings.ps1` after `shared.ps1` and `config.ps1`, before `host.ps1` and `vm-read.ps1`. The shared terminal functions use `Get-PFTerminalCapabilities` from the platform update adapter when loaded. Standalone first-boot jobs include `components/shared/terminal.ps1` and use its plain fallback.
@@ -142,7 +143,7 @@ Shared domain logic, loaded in dependency order:
 
 Loaded **only** when `$script:PowerFlowOS -eq 'windows'`.
 
-`wsl.ps1` (`open-ubuntu`, `open-wsl-simple`) launches a WSL tab *from* Windows Terminal.
+`wsl.ps1` (`wslo`, `open-ubuntu`, `open-wsl-simple`) launches a WSL tab *from* Windows Terminal.
 WSL is a Windows concept and these functions must never exist on Linux — the Linux CI job
 explicitly asserts they are absent.
 

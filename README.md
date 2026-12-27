@@ -28,6 +28,10 @@ _🎥 **Full video demo**: Upload `assets/demo-video.mp4` to a GitHub issue to g
 
 ## ✨ Features
 
+Read the [command guide](docs/command-names.md) for the v5.10.1 names, platform differences and migration notes. Use `pfw help tab` or `pfw help open-nt` to find the same tab controls.
+
+**Breaking change in v5.10.1** — The Next.js generator and its short name have been removed. Update scripts that call `create-next` or `create-n`. Existing projects remain untouched.
+
 ### 🧭 Smart Navigation System
 
 - **Intelligent Project Search**: `nav chess-guru` finds projects across multiple directories
@@ -47,7 +51,7 @@ _🎥 **Full video demo**: Upload `assets/demo-video.mp4` to a GitHub issue to g
 
 - **Real GNU flags**: `rm -rf`, `mkdir -p a/b/c`, `touch -c`, `ls -la` — your muscle
   memory just works, on Windows too
-- **Move or cut**: `mv old.txt new.txt` moves like bash; `mv filename` cuts, `mv-t` pastes
+- **Move or cut**: `mv old.txt new.txt` moves like bash; `mv filename` cuts, `f put` pastes
 - **Interactive Rename**: Beautiful interface for renaming files
 - **Safety Checks**: `rm <dir>` without `-r` refuses, like GNU — a typo'd path should
   not take a tree with it
@@ -85,16 +89,16 @@ before considering a destructive reset.
 
 ### 🖥️ Machine Health at a Glance
 
-- **`pc-whoami`**: CPU, GPU, RAM spec, drives, free ports/slots, BIOS age, power plan,
+- **`pc status`**: CPU, GPU, RAM spec, drives, free ports/slots, BIOS age, power plan,
   hardware errors — one screen, no hex, no GUIDs. Custom/OEM power plans get flagged
-- **`pc-whoami --ram`**: a map of where your memory is, in five levels — `huge` `large`
+- **`pc ram`**: a map of where your memory is, in five levels — `huge` `large`
   `medium` `small` `tiny`. Read-only, five rows instead of 167. Open one with `-ram huge`
-- **`pc-whoami --ram java`**: that program's processes with **command lines**, so you can tell
+- **`pc ram java`**: that program's processes with **command lines**, so you can tell
   eight javas apart. Enter closes one process (confirm with its PID), ctrl-a closes the whole
   program (warned harder) — system-critical processes and your own shell are never killed
-- **`pc-cap 85` / `pc-cap restore`**: cap CPU speed with **guaranteed restoration** —
+- **`pc cap set 85` / `pc cap restore`**: cap CPU speed with **guaranteed restoration** —
   the prior state is recorded to disk before anything changes
-- **`pc-name web-prod`**: rename the machine **and** sync `/etc/hosts` in the same step.
+- **`pc rename web-prod`**: rename the machine **and** sync `/etc/hosts` in the same step.
   Renaming alone leaves the resolver naming the old host, and every later `sudo` stalls on
   *"unable to resolve host"* — it still works, which is exactly why nobody traces it back.
   Previews both edits, backs the file up, and verifies the new name resolves
@@ -102,8 +106,8 @@ before considering a destructive reset.
   one read-only view, and it never asks for a password
 - **`--educate` on any command**: a plain-English footer explaining what you just looked at,
   printed *after* the data so an expert ignores it by not reading down
-- **`team-room`**: every AI agent watcher on the machine, and whether it is actually
-  **live** — then `team-room stop <name>` ends it. Previously you could only ask the agent
+- **`room list`**: every AI agent watcher on the machine, and whether it is actually
+  **live** — then `room stop <name>` ends it. Previously you could only ask the agent
   to stop itself
 
 ### ⚡ Proxmox Without the Incantations
@@ -193,16 +197,16 @@ before considering a destructive reset.
 nav my-react-app
 
 # Enhanced Git workflow
-git-a               # Beautiful add → commit → push interface
+pgit ui publish               # Beautiful add → commit → push interface
 release              # Interactive release: pick patch/minor/major, commit, tag, push
 
 # Cut and paste files
-mv important-file   # Cuts file
+f cut important-file  # Hold a file for moving
 # Navigate to destination
-mv-t               # Pastes file
+f put                 # Complete the move
 
 # Interactive Git log
-git-l              # Beautiful log viewer with actions
+pgit ui log              # Beautiful log viewer with actions
 
 # GitHub repo browser
 github             # Browse your repos; select one to clone/open
@@ -213,9 +217,9 @@ perms ward-a       # permissions with every column explained
 changemode 775 dir # runs chmod 775, and tells you it did
 
 # Machine health
-pc-whoami          # CPU, GPU, RAM, drives, BIOS age, power, errors — one screen
-pc-whoami --ram     # a map of where your RAM went, in five levels
-pc-whoami --ram huge # open the level that matters — then drill in to close something
+pc status          # CPU, GPU, RAM, drives, BIOS age, power, errors — one screen
+pc ram     # a map of where your RAM went, in five levels
+pc ram huge # open the level that matters — then drill in to close something
 
 # PowerFlow
 pfw                # Loaded version, platform and shortcuts
@@ -297,7 +301,7 @@ PowerFlow automatically sets up your environment:
 1. **🧰 Verifies the Windows prerequisite** - Scoop is installed automatically if missing
    and activated in the current shell; Linux uses the distro package manager
 2. **🎨 Installs FiraCode Nerd Font Mono** - Scoop on Windows, direct download + `fc-cache`
-   on Linux (re-run any time with `pwsh-font`)
+   on Linux (re-run any time with `terminal font install`)
 3. **📦 Installs Dependencies** - Starship, fzf, zoxide, lsd (Scoop / your distro's
    package manager)
 4. **🔖 Creates Default Bookmarks** - Quick access to common directories
@@ -331,17 +335,17 @@ nav .. src           # Go up one level, then into 'src' directory
 
 ```powershell
 # Enhanced add-commit-push
-git-a                # Interactive workflow with file preview
+pgit ui publish                # Interactive workflow with file preview
 release               # Interactive release: bump version, commit, tag, push
 
 # Rollback system
-git-rb abc123        # Create rollback branch from commit
-git-rba              # Rollback branch workflow (only on rollback-* branches)
+pgit ui rollback create abc123        # Create rollback branch from commit
+pgit ui rollback push              # Rollback branch workflow (only on rollback-* branches)
 
 # Interactive tools
-git-b                # Branch picker and manager
-git-l                # Beautiful log viewer
-git-s                # Interactive status viewer
+pgit ui branches                # Branch picker and manager
+pgit ui log                # Beautiful log viewer
+pgit ui status                # Interactive status viewer
 ```
 
 ### File Operations
@@ -446,7 +450,7 @@ git checkout -b feature/your-feature-name
 # Test your changes thoroughly
 
 # 5. Commit and push your changes
-git-a                # Use PowerFlow's own workflow!
+pgit ui publish                # Use PowerFlow's own workflow!
 
 # 6. Create pull request to upstream
 ```
@@ -535,20 +539,20 @@ workflow. Use `pmx help` for the full Proxmox reference.
 | `nav <project>`         | Smart project search with fuzzy matching |
 | `nav -docs <name>`      | Search from a named starting point — see below |
 | `nav -pics`             | Go straight there, no argument needed    |
-| `nav b <bookmark>`      | Navigate to bookmark                     |
-| `nav b .`               | Bookmark the directory you are in        |
+| `nav bookmark go <bookmark>`      | Navigate to bookmark                     |
+| `nav bookmark save`               | Bookmark the directory you are in        |
 | `nav setup`             | **Find the drive your code is on**, name it, and make `nav` search it |
-| `nav --anchor . <name>` | Make **your own** starting point → `nav -<name>` |
-| `nav --anchor D:\Projects pro` | One anchor, several spellings → `nav -projects` **and** `nav -pro` |
+| `nav anchors add . <name>` | Make **your own** starting point → `nav -<name>` |
+| `nav anchors add D:\Projects pro` | One anchor, several spellings → `nav -projects` **and** `nav -pro` |
 | `nav anchors`           | Every starting point: built-in vs yours  |
-| `nav anchors rm <name>` | Remove one you made, by any of its spellings (built-ins are protected) |
+| `nav anchors remove <name>` | Remove one you made, by any of its spellings (built-ins are protected) |
 | `nav list`              | Interactive bookmark manager             |
 | `nav roots`             | Where a bare `nav` searches, plus every starting point |
 | `nav roots add /srv`    | Also search `/srv` (or `/opt`, `/mnt/data`, …) |
 | `..`, `...`, `....`, `.....` | Go up one to four levels. Try `... reports` to find a folder there |
 | `back` / `cd-` | Return through this PowerShell 7 session’s location history |
-| `here` / `copy-pwd` | Show the current folder summary or copy its path |
-| `open-pwd` | Request the file manager. `op` also works when no other command owns it |
+| `here` / `here copy` | Show the current folder summary or copy its path |
+| `here open` | Request the file manager. `op` also works when no other command owns it |
 
 **Starting points** save you typing a path. The same names work on Windows and Linux:
 
@@ -567,48 +571,44 @@ ls  -srv complete       # list it without cd'ing
 `/dev`, `/proc`, `/sys` and `/run` are deliberately excluded — there is nothing in a
 kernel-backed pseudo-filesystem to navigate to. On Windows the folders are read from the
 **Known Folder registry**, so `-docs` finds your real Documents even when OneDrive has moved it;
-`pwsh-config` → *User folders* switches to local paths and offers to create any that are missing.
+`pc settings` → *User folders* switches to local paths and offers to create any that are missing.
 
 ### Enhanced Git Workflow
 
+`pfw git status` and `pgit status` run Git. `pgit ui status` opens the PowerFlow tool. Native Git aliases and helpers take precedence over abbreviations. For raw bytes and output redirection use `git` directly.
+
 | Command           | Description                                          |
 | ----------------- | ---------------------------------------------------- |
-| `git-a`           | Review changes, enter a commit message and push. Escape stops before staging |
+| `pgit ui publish`           | Review changes, enter a commit message and push. Escape stops before staging |
 | `release`          | Interactive release: bump version, commit, tag, push. Reads any project's own version file — `package.json`, `pyproject.toml`, `Cargo.toml`, `*.csproj`, `build.gradle`, `VERSION` — and keeps several in sync. In a project **not yet set up** for releases it says so and points at `release setup`, writing nothing |
 | `release setup`       | Set up `release` in **another** project. Confirms you are in the right folder first, then writes the walkthrough to `docs/release-help.md` **in that project** and copies an AI setup prompt to your clipboard. With an assistant open in the repo there is nothing to paste — point it at the file |
 | `release help` | Show usage without prompting, writing, or preparing a release |
-| `git-rb <commit>` | Create rollback branch from commit                   |
-| `git-rba`         | Rollback branch add-commit-push                      |
-| `git-l`           | Interactive log viewer with actions                  |
-| `git-b`           | Branch picker. Deleting from origin requires separate confirmation |
-| `git-bd topic` | Delete a merged local branch. `git-bd-force topic` also deletes unmerged work |
-| `git-s`           | Interactive status viewer                            |
+| `pgit ui rollback create <commit>` | Create rollback branch from commit                   |
+| `pgit ui rollback push`         | Rollback branch add-commit-push                      |
+| `pgit ui log`           | Interactive log viewer with actions                  |
+| `pgit ui branches`           | Branch picker. Deleting from origin requires separate confirmation |
+| `pgit ui branch delete topic` | Delete a merged local branch. `pgit ui branch force-delete topic` also deletes unmerged work |
+| `pgit ui status`           | Interactive status viewer                            |
 
 ### File Operations
 
-Single dash is Linux's, long dash is PowerFlow's: `ls -t` sorts by time (GNU),
-`ls --tree` is PowerFlow's tree view. **PowerFlow's delete and move are `del` and `mvf` on
-every platform** — they are not clones of the GNU tools (`del` opens a picker and confirms;
-`mvf` with one argument *cuts* rather than moves), so they carry their own names rather than
-silently changing what `rm` and `mv` do. On **Windows**, where there is no GNU tool underneath,
-`rm` and `mv` are also bound to them; on **Linux** those two names stay the real coreutils.
-Whichever name you type is the one the messages use.
+Try `file help` or `f help`. On Linux use `f` when the native `file` utility is installed. The direct `mvf` command still holds a single file, and bare `del` still opens the picker. The grouped `move` requires a destination and `delete` requires explicit paths. Linux `rm` and `mv` keep their native meanings.
 
 | Command              | Description                                        |
 | -------------------- | -------------------------------------------------- |
-| `cf "one file.txt"` / `copy-file` | Copy one file path to the clipboard for paste |
-| `pf` / `paste-file` | Copy the file here, or give a destination folder. `pfw` manages PowerFlow |
-| `mv-c` | Cancel a held move without changing the clipboard |
-| `mvf <src> <dst>`    | Move or rename, like bash (`-f` force, `-n` never overwrite) |
-| `mvf <a> <b> <dir>/` | Move several files into a directory                |
-| `mvf <file>`         | ✂️ Cut for moving (1 arg = cut, 2+ = move)          |
-| `mv-t`               | Paste cut file                                     |
-| `rn [file]`          | Interactive file rename                            |
-| `rn <file> --chmod 600` | Rename and set the mode in one step — applied to the **new** path and verified by reading it back. A failed chmod never undoes the rename (Linux) |
+| `f copy "one file.txt"` / `f cp "one file.txt"` | Copy one file path to the clipboard for paste |
+| `f paste` / `pf` | Copy the file here, or give a destination folder. `pfw` manages PowerFlow |
+| `f cancel` | Cancel a held move without changing the clipboard |
+| `f move <src> <dst>`    | Move or rename, like bash (`-f` force, `-n` never overwrite) |
+| `f move <a> <b> <dir>/` | Move several files into a directory                |
+| `f cut <file>`         | Hold one path for a later move          |
+| `f put`               | Paste cut file                                     |
+| `f rename [file]`          | Interactive file rename                            |
+| `f rename <file> --chmod 600` | Rename and set the mode in one step — applied to the **new** path and verified by reading it back. A failed chmod never undoes the rename (Linux) |
 | `ls --perms`         | A permission view: mode first in both notations, ⚠ only where earned (world-writable, setuid, setgid) |
 | `del`                | fzf picker, then confirm before deleting           |
-| `del -rf <dir>`      | Recursive force remove — bash muscle memory works  |
-| `del *.log`          | Wildcard removal — lists every match, one confirm  |
+| `f delete -rf <dir>`      | Recursive force remove — bash muscle memory works  |
+| `f delete *.log`          | Wildcard removal — lists every match, one confirm  |
 | `ls -la` / `ls -t`   | Real GNU flags (list all / sort by time)           |
 | `ls --tree`          | PowerFlow's tree view with smart depth             |
 
@@ -638,25 +638,28 @@ On Windows only — these three are GNU clones for a platform that ships none of
 
 | Command              | Description                                       |
 | -------------------- | ------------------------------------------------- |
-| `pc-whoami`          | Vitals: power plan, CPU cap, HW errors, BIOS age  |
-| `pc-whoami --power`   | Every power plan, caps decoded — no hex, no GUIDs |
-| `pc-whoami --crashes` | Hardware errors, bugchecks, dumps (`-export` bundles the evidence) |
-| `pc-whoami --bios`    | Firmware version, age, board model                |
-| `pc-whoami --ram`     | The map: how much memory sits in each level (read-only) |
-| `pc-whoami --ram huge`| One level: `huge` · `large` · `medium` · `small` · `tiny` (`-min N` for a custom cut-off) |
-| `pc-whoami --ram java`| That program's processes with **command lines** — Enter closes one, ctrl-a closes all |
-| `pc-cap 85`          | Cap CPU speed — prior state recorded for safe undo |
-| `pc-whoami --system` | What this machine IS: hostname, OS, kernel, arch, virtualisation, container, model |
-| `pc-whoami --storage`| Volumes, memory, swap and disk layout in one read-only view |
-| `pc-name <new-name>` | Rename this machine **and** keep `/etc/hosts` in step, so `sudo` does not start stalling. Previews both edits, backs the file up, verifies the name resolves |
+| `pc status`          | Vitals: power plan, CPU cap, HW errors, BIOS age  |
+| `pc power`   | Every power plan, caps decoded — no hex, no GUIDs |
+| `pc crashes` | Hardware errors, bugchecks, dumps (`-export` bundles the evidence) |
+| `pc bios`    | Firmware version, age, board model                |
+| `pc ram`     | The map: how much memory sits in each level (read-only) |
+| `pc ram huge`| One level: `huge` · `large` · `medium` · `small` · `tiny` (`-min N` for a custom cut-off) |
+| `pc ram java`| That program's processes with **command lines** — Enter closes one, ctrl-a closes all |
+| `pc cap set 85`          | Cap CPU speed — prior state recorded for safe undo |
+| `pc system` | What this machine IS: hostname, OS, kernel, arch, virtualisation, container, model |
+| `storage report`| Volumes, memory, swap and disk layout in one read-only view |
+| `pc rename <new-name>` | Rename this machine **and** keep `/etc/hosts` in step, so `sudo` does not start stalling. Previews both edits, backs the file up, verifies the name resolves |
 | `storage root`        | **Which drive could hold what grows**, and what is still on the system one (read-only) |
+| `storage d SteamLibrary` | Open a folder on the selected drive. Follow Next or Up to change depth |
+| `storage d 'SteamLibrary/steamapps/common'` | Inspect the immediate children only. For a Linux mount, try `storage /mnt/data 'Games/Library'` |
+| `storage 'D:\SteamLibrary'` | Size the immediate files and folders inside a directory, largest first |
 | `storage report`     | One read-only view instead of `lsblk` + `fdisk -l` + `swapon` + `free` + `cat /etc/fstab` — and no sudo |
-| `pwsh-keys`          | What Ctrl+Left/Right, Ctrl+Del and Ctrl+Shift+Arrow are bound to, and who bound them. PowerFlow fills in unbound chords (five of them on Linux) and never replaces one that works |
+| `shell keys`          | What Ctrl+Left/Right, Ctrl+Del and Ctrl+Shift+Arrow are bound to, and who bound them. PowerFlow fills in unbound chords (five of them on Linux) and never replaces one that works |
 | `<any command> --educate` | A plain-English footer explaining what you just looked at. Opt-in, printed after the data, so an expert ignores it by not reading down |
-| `pc-cap restore`     | Put back exactly what was recorded                |
-| `team-room`          | Every agent watcher on this machine — which are **live**, and stop them |
-| `team-room stop <name>` | Stop a room: disarm it and end its watcher process |
-| `team-room start <name>`| Re-arm a room you previously set up (arm is boot-scoped) |
+| `pc cap restore`     | Put back exactly what was recorded                |
+| `room list`          | Every agent watcher on this machine — which are **live**, and stop them |
+| `room stop <name>` | Stop a room: disarm it and end its watcher process |
+| `room start <name>`| Re-arm a room you previously set up (arm is boot-scoped) |
 
 ### YubiKey
 
@@ -759,20 +762,20 @@ growth form lists them and stops; it never guesses which disk is the system disk
 
 | Command                | Description                                              |
 | ---------------------- | ------------------------------------------------------- |
-| `pwsh-font`            | Install the Nerd Font, then show the terminal-font step  |
-| `pwsh-font --status`    | Is the font installed? (installs nothing)                |
-| `pwsh-autologin`       | Start PowerFlow on login — no installer re-run (Linux)   |
-| `pwsh-autologin off`   | Stop starting on login                                   |
-| `pwsh-exit`            | Drop to bash without closing your SSH session (Linux)    |
-| `pwsh-config`          | Menu that **applies** OS settings: timezone, locale, hostname, time-sync (+ keyboard on Linux) |
+| `terminal font install`            | Install the Nerd Font, then show the terminal-font step  |
+| `terminal font status`    | Is the font installed? (installs nothing)                |
+| `pfw autostart on`      | Start PowerFlow on login — no installer re-run (Linux)   |
+| `pfw autostart off`   | Stop starting on login                                   |
+| `shell bash`            | Drop to bash without closing your SSH session (Linux)    |
+| `pc settings`          | Menu that **applies** OS settings: timezone, locale, hostname, time-sync (+ keyboard on Linux) |
 | `start-folder`         | Manage what runs at login — Enter toggles, ctrl-d deletes (alias `startup`) |
 
 ### System
 
 | Command                  | Description                                     |
 | ------------------------ | ----------------------------------------------- |
-| `shutdown 1h 30m`        | Schedule a shutdown (10 min – 6 hr range)        |
-| `shutdown cancel` / `s c`| Cancel a scheduled shutdown                     |
+| `pc shutdown 1h 30m`        | Schedule a shutdown (10 min – 6 hr range)        |
+| `pc shutdown cancel` / `s c`| Cancel a scheduled shutdown                     |
 | `set-path <dir>`         | Add a directory to the User PATH (no quotes)     |
 | `set-path --system <dir>` | Add to the System PATH (requires Administrator)  |
 
@@ -800,12 +803,12 @@ an unreviewable list in front of a delete action is how people destroy things.
 
 | Command                  | Description                                             |
 | ------------------------ | ------------------------------------------------------- |
-| `installed-apps -o`      | Overview of every size band, then drill into one         |
-| `installed-apps`         | Pick a size band, then browse installed apps             |
-| `installed-apps 2gb-4gb` | Apps in a range (must fit inside a single band)          |
-| `disk-big`               | Large **folders and files** (vhdx, node_modules, caches) |
-| `disk-big 50gb-200gb`    | The biggest offenders on disk                            |
-| `disk-big --path D:\`    | Scan a specific location instead of the usual hot spots  |
+| `storage apps`      | Overview of every size band, then drill into one         |
+| `storage apps browse`         | Pick a size band, then browse installed apps             |
+| `storage apps 2gb-4gb` | Apps in a range (must fit inside a single band)          |
+| `storage big`               | Large **folders and files** (vhdx, node_modules, caches) |
+| `storage big 50gb-200gb`    | The biggest offenders on disk                            |
+| `storage big --path D:\`    | Scan a specific location instead of the usual hot spots  |
 
 Bands: `1–5 GB` · `5–20 GB` · `20–50 GB` · `50 GB+`.
 Each row shows **size and age** — big *and* old is the strongest reclaim signal.
@@ -848,11 +851,11 @@ Start with `pfw help` for the module list and full reference. Type `pfw -h ` and
 | Read container output or locate resources | `pfw help dkr logs`, `pfw help pman stores` | Both engines have `logs` and `stores`. Pods belong to Podman. |
 | Connect by a saved name | `pfw help srv` | `pfw help srv info` explains when connection details are revealed. |
 | Work with a security key | `pfw help yubi reset` | `setup`, `ssh`. Read the recovery warning before considering a reset. |
-| Check space or machine health | `pfw help storage apps`, `pfw help health vitals` | `storage big`, `pc-whoami --system`, `shutdown cancel` |
-| Manage agent watchers | `pfw help team-room` | Review what `--all` does to the scheduled connector. |
+| Check space or machine health | `pfw help storage apps`, `pfw help health vitals` | `storage big`, `pc system`, `pc shutdown cancel` |
+| Manage agent watchers | `pfw help room` | Review what `--all` does to the scheduled connector. |
 | Inspect work or recover a commit | `pfw help git history` | `branches`, `rollback` |
 | Check access or review old repositories | `pfw help github token` | `github stale` |
-| Set up a release or start a project | `pfw help release setup`, `pfw help create-next` | `projects` also opens the generator guide. |
+| Set up a release | `pfw help release setup` | `release help` |
 | Find and revisit folders | `pfw help nav bookmarks` | `roots`, `anchors` |
 | Inspect or move files | `pfw help file-ops move` | `listing`, `clipboard` |
 | Read a Linux lesson | `pfw help lesson files` | `permissions`, `text`, `archives`, `disk`, `network`, `processes` |
@@ -899,14 +902,14 @@ Run `tmux` first if the command reports that there are no windows to manage.
 
 | Command | Description |
 | --- | --- |
-| `open-nt` | Request a new tab or tmux window running PowerShell in this folder |
-| `next-t` / `prev-t` | Switch between tabs |
-| `open-t 3` / `close-t 3` | Switch to or close a numbered tab from 1 to 9 |
-| `close-ct` | Exit the calling PowerShell session |
-| `send-keys` | Send explicit keystrokes to the active terminal |
-| `pwsh-exit` | On Linux, enter Bash and exit PowerShell when Bash finishes |
-| `open-ubuntu` / `open-nt wsl` | On Windows, use a unique visible Ubuntu profile |
-| `open-wsl-simple -ProfileName "Demo Linux"` | Choose the exact name of your Windows Terminal profile |
+| `tab new` / `tab new bash` | Request a new shell in this folder |
+| `tab next` / `tab prev` | Request the adjacent tab |
+| `tab go 3` | Select index 3. A Windows switch request cannot verify focus |
+| `tab close 3` | Close a verified tmux window. On Windows, select it, save work and close manually |
+| `exit` | Leave this shell. This may disconnect SSH |
+| `terminal send <keys>` | Send keys to the focused terminal. Check focus and never send secrets |
+| `shell bash` | On Linux, enter Bash and exit PowerShell when Bash finishes |
+| `wslo` / `wslo "Demo Linux"` | On Windows, request a unique Ubuntu profile or specify a name |
 
 WSL launchers use Windows Terminal’s settings file. From a local drive they
 print a quoted `cd` command and try to copy it after Terminal accepts the request.
@@ -917,10 +920,10 @@ standard `/mnt/<drive>` layout.
 
 | Command         | Description                    |
 | --------------- | ------------------------------ |
-| `pwsh-profile`  | Edit PowerShell profile        |
-| `pwsh-starship` | Edit Starship config           |
-| `pwsh-settings` | Edit Windows Terminal settings |
-| `pwsh-h`        | The command manual — grouped, scroll to read (`pwsh-h -a` for the fzf browser, `pwsh-h git` filters) |
+| `shell profile`  | Edit PowerShell profile        |
+| `shell prompt` | Edit Starship config           |
+| `terminal settings` | Edit Windows Terminal settings |
+| `pfw help` | Read the command manual or use `pfw find` to search |
 | `pwsh-help`     | Long alias for `pwsh-h` (`pwsh-help --advanced` = `pwsh-h -a`) |
 
 ## 🔧 Configuration
@@ -944,7 +947,7 @@ Scoop-managed application, bucket and shim, then Scoop asks for final confirmati
 ### Customization
 
 ```powershell
-pwsh-profile  # Opens profile in VS Code for editing
+shell profile # Opens profile in VS Code for editing
 ```
 
 ### Disable Features
@@ -992,18 +995,18 @@ and settings. A partial replacement may require manual recovery.
 
 ## 🛡️ Safety Features
 
-- **Profile backup** preserves the original pre-PowerFlow profile across upgrades.
 When you approve an update, PowerFlow downloads the selected release archive and
 checks its size, SHA-256, layout and version before launching the bundled installer.
 Keep the manifest, ownership receipt and original profile backup together.
 
-- Use `cf "report [1].txt"` and `pf` to copy and paste a file. Use `mvf <file>` and `mv-t` to move it, or `mv-c` to cancel a held move. If a transfer stops, inspect both paths before retrying.
-- Use `git-pick` to copy a commit hash and `git-l` for commit actions. The legacy cleanup commands require an interactive preview. Read `pwsh-h git-f` or `pwsh-h git-next` first.
+- Use `cf "report [1].txt"` and `pf` to copy and paste a file. Use `f cut <file>` and `f put` to move it, or `f cancel` to cancel a held move. If a transfer stops, inspect both paths before retrying.
+- Use `pgit ui copy hash` to copy a commit hash and `pgit ui log` for commit actions. The legacy cleanup commands require an interactive preview. Read `pwsh-h git-f` or `pwsh-h git-next` first.
 - For a generated project, fill in the ignored environment files before starting its database.
 
 See [how to check a partial transfer, recover an installation and configure project secrets](docs/installation-safety.md).
 
 
+- **Profile backup** preserves the original pre-PowerFlow profile across upgrades.
 - **Current Branch Protection**: Prevents deletion of active Git branches
 - **Confirmation Prompts**: For destructive operations like file deletion
 - **Path Validation**: Ensures operations target valid locations
@@ -1022,15 +1025,15 @@ See [how to check a partial transfer, recover an installation and configure proj
 ### Quick Self-Help
 
 ```powershell
-pwsh-h              # The command manual — grouped, scroll to read
-pwsh-h -a           # Searchable fzf browser · pwsh-h git filters a section
+pfw help            # Read the command manual
+pfw find            # Search by task or an earlier name
 pfw status          # Version and installation details
 Get-Command starship, fzf, zoxide, lsd, git  # Check dependencies
 ```
 
 ### Common Issues
 
-**Icons show as squares?** → Run `pwsh-font`, then select FiraCode Nerd Font Mono in Windows Terminal
+**Icons show as squares?** → Run `terminal font install`, then select FiraCode Nerd Font Mono in Windows Terminal
 **Commands not found?** → Run PowerShell as Administrator for first setup  
 **Profile won't load?** → Check execution policy: `Set-ExecutionPolicy RemoteSigned -Scope CurrentUser`
 

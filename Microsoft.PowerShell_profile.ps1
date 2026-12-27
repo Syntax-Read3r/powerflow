@@ -90,6 +90,29 @@ function _pf_files {
 
 # ------------------------------------------------------------------------------
 # 1. Settings
+# Retire definitions left in memory by an earlier profile. Never remove a
+# function supplied by the user, or remove anything on disk during reload.
+$_pf_retired=Join-Path $script:PowerFlowRoot 'components/projects/create-next.ps1'
+foreach ($_pf_old in 'create-next','create-n','Get-PFProjectTemplates','Write-PFProjectTemplates') {
+    $_pf_definition=Get-Item -LiteralPath "Function:$_pf_old" -ErrorAction SilentlyContinue
+    if ($_pf_definition -and $_pf_definition.ScriptBlock.File -eq $_pf_retired) {
+        # Verify the in-memory source even if an update has already retired
+        # its file. This is the LF-normalized v5.9.91 distribution.
+        $_pf_ast=$_pf_definition.ScriptBlock.Ast
+        while ($_pf_ast.Parent) { $_pf_ast=$_pf_ast.Parent }
+        $_pf_text=$_pf_ast.Extent.Text.Trim().Replace("`r",'')
+        $_pf_bytes=[IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes($_pf_text))
+        try { $_pf_digest=(Get-FileHash -Algorithm SHA256 -InputStream $_pf_bytes).Hash }
+        finally { $_pf_bytes.Dispose() }
+        if ($_pf_digest -ceq 'D9C69F844CECC77A808FD8193E2D9D17AF1F90BB1CEE9B96EE2E1BE2D34EEBE4') {
+            Remove-Item -LiteralPath "Function:$_pf_old"
+        } else {
+            Write-Warning "Preserved an unverified $_pf_old definition. Open a clean shell to finish the upgrade."
+        }
+        Remove-Variable _pf_ast,_pf_text,_pf_bytes,_pf_digest
+    }
+}
+Remove-Variable _pf_old,_pf_retired,_pf_definition
 # ------------------------------------------------------------------------------
 $_p = _pf_path "config\PowerFlow.settings.ps1"; if ($_p) { . $_pf_load }
 
@@ -110,6 +133,7 @@ $_pf_components = @(
     # registry.ps1 MUST be first — every component registers its commands into it.
     "components\help\registry.ps1"
     "components\help\catalog.ps1"
+    "components\help\names.ps1"
 
     "components\core\version.ps1"
     "components\core\dependencies.ps1"
@@ -158,6 +182,7 @@ $_pf_components = @(
     "components\files\operations.ps1"
     "components\files\rename.ps1"
     "components\files\clipboard.ps1"
+    "components\files\command.ps1"
 
     "components\git\remote.ps1"        # Create-RemoteRepository — used by git-a
     "components\git\commit.ps1"
@@ -167,6 +192,7 @@ $_pf_components = @(
     "components\git\version-files.ps1" # Get-ProjectVersion — MUST precede release.ps1
     "components\git\release.ps1"
     "components\git\reset.ps1"
+    "components\git\command.ps1"
 
     "components\github\repositories.ps1"
     "components\github\browser.ps1"
@@ -175,7 +201,7 @@ $_pf_components = @(
 
     "components\terminal\tabs.ps1"
 
-    "components\projects\create-next.ps1"
+
 
     "components\system\config-files.ps1"
     "components\system\shutdown.ps1"
@@ -237,6 +263,7 @@ $_pf_components = @(
     "components\system\login.ps1"
     "components\system\sysconfig.ps1"
     "components\system\startup.ps1"
+    "components\system\pc.ps1"
 
     # Saved SSH endpoints have a separate privacy/invocation boundary before the router.
     "components\network\server-privacy.ps1"
@@ -284,6 +311,7 @@ if (!$script:PFProfileReady -or !(Get-Command Test-PFUpdateInteractive -ErrorAct
     return
 }
 if (!(Test-PFUpdateInteractive)) { return }
+if ($script:PowerFlowOS -eq 'windows') { Initialize-PFWslShortcut }
 Show-PFShortNameWarning
 if (Show-PFStartupNotice) { return }
 if ($script:CHECK_PROFILE_UPDATES) { Check-PowerFlowUpdates }

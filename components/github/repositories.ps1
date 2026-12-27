@@ -59,17 +59,77 @@ function Get-PFGitHubError {
     }
 }
 
+# Invoke-RestMethod can return one array object or a stream of records.
+# Enumerate one level only. Reject damaged identities before any enrichment.
+function Read-PFGitHubPage {
+    param([string]$Uri,[hashtable]$Headers,[hashtable]$Seen,[switch]$Organizations)
+    $response=Invoke-RestMethod -Uri $Uri -Headers $Headers -ErrorAction Stop
+    $batch=[Collections.Generic.List[object]]::new()
+    foreach ($record in $response) {
+        if ($null -eq $record) { throw [IO.InvalidDataException]::new('Empty record in response.') }
+        if ($record -is [array]) { throw [IO.InvalidDataException]::new('Unexpected nested response.') }
+        if ($Organizations) {
+            $identity=$record.login
+            if ($identity -isnot [string] -or $identity -notmatch '\A[a-z0-9][a-z0-9-]*\z') {
+                throw [IO.InvalidDataException]::new('Invalid organization identity.')
+            }
+        } else {
+            $identity=[string]$record.id
+            if ($record.id -is [array] -or $identity -notmatch '\A[1-9][0-9]*\z' -or
+                $record.full_name -isnot [string] -or $record.full_name -notmatch '\A[a-z0-9][a-z0-9_-]*/(?!\.{1,2}\z)[a-z0-9_.-]+\z' -or
+                $record.owner -is [array] -or $record.name -isnot [string] -or $record.owner.login -isnot [string] -or
+                $record.name -cne $record.full_name.Split('/')[1] -or
+                $record.owner.login -cne $record.full_name.Split('/')[0]) {
+                throw [IO.InvalidDataException]::new('Invalid repository identity.')
+            }
+            $urls=@{html_url="https://github.com/$($record.full_name)";clone_url="https://github.com/$($record.full_name).git";ssh_url="git@github.com:$($record.full_name).git"}
+            foreach ($field in $urls.Keys) {
+                if ($null -ne $record.$field -and ($record.$field -isnot [string] -or $record.$field -cne $urls[$field])) {
+                    throw [IO.InvalidDataException]::new('Mismatched repository URL.')
+                }
+            }
+            foreach ($field in 'has_pages','private','archived','fork','is_template') {
+                if ($null -ne $record.$field -and $record.$field -isnot [bool]) {
+                    throw [IO.InvalidDataException]::new('Invalid repository flags.')
+                }
+            }
+            if ($Seen.ContainsKey($record.full_name)) { throw [IO.InvalidDataException]::new('Duplicate repository name.') }
+            $Seen[$record.full_name]=$true
+        }
+        if ($Seen.ContainsKey($identity)) { throw [IO.InvalidDataException]::new('Duplicate identity.') }
+        $Seen[$identity]=$true
+        $batch.Add($record)
+    }
+    if ($batch.Count -gt 100) { throw [IO.InvalidDataException]::new('Unexpected page size.') }
+    return ,$batch.ToArray()
+}
+
+function Get-PFGitHubOrganizations {
+    param([hashtable]$Headers)
+    $seen=@{}
+    $page=1
+    do {
+        $batch=Read-PFGitHubPage "https://api.github.com/user/orgs?per_page=100&page=$page" $Headers $seen -Organizations
+        $batch
+        $page++
+    } while ($batch.Count -eq 100)
+}
+
 function Get-PFGitHubRepositories {
     param([hashtable]$Headers, [string]$Org, [string]$Type = 'all')
     $repositories = @()
+    $seen=@{}
     $page = 1
     do {
         try {
             $url = if ($Org) {
                 "https://api.github.com/orgs/$([uri]::EscapeDataString($Org))/repos?type=$Type&per_page=100&page=$page"
             } else { "https://api.github.com/user/repos?affiliation=owner&per_page=100&page=$page" }
-            $batch = @(Invoke-RestMethod -Uri $url -Headers $Headers -ErrorAction Stop)
-            $repositories += @($batch | Where-Object { $null -ne $_ })
+            $batch=Read-PFGitHubPage $url $Headers $seen
+            $repositories+=$batch
+        }
+        catch [IO.InvalidDataException] {
+            return [pscustomobject]@{Repositories=@();Complete=$false;Error='Unexpected or duplicate repository data. No selection was made. Retry the request.';Status=0}
         }
         catch {
             $failure = $_
@@ -98,13 +158,13 @@ function ConvertTo-PFGitHubDate {
 function Format-PFGitHubText {
     param($Value)
     # API text must not add picker columns/lines or terminal escape sequences.
-    return ([string]$Value -replace '[\x00-\x1f\x7f-\x9f]', ' ')
+    return ([string]$Value -replace '[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]', ' ')
 }
 
 function ConvertTo-PFGitHubRepository {
     param($Repository)
     $pagesEnabled = $null
-    if ($null -ne $Repository.has_pages) { $pagesEnabled = [bool]$Repository.has_pages }
+    if ($Repository.has_pages -is [bool]) { $pagesEnabled = $Repository.has_pages }
     $pagesState = if ($pagesEnabled -eq $true) { 'enabled · status unknown' }
                   elseif ($pagesEnabled -eq $false) { 'disabled' } else { 'unknown' }
     $context = @()
@@ -124,6 +184,7 @@ function ConvertTo-PFGitHubRepository {
         PagesBuildType = $null
         PagesSource = $null
         PagesError = ''
+        Activity = ''
         PagesChecked = $false
         Context = ($context -join ', ')
         PagesHint = ([string]$Repository.name -ieq "$($Repository.owner.login).github.io" -or
@@ -212,7 +273,8 @@ function Get-PFGitHubListing {
         }
         Write-PFWarning 'Repository list is incomplete; review covers only the fetched repositories.' -Detail $result.Error
     }
-    $models = @(Select-PFGitHubRepositories -Repositories $result.Repositories -Oldest:$Oldest -Cutoff $cutoff -Pages:$Pages -Count $Count)
+    $eligible = @(Select-PFGitHubRepositories -Repositories $result.Repositories -Oldest:$Oldest -Cutoff $cutoff -Pages:$Pages)
+    $models = @($eligible | Select-Object -First $Count)
     foreach ($model in $models) { Set-PFGitHubPages -Model $model -Headers $Headers }
-    return [pscustomobject]@{ Models = @($models); Complete = $result.Complete; Total = $result.Repositories.Count }
+    return [pscustomobject]@{ Models = @($models); Complete = $result.Complete; Total = $result.Repositories.Count; Matching = $eligible.Count }
 }

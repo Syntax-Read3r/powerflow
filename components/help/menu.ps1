@@ -61,6 +61,7 @@ function Show-PFHelpMenu {
         $root=$script:PFShortNames | Select-Object -First 1
         $view=Get-PFView
         $parent,$tail=$Topic -split ' ',2
+        $requested=$parent
         $nav=Get-PFHelpNavigation -Scoped:($parent -eq 'pmx' -or $parent -in $script:PFShortNames)
         if ($Topic -eq 'guest' -and 'guest' -in ($reg | Where-Object Id -eq 'pmx:guest').Aliases) {
             $parent='pmx'
@@ -70,7 +71,7 @@ function Show-PFHelpMenu {
             $canonical=$nav.Aliases[$parent]
             if ($canonical -and $nav.Modules[$canonical]) {
                 $parent=$canonical
-                $Topic=$Topic -replace '^\S+',$parent
+                if (!$tail -or $parent -in 'nav','lesson','yubi') { $Topic=$Topic -replace '^\S+',$parent }
             }
         }
         if ($Topic -in 'yubi help','yubi -h','yubi --help','yubi -help','yubi /?','yubi -?' -and $nav.Modules.yubi) { Show-PFYubiReference; return }
@@ -79,9 +80,9 @@ function Show-PFHelpMenu {
             if ($tail -in (Get-LessonTopics)) { lesson $tail; return }
             if (Get-LinuxLesson -Command $tail) { Show-Lesson -Command $tail; return }
         }
-        if ($Topic -in 'create-next','create-n' -and $Topic -in $nav.Labels) { $parent='projects' }
         $topics=$nav.Topics[$parent]
-        if ($root -and $topics -and (!$tail -or ($tail -in $topics.Key -and $tail -ne 'browse'))) {
+        $familyAction=$tail -and $requested -in 'file','f' -and (Get-PFHelpMatch $Topic $reg)
+        if (!$familyAction -and $root -and $topics -and (!$tail -or ($tail -in $topics.Key -and $tail -ne 'browse'))) {
             if ($parent -in $script:PFShortNames) { Show-PFPreferenceFocus $topics $tail $root $view }
             elseif ($parent -eq 'pmx') { Show-PmxHelpFocus $topics $tail $root $view }
             else { Show-PFTaskFocus $nav.Modules[$parent] $topics $tail $root $view }
@@ -90,6 +91,9 @@ function Show-PFHelpMenu {
         $hit=Get-PFHelpMatch $Topic $reg
         if ($hit) {
             Show-PFCommandDetail $hit
+            if ($Topic -in $hit.Hints -and $hit.Section -ne 'PowerFlow' -and $hit.Id -notlike 'pmx:*') {
+                Write-PFLine "Previous name  $Topic" Secondary $view '  ' '  '
+            }
             if ($root -and $hit.Id -notlike 'pmx:*' -and $hit.Section -ne 'PowerFlow' -and $hit.Name -notin $script:PFShortNames) {
                 foreach ($module in $nav.Modules.Values) {
                     if ($hit -notin $module.Rows) { continue }
@@ -227,9 +231,27 @@ function Show-PFTaskFocus {
     $key=$Module.Key
     $titles=@{dkr='Docker';pman='Podman';srv='SSH servers';yubi='YubiKey';storage='Storage'
         health='Machine health';'team-room'='Team rooms';git='Git';github='GitHub';release='Releases'
-        projects='Create a Next.js project';nav='Navigation';'file-ops'='File operations';lesson='Linux lessons'
+        terminal='Terminal settings and advanced controls';nav='Navigation';'file-ops'='File operations';lesson='Linux lessons'
         shell='Shell';tabs='Terminal tabs';wsl='Linux on Windows'}
     $title=$titles[$key]
+    if (!$Topic -and $key -eq 'tabs') {
+        Write-PFHeading 'PowerFlow / Terminal tabs' $View $script:PowerFlowOS
+        $linux=$script:PowerFlowOS -eq 'linux'
+        $intro=if ($linux) { 'Use an active tmux session. Numbers select tmux window indices.' } else { 'Open and switch tabs in Windows Terminal. Check which window has focus.' }
+        Write-PFInstruction $intro $View
+        foreach ($id in 'open-nt','open-t','next-t','prev-t','close-t') {
+            $item=$Module.Rows | Where-Object Id -eq $id
+            if ($item) { Write-PFHelpTaskRow $item $View }
+        }
+        if (Test-PFTaskName tab) {
+            Write-Host ''
+            Write-PFPair 'tab new' 'Open PowerShell here' 15 $View Example
+            Write-PFPair 'tab go 3' 'Request window or tab 3' 15 $View Example
+        }
+        Write-PFInstruction 'Closing a tab can interrupt work. Use exit to leave this shell. A remote session can disconnect.' $View Warning
+        Write-PFHelpFooter @("$Root help","$Root find") $View
+        return
+    }
     $native=if ("$key help" -in $Module.Rows.Name -or $key -eq 'yubi') { "$key help" }
     $children=@($Topics | Where-Object { !$_.Direct })
     if (!$Topic) {
@@ -237,10 +259,10 @@ function Show-PFTaskFocus {
             dkr { 'Check the active Docker context. Match a container, service or stack by name. In fzf, Tab marks targets, Enter chooses an action and Esc cancels.' }
             pman { 'Check the Podman connection and user. Match a container, service or stack by name. In fzf, Tab marks targets, Enter chooses an action and Esc cancels.' }
             srv { 'Start with srv list. Last seen can reflect a port check. Check the saved name before opening an SSH session.' }
-            git { 'Run these helpers in a Git repository. Pickers use fzf. Press Esc to cancel selection.' }
+            git { 'Use Git commands directly or choose a PowerFlow tool under ui. Pickers use fzf. Press Esc to cancel selection.' }
             github { 'Browse with PowerFlow. gh remains the GitHub CLI.' }
             release { 'Start in your project repository. Read release help before changing files.' }
-            health { 'Start with pc-whoami for a read-only overview.' }
+            health { 'Start with the read-only machine overview. Open vitals to inspect one reading.' }
             nav { 'Search from home, code or projects, or use a named root. Esc leaves the picker.' }
             lesson { 'Read examples without running them. Try lesson chmod or lesson changemode. Use -lesson or --lesson on a friendly command to read only.' }
             tabs { if ($script:PowerFlowOS -eq 'linux') { 'These controls use tmux windows. Check that you are inside a tmux session.' } else { 'Use Windows Terminal. Check the active window before switching or closing tabs.' } }
@@ -251,6 +273,42 @@ function Show-PFTaskFocus {
             'file-ops' { if ($script:PowerFlowOS -eq 'windows') { "$Root -h shell" }; "$Root -h lesson files" }
             shell { "$Root -h tabs" }
             health { "$Root -h storage" }
+        }
+        # Include the family's grouped settings and actions here as well as
+        # on the shipped task pages. Do not duplicate an existing direct row.
+        $sections=switch ($key) {
+            'file-ops' { [ordered]@{
+                Clipboard='copy-file','paste-file'
+                'Held move'='cut','mvf','mv-t','mv-c'
+                'Immediate actions'='move','rn','del'
+            } }
+            health { [ordered]@{
+                'Machine readings'='pc-whoami','pc-whoami --system','pc-whoami --ram','pc-whoami --power','pc-whoami --crashes','pc-whoami --bios'
+                'Power and scheduling'='pc-cap','pc cap set','pc-cap restore','shutdown','shutdown cancel'
+                Settings='pc-name',"$Root path add","$Root system","$Root startup apps","$Root startup apps list","$Root startup apps open","$Root startup apps add"
+            } }
+            terminal { [ordered]@{Settings="$Root edit terminal","$Root font status","$Root font install";Advanced='send-keys'} }
+            shell { [ordered]@{Preferences="$Root keys","$Root edit profile","$Root edit starship","$Root bash"} }
+            git { [ordered]@{'Native Git'="$Root git",'pgit','native-git:status','native-git:branch'} }
+        }
+        if ($sections) {
+            $byId=@{}
+            foreach ($item in Get-PFHelpBrowserRows) { $byId[$item.Id]=$item }
+            $present=@{}
+            $panels=@(foreach ($heading in $sections.Keys) {
+                $items=@(foreach ($id in $sections[$heading]) {
+                    if ($byId[$id] -and !$present[$id]) { $present[$id]=$true; $byId[$id] }
+                })
+                if ($items.Count) { [pscustomobject]@{Direct=$true;Heading=$heading;Rows=$items} }
+            })
+            $more=@(foreach ($group in $Topics) {
+                if (!$group.Direct) { continue }
+                foreach ($item in $group.Rows) {
+                    if (!$present[$item.Id] -and $item.Id -notlike 'native-git:*') { $item }
+                }
+            })
+            if ($more.Count) { $panels+=[pscustomobject]@{Direct=$true;Heading='Other commands';Rows=$more} }
+            $Topics=$panels+$children
         }
         $first=$children | Select-Object -First 1
         Show-PFHelpModule $key $title $Topics $View $Root $native $first.Key $first.Title -Tasks -Intro $intro -Related $links
@@ -267,9 +325,9 @@ function Show-PFTaskFocus {
         apps { 'Use fzf to choose a size band. Bare storage apps supplies -o for the overview. Esc cancels.' }
         big { 'Use fzf to choose a size range or supply one. Limit the scan with --path. Review paths before removing anything.' }
         vitals { 'Start with a snapshot, then narrow it to one reading. Missing readings are unknown.' }
-        branches { 'Check your work with git-s before changing branches. git-cm requires exactly one local main or master.' }
+        branches { 'Check your work before changing branches. Switching to main requires exactly one local main or master.' }
         history { 'Choose a commit in fzf. Esc cancels without copying a hash.' }
-        rollback { 'Use git-l to identify a commit. Create a separate branch before deciding whether to push.' }
+        rollback { 'Use interactive history to identify a commit. Create a separate branch before deciding whether to push.' }
         token { 'Check where credentials come from without displaying the token. Keep tokens out of commands and history.' }
         stale { 'Check the last push before archiving anything. A quiet repository may still be in use.' }
         roots { 'List the folders searched by nav before changing saved search locations.' }
@@ -277,7 +335,7 @@ function Show-PFTaskFocus {
         bookmarks { 'Revisit a folder directly. Use nav list to see saved names.' }
         listing { 'Start with ls for one directory. Use --tree for branches, --recurse with --depth to limit traversal, or --perms for permissions.' }
         clipboard { 'Copy a file path first, then paste the file in the destination folder.' }
-        move { 'Review the source and destination. A cut waits for a separate paste. -n prevents overwrite and -f can replace files without asking.' }
+        move { 'Review the source and destination. A cut waits for put. Clipboard paste is separate. -n prevents overwrite and -f can replace files without asking.' }
         environment { 'Set values in this shell or load a trusted file. Avoid putting secrets in your history.' }
         jobs { 'Check the job ID and state before waiting for its output.' }
     }
@@ -306,7 +364,7 @@ function Show-PFHelpModule {
         Write-Host ''
         Write-PFLine $group.Heading Heading $View
         foreach ($row in $group.Rows) {
-            if ($Tasks) { Write-PFHelpTaskRow $row $View -Examples:($Key -eq 'projects') }
+            if ($Tasks) { Write-PFHelpTaskRow $row $View -Examples:($Key -eq 'terminal') }
             else { Write-PFPair $row.Name $row.Synopsis 20 $View }
         }
     }
@@ -428,7 +486,7 @@ function Show-PFManual {
             if ($row.Name -eq 'la') { $label='la = -a' }
             if ($row.Name -eq "$root help") { $short+='pwsh-h','pwsh-help' }
             $summary=$row.Synopsis
-            if ($row.Name -in 'git-bd-force','git-next','git-f') { $summary="Warning  $summary" }
+            if ($row.Id -in 'git-bd-force','git-next','git-f') { $summary="Warning  $summary" }
             Write-PFHelpEntry @{Name=$label;Aliases=$short;Synopsis=$summary} 28 $view '    '
             if ($row.Id -eq 'pmx:tree') {
                 Write-PFLine 'Disk, RAM, CPU   pmx tree --storage --memory --cpu' Cyan $view '      ' '      '
@@ -512,6 +570,7 @@ function Show-PFHelpBrowser {
         # The same digest covers preview text and selectable rows. Keep the
         # latter only in this session, and never reuse another preview path.
         if ($refresh -or $script:PFFinderRows.Digest -cne $digest -or $script:PFFinderRows.Path -cne $pvDir) {
+            $searchGap=' '*[Math]::Max(120,[int](Get-PFView).Width)
             $lines=@(foreach ($c in $reg) {
                 if ($c.Id -match '[\p{Cc}\p{Zl}\p{Zp}]') { throw 'Invalid finder ID' }
                 $safe=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($c.Id)))
@@ -532,10 +591,10 @@ function Show-PFHelpBrowser {
                     )
                     [IO.File]::WriteAllText($file,($txt -join "`n")+"`n")
                 }
-                $suffix=if ($c.Search) { " · $($c.Search)" }
+                $suffix=if ($c.Search) { $searchGap+$c.Search }
                 $name=ConvertTo-PFVisibleText $c.Name
-                $description=ConvertTo-PFVisibleText ($c.Synopsis+$suffix)
-                "{0}`t{1}`t{2}`t{3}" -f $name,$description,$file,$c.Id
+                $description=ConvertTo-PFVisibleText $c.Synopsis
+                "{0}`t{1}`t{2}`t{3}`t{4}" -f $name,$description,$file,$c.Id,(ConvertTo-PFVisibleText $suffix)
             })
             if ($refresh) { $digest | Set-Content -LiteralPath $stamp -ErrorAction Stop }
             $script:PFFinderRows=@{Digest=$digest;Path=$pvDir;Lines=$lines}
@@ -545,7 +604,7 @@ function Show-PFHelpBrowser {
     $lines=$script:PFFinderRows.Lines
     try {
         $sel = $lines | fzf `
-            --delimiter "`t" --with-nth "1,2" --nth 1,2 `
+            --delimiter "`t" --with-nth "1,2,5" --no-hscroll `
             --preview "$reader {3}" --preview-window 'down,7,wrap' `
             --reverse --border=rounded --height=80% `
             --prompt="📖 PowerFlow help: " `

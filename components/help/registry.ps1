@@ -45,7 +45,7 @@ $script:PF_HelpSections = @(
     '🔑 YubiKey'
     '🗄️ DISK RECLAIM'
     '🪟 TERMINAL TABS'
-    '🧱 PROJECT GENERATORS'
+
     '⚙️ CONFIGURATION & SETTINGS'
     '🐧 WSL (WINDOWS-ONLY)'
 )
@@ -63,7 +63,7 @@ $script:PF_HelpChapters = @(
     @{ Title = '🎓 LEARN LINUX';    Sections = @('🎓 LEARN LINUX', '🐚 BASH BUILTINS') }
     @{ Title = '🖥️ SYSTEM & DISK';  Sections = @('🖥️ MACHINE HEALTH', '🐳 CONTAINERS', '⚡ PROXMOX VE', '🌐 SSH SERVERS', '🗄️ DISK RECLAIM') }
     @{ Title = '🔑 YubiKey';        Sections = @('🔑 YubiKey') }
-    @{ Title = '⚙️ SETUP & CONFIG'; Sections = @('⚙️ CONFIGURATION & SETTINGS', '🪟 TERMINAL TABS', '🧱 PROJECT GENERATORS', '🐧 WSL (WINDOWS-ONLY)') }
+    @{ Title = '⚙️ SETUP & CONFIG'; Sections = @('⚙️ CONFIGURATION & SETTINGS', '🪟 TERMINAL TABS', '🐧 WSL (WINDOWS-ONLY)') }
 )
 
 <#
@@ -136,4 +136,90 @@ function Get-PFManualEntries {
             $entry | Select-Object *, @{n='Related';e={$related[$entry.Name]}}
         } else { $entry }
     }
+}
+
+# Register a single command target. A multi-word operation belongs to its dispatcher.
+$script:PFTaskBindings=@{}
+if (!$script:PFTaskAliases) { $script:PFTaskAliases=@{} }
+function Register-PFTaskName {
+    param([string]$Name,[string]$Target,[string]$Section,[string]$Synopsis)
+    $existing=Get-Command $Name -ErrorAction SilentlyContinue
+    if ($existing -and ![object]::ReferenceEquals($existing,$script:PFTaskAliases[$Name])) { return }
+    if (!$existing) {
+        if (!$script:PFTaskPath) { $script:PFTaskPath=$env:PATH }
+        Set-Alias -Scope 1 -Name $Name -Value $Target
+        $script:PFTaskAliases[$Name]=$ExecutionContext.SessionState.InvokeCommand.GetCommand($Name,'Alias')
+    }
+    $script:PFTaskBindings[$Name]=$Target
+    Register-PFCommand -Name $Name -Section $Section -Synopsis $Synopsis
+    Register-ArgumentCompleter -Native -CommandName $Name -ScriptBlock {
+        param($word,$ast,$cursor)
+        $command=$ast.GetCommandName()
+        if (!(Test-PFTaskName $command)) { return }
+        $parts=@(foreach ($element in $ast.CommandElements) {
+            if ($element.Extent.EndOffset -le $cursor-$word.Length) { $element.Extent.Text }
+        })
+        Complete-PFHelpTopic ($parts -join ' ') $word -Execution
+    }
+}
+
+function Test-PFTaskName {
+    param([string]$Name)
+    if (!$script:PFTaskBindings -or !$script:PFTaskBindings[$Name]) { return $false }
+    $alias=$ExecutionContext.SessionState.InvokeCommand.GetCommand($Name,'Alias')
+    return ($alias -and [object]::ReferenceEquals($alias,$script:PFTaskAliases[$Name]) -and $alias.Definition -ceq $script:PFTaskBindings[$Name])
+}
+
+function Update-PFTaskBindings {
+    if (!$script:PFTaskBindings.Count) { return }
+    $shadowed=@(Get-Command -Name @($script:PFTaskBindings.Keys) -CommandType Alias,Function,Cmdlet -All -ListImported -ErrorAction Ignore |
+        Where-Object CommandType -ne Alias)
+    $active=foreach ($key in $script:PFTaskBindings.Keys) {
+        if (Test-PFTaskName $key) {
+            if ($key -in $shadowed.Name -or
+                ($script:PFTaskPath -cne $env:PATH -and $ExecutionContext.SessionState.InvokeCommand.GetCommand($key,'Application,ExternalScript'))) {
+                # Only remove the alias if this is still the one installed above.
+                Remove-Alias -Name $key -Scope Script -ErrorAction SilentlyContinue
+                continue
+            }
+            $key
+        }
+    }
+    $script:PFTaskPath=$env:PATH
+    if ($script:PFWslShortcutActive) { Update-PFWslShortcutState }
+    $stamp=$active -join '|'
+    if ($stamp -cne $script:PFTaskStamp) {
+        $script:PFActionCache=$script:PFHelpNavigation=$script:PFFinderRows=$null
+        $script:PFTaskStamp=$stamp
+    }
+}
+
+# A PATH change or a new function may have appeared under our alias
+# since startup. Withdraw it and stop this call rather than retrying it.
+function Test-PFTaskInvocation {
+    param([string]$Name)
+    if (!$script:PFTaskBindings[$Name]) { return $true }
+    Update-PFTaskBindings
+    if (Test-PFTaskName $Name) { return $true }
+    Write-PFFailure "Another command now owns $Name. Check Get-Command $Name before continuing."
+    $false
+}
+
+# PowerShell consumes a bare -- before invoking a function. Use token extents
+# only to restore that argument. Never evaluate the original statement.
+function Get-PFTaskArguments {
+    param($Invocation,[object[]]$Argv)
+    if ($Invocation.Statement -match '(?:^|\s)--(?:\s|$)') {
+        $ast=[Management.Automation.Language.Parser]::ParseInput($Invocation.Statement,[ref]$null,[ref]$null)
+        $elements=$ast.EndBlock.Statements[0].PipelineElements[0].CommandElements
+        for ($i=1; $i -lt $elements.Count; $i++) {
+            if ($elements[$i].Extent.Text -cne '--') { continue }
+            if ($elements.Count -ne $Argv.Count+2) { throw "Pass literal arguments individually or quote '--'." }
+            $list=[Collections.Generic.List[object]]::new()
+            $list.AddRange([object[]]$Argv)
+            $list.Insert($i-1,'--')
+            return ,$list.ToArray()
+        }
+    }
+    return ,$Argv
 }

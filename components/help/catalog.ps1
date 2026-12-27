@@ -16,6 +16,7 @@ function New-PFHelpAction {
 }
 
 function Get-PFHelpBrowserRows {
+    Update-PFTaskBindings
     if ($script:PFActionCache) { return $script:PFActionCache }
     $base=@(Get-PFCommandRegistry)
     $names=@($script:PFShortNames)
@@ -37,7 +38,7 @@ function Get-PFHelpBrowserRows {
         }
     }
     foreach ($entry in $base) {
-        if ($entry.Name -in $names) { continue }
+        if ($entry.Name -in $names -or ($script:PFTaskBindings -and $script:PFTaskBindings[$entry.Name])) { continue }
         if ($entry.Name -eq 'yubi') {
             foreach ($item in Get-PFYubiCatalog) {
                 $record=New-PFHelpAction $item.Name $item.Synopsis -Aliases @($item.Example) -Id $item.Id -Section $item.Section
@@ -66,10 +67,6 @@ function Get-PFHelpBrowserRows {
         }
         if ($entry.Name -eq 'srv') { $row.Example='srv list' }
         if ($entry.Name -eq 'team-room') { $row.Example='team-room list' }
-        if ($entry.Name -eq 'next-t') {
-            $row.Aliases=@()
-            $expanded.Add((New-PFHelpAction 'prev-t' 'Switch to the previous tab or tmux window' -Section $entry.Section))
-        }
         $expanded.Add($row)
         if ($entry.Name -eq 'pmx') {
             # guest abbreviates the guest branch, never the dashboard.
@@ -115,6 +112,7 @@ function Get-PFHelpBrowserRows {
         foreach ($item in Get-PFBindingHelpActions) { $expanded.Add($item) }
     }
     Set-PFHelpTasks $expanded
+    if ($script:PFTaskBindings.Count) { Set-PFActionNames $expanded }
     $script:PFActionCache=$expanded.ToArray()
     return $script:PFActionCache
 }
@@ -229,7 +227,7 @@ function Set-PFHelpTasks {
         PREVIEW='yubi.reset.--dry-run'
         SESSION='srv <name>','dkr shell','pman shell','export','unset','alias','unalias','source','fg','send-keys'
         CHANGE='dkr up','pman up','dkr start','pman start','dkr restart','pman restart','srv add','srv rename','yubi.pin','yubi.setup','yubi.ssh','pc-cap','pc-cap restore','pc-name','team-room start','shutdown cancel','nav roots add','nav --anchor','nav b .','nav cb','nav rb','linux-lessons'
-        WRITE='create-next','release setup','paste-file','mvf','mv-t','rn','mkdir','touch'
+        WRITE='release setup','paste-file','mvf','mv-t','rn','mkdir','touch'
         COPY='copy-file','copy-pwd','git-p'
         LOCAL='git-rb','git-cm','git-c.sb','git-b','git-l','git-stash','git-sh'
         REMOTE='srv info','github stale','github','github org','gh-l','gh-l-org','git-r'
@@ -251,7 +249,7 @@ function Set-PFHelpTasks {
         'yubi.ssh'='Have one FIDO key and compatible SSH tools ready. Follow the private PIN and touch prompts. A local check cannot verify server access.'
         'yubi.reset.--dry-run'='A preview cannot identify every affected account or verify recovery access.'
         'yubi.reset'='Permanent loss of FIDO credentials, including passkeys and hardware-backed SSH access. Verify another sign-in for every account first. Cancel before confirming if unsure. Check yubi status after an uncertain result.'
-        'storage <volume>'='Use a volume name. Only immediate children are listed. Inaccessible files can leave totals incomplete.'
+        'storage <volume>'='Use a volume and a relative folder, or one existing path. Next opens a child and Up returns to its parent. Partial totals exclude unreadable items, links and nested mounts.'
         'installed-apps'='Bare installed-apps opens the browser. Use -o for an overview.'
         'pc-whoami --ram'='Start with the map. Choose huge, large, medium, small or tiny. Use --min instead for a minimum in GiB. A program opens its processes. Stopping one or a group loses unsaved work.'
         'pc-whoami --crashes'='The default is seven days. --export writes evidence to pc-crash-report. Check it for private data before sharing.'
@@ -279,7 +277,6 @@ function Set-PFHelpTasks {
         'release setup'='Offers to write the guide or copy a setup prompt. git-rl -h and git-release -h also open setup. For instructions use release help.'
         'gh-l'='Selecting a repository copies its URL. Check the target before cloning or deleting.'
         'release'='Updates files, commits and pushes a tag. Check the pipeline separately for publication.'
-        'create-next'='Requires Node.js 18+, npm, npx and fzf. Choose an unused project name. Check package.json and .env.example. Keep .env.local and .env.docker private.'
         'nav roots reset'='Replaces saved search locations with defaults. Files stay in place.'
         'nav --anchor'='The folder name becomes a shortcut. Add extra names if needed. Use nav -name to start there.'
         'nav db'='Removes a saved bookmark. Files stay in place.'
@@ -360,6 +357,7 @@ function Get-PFHelpTasks {
 # but is never a completion source. Registration invalidates this alongside the rows.
 function Get-PFHelpNavigation {
     param([switch]$Scoped)
+    Update-PFTaskBindings
     if ($script:PFHelpNavigation -and ($Scoped -or $script:PFHelpNavigation.Parents)) {
         return $script:PFHelpNavigation
     }
@@ -381,7 +379,8 @@ function Get-PFHelpNavigation {
             }
         }
         foreach ($item in $rows) {
-            foreach ($name in @($item.Name)+$item.Aliases) {
+            $shipped=@($item.Hints | Where-Object { $_ -match '^(pfw|powerflow) ' })
+            foreach ($name in @($item.Name)+$item.Aliases+$shipped) {
                 if ($name -and $name -notmatch '[<>\[\]\p{C}]|^=') { [void]$labels.Add($name) }
             }
         }
@@ -403,6 +402,13 @@ function Get-PFHelpNavigation {
                 "lesson $($entry.Value.Brother)"
             }
         })
+        $aliases=@{tab='tabs';file='file-ops';f='file-ops';pc='health';room='team-room';pgit='git';term='terminal'}
+        foreach ($alias in $aliases.Keys) {
+            if ($nav.Modules[$aliases[$alias]]) {
+                $nav.Aliases[$alias]=$aliases[$alias]
+                $extra+=$alias
+            }
+        }
         $nav.Labels=@($nav.Labels+$parents.Key+$extra | Sort-Object -Unique)
         $nav.Parents=$parents
     }
@@ -410,7 +416,7 @@ function Get-PFHelpNavigation {
 }
 
 function Complete-PFHelpTopic {
-    param([string]$Before,[string]$Word)
+    param([string]$Before,[string]$Word,[switch]$Execution)
     $quote=if ($Word -match '^[''"]') { $Word[0] }
     $prefix=$Word.Trim("`"'")
     $prior=$Before.Trim("`"' ") -replace '\s+',' '
@@ -418,6 +424,35 @@ function Complete-PFHelpTopic {
     $parent,$tail=$scope -split ' ',2
     $nav=Get-PFHelpNavigation -Scoped:($null -ne $tail -and ($parent -eq 'pmx' -or $parent -in $script:PFShortNames))
     $parentTopics=$nav.Topics[$parent]
+    if ($null -ne $tail -and ($parent -in 'tab','tabs','file','f','here','pc','terminal','term','shell','room','pgit','nav','git' -or
+        ($parent -in $script:PFShortNames -and $tail -like 'git *'))) {
+        $base=$scope.Substring(0,$scope.LastIndexOf(' ')+1)
+        $probe=$base -replace '^tabs ','tab '
+        if ($script:PFShortNames.Count -and $parent -in $script:PFShortNames) {
+            $probe=$probe -replace '^\S+ ',($script:PFShortNames[0]+' ')
+        }
+        $options=@(foreach ($row in Get-PFHelpBrowserRows) {
+            $terms=@($row.Name)+$row.Aliases
+            if (!$Execution -or $row.Id -notlike 'native-git:*') { $terms+=$row.Hints }
+            foreach ($term in $terms) {
+                if (!$term -or !$term.StartsWith($probe,[StringComparison]::OrdinalIgnoreCase)) { continue }
+                $next=$term.Substring($probe.Length).Split(' ')[0]
+                if ($next -match '^[a-z][a-z0-9-]*$') { $next }
+            }
+        })
+        if (!$Execution -and $base -eq "$parent ") {
+            $options+=@($parentTopics | Where-Object { !$_.Direct } | ForEach-Object Key)
+        }
+        if ($options.Count) {
+            foreach ($item in $options | Sort-Object -Unique) {
+                if (("$base$item").StartsWith($scope,[StringComparison]::OrdinalIgnoreCase)) {
+                    if ($quote) { "$quote$base$item$quote" } else { $item }
+                }
+            }
+            return
+        }
+        if ($Execution) { return }
+    }
     $canonical=$null
     if ($null -ne $tail -and $parent -in $nav.Labels) {
         $canonical=$nav.Aliases[$parent]
@@ -502,10 +537,10 @@ function Get-PFHelpIndex {
         ,@('Development','github','Repositories and access','github stale','GITHUB BROWSER')
         ,@('Development','release','Project releases','release help','RELEASE WORKFLOWS')
         ,@('Development','team-room','Agent rooms and watchers','team-room list','^team-room')
-        ,@('Development','projects','Project templates','create-next','PROJECT GENERATORS')
         ,@('Shell & learning','lesson','Linux command lessons','lesson chmod','LEARN LINUX')
         ,@('Shell & learning','shell','Variables, jobs and history','jobs','BASH BUILTINS')
         ,@('Shell & learning','tabs','Terminal tabs and windows','next-t','TERMINAL TABS')
+        ,@('Shell & learning','terminal','Settings and advanced key sending','send-keys','TERMINAL$')
         ,@('Shell & learning','wsl','Linux on Windows','open-ubuntu','WSL')
     )
     $remaining=[Collections.Generic.List[object]]::new()
@@ -514,6 +549,7 @@ function Get-PFHelpIndex {
         $key=$group[1]
         if (!$key) { continue }
         $members=@(foreach ($row in $remaining) {
+            if ($row.Id -like 'team-room*') { if ($key -eq 'team-room') { $row }; continue }
             if ($row.Id -in 'shutdown','shutdown cancel') { if ($key -eq 'health') { $row }; continue }
             if ($row.Id -in 'which','pwd','grep','less') { if ($key -eq 'shell') { $row }; continue }
             if ($row.Name -like 'team-room*' -and $key -ne 'team-room') { continue }
@@ -521,7 +557,16 @@ function Get-PFHelpIndex {
         })
         if (!$members.Count) { continue }
         foreach ($member in $members) { [void]$remaining.Remove($member) }
-        [pscustomobject]@{Category=$group[0];Key=$key;Title=$group[2];Example=$group[3];Rows=$members}
+        $example=switch ($key) {
+            health { if (Test-PFTaskName pc) { 'pc status' } else { $group[3] } }
+            git { if (Test-PFTaskName pgit) { 'pgit status' } elseif ($prefix) { "$prefix git status" } else { 'git-s' } }
+            'team-room' { if (Test-PFTaskName room) { 'room list' } else { $group[3] } }
+            tabs { if (Test-PFTaskName tab) { 'tab new' } else { $group[3] } }
+            terminal { if (Test-PFTaskName terminal) { 'terminal help' } elseif (Test-PFTaskName term) { 'term help' } else { 'pwsh-h send-keys' } }
+            wsl { if (Test-PFTaskName wslo) { 'wslo' } else { $group[3] } }
+            default { $group[3] }
+        }
+        [pscustomobject]@{Category=$group[0];Key=$key;Title=$group[2];Example=$example;Rows=$members}
     }
     if ($remaining.Count) { [pscustomobject]@{Category='Other';Key='more';Title='Other commands';Example='pwsh-h';Rows=$remaining.ToArray()} }
 }

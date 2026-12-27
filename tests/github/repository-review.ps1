@@ -6,6 +6,7 @@ function Ok([bool]$Condition, [string]$Message) {
     $script:assertions++
 }
 function Register-PFCommand { }
+. (Join-Path $root 'components/shared/terminal.ps1')
 . (Join-Path $root 'components/shared/flags.ps1')
 . (Join-Path $root 'components/shared/outcome.ps1')
 . (Join-Path $root 'platform/linux/adapters/github.ps1')
@@ -78,10 +79,27 @@ function Invoke-RestMethod {
     if ($Method -ne 'GET') { throw 'Unexpected account mutation' }
     $page = [int]([regex]::Match($Uri, '[?&]page=([0-9]+)').Groups[1].Value)
     if ($page -eq $script:pageFailure) { throw 'network secret-test-token' }
-    return @($script:apiRepos | Select-Object -Skip (($page - 1) * 100) -First 100)
+    $data=if ($Uri -match '/user/orgs\?') { $script:apiOrgs } else { $script:apiRepos }
+    $batch=@($data | Select-Object -Skip (($page - 1) * 100) -First 100)
+    if ($script:arrayPage) { return ,$batch }
+    return $batch
 }
 function Test-PFGitHubInteractive { return $script:interactive }
 $script:interactive = $false
+foreach ($script:arrayPage in $false,$true) {
+    foreach ($n in 0,1,3,99,100,101,201) {
+        $script:apiRepos=@(for ($i=1;$i -le $n;$i++) { New-Repo $i "repo-$i" })
+        $script:requests=@()
+        $records=Get-PFGitHubRepositories @{}
+        Ok ($records.Complete -and $records.Repositories.Count -eq $n) "repository count $n, array=$script:arrayPage"
+        Ok ($script:requests.Count -eq [math]::Floor($n/100)+1) "repository requests $n"
+        $script:apiOrgs=@(for ($i=1;$i -le $n;$i++) { [pscustomobject]@{login="org-$i"} })
+        $script:requests=@()
+        $orgs=@(Get-PFGitHubOrganizations @{})
+        Ok ($orgs.Count -eq $n -and $script:requests.Count -eq [math]::Floor($n/100)+1) "organisation paging $n"
+    }
+}
+$script:requests=@()
 $script:apiRepos = @(1..101 | ForEach-Object { New-Repo $_ "project-$_" })
 $fetched = Get-PFGitHubRepositories @{}
 Ok ($fetched.Complete -and $fetched.Repositories.Count -eq 101) 'all repository pages are fetched'
@@ -216,12 +234,58 @@ try {
     function fzf {
         $incoming = @($input)
         $global:LASTEXITCODE = $script:pickerCode
+        $script:lastChoices=$incoming
+        switch ($script:invalidChoice) {
+            multiple { return $incoming }
+            bare { return '11' }
+            forged { return "11`twrong" }
+            unknown { return "999`twrong" }
+        }
         if ($script:pickerCode -eq 0) { return ($incoming | Where-Object { $_ -like "$($script:selectedId)`t*" } | Select-Object -First 1) }
     }
     function Read-Host { param($Prompt) $answer = $script:answers[0]; $script:answers = @($script:answers | Select-Object -Skip 1); return $answer }
     function git { $script:gitCalls += ,@($args); $global:LASTEXITCODE = $script:cloneCode }
     function Open-Url { param($Url) $script:opened += $Url }
     function Copy-ToClipboard { param($Value) $script:copied += $Value }
+    $script:orgForbidden=$true
+    $partialReport=(github org my-team 6>&1) -join ' '
+    Ok ($partialReport -match 'Read-only results' -and !$script:copied.Count -and !$script:gitCalls.Count) 'incomplete organization cannot enter any action'
+    $script:orgForbidden=$false
+    foreach ($script:invalidChoice in 'multiple','bare','forged','unknown') {
+        $null=github 6>&1
+        Ok (!$script:copied.Count -and !$script:opened.Count -and !$script:gitCalls.Count) "blocked $script:invalidChoice before actions"
+    }
+    $script:invalidChoice=''
+    & {
+        $script:apiRepos=@((New-Repo 92 atlas),(New-Repo 93 atlas-api -Pages $true),(New-Repo 94 atlas-app -Pages $null))
+        $script:selectedId='93'
+        function Show-PFGitHubRepositoryAction { param($Model) $script:chosen=$Model.FullName }
+        $report=(github 6>&1) -join ' '
+        Ok ($script:chosen -ceq 'owner/atlas-api' -and $report -match 'Pages on 1.*Off 1.*Unknown 1') 'three similar rows, second immutable key and disjoint counts'
+        foreach ($width in 40,60,80,120) {
+            $model=ConvertTo-PFGitHubRepository (New-Repo 91 ('long-'+'a'*99))
+            $choice=Format-PFGitHubChoice $model ([datetime]::UtcNow) $width
+            Ok ((Get-PFCells $choice) -le $width-6 -and $choice -notmatch '[\r\n\t]') "choice fits $width"
+        }
+        foreach ($bad in 'key','name','owner','url','flag','duplicate','nested') {
+            $item=New-Repo 95 sample
+            $script:apiRepos=@($item)
+            switch ($bad) {
+                key { $item.id=@(95,96) }
+                name { $item.full_name='owner/sample owner/other' }
+                owner { $item.owner.login=@('owner','other') }
+                url { $item.html_url='https://github.com/owner/other' }
+                flag { $item.has_pages=@($true,$false) }
+                duplicate { $script:apiRepos+=New-Repo 95 other }
+                nested { $script:apiRepos=,@($item,$item) }
+            }
+            $script:chosen=''
+            $null=github 6>&1
+            Ok (!$script:chosen) "unsafe $bad never dispatches"
+        }
+    }
+    $script:apiRepos=@($accountSite,$projectSite)
+    $script:selectedId='11'
     $cloneOut = @(github stale 6>&1 | ForEach-Object { "$_" }) -join "`n"
     Ok ($script:gitCalls.Count -eq 1 -and $script:gitCalls[0][1] -eq $projectSite.html_url) 'selected ID clones correct repository'
     Ok ($cloneOut -match 'cloned successfully' -and $cloneOut -notmatch 'Delete repository') 'review clone succeeds without delete menu'

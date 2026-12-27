@@ -12,7 +12,7 @@ function Get-PFTerminalCapabilities { @{Width=80;Color=$false;Unicode=$false;Box
 $expectedTasks=@{
     dkr='logs stores'; pman='logs stores'; yubi='setup ssh reset'; srv=''
     storage='apps big'; health='vitals'; 'team-room'=''; git='branches history rollback'
-    github='token stale'; release='setup'; projects=''; nav='roots anchors bookmarks'
+    github='token stale'; release='setup'; terminal=''; nav='roots anchors bookmarks'
     'file-ops'='listing clipboard move'; lesson='archives disk files network permissions processes text'
     shell='environment jobs'; tabs=''
 }
@@ -48,14 +48,14 @@ foreach ($key in $expectedTasks.Keys) {
 $checks=@{
     'dkr stores'='networks'; 'pman store'='pods'; 'dkr logs'='--tail'; 'pman logs'='--raw'
     'srv'='Ctrl\+D'; 'srv info'='srv <name> info'; 'yubikey reset'='hardware-backed SSH'
-    'health'='shutdown cancel'; 'pc-whoami --ram'='--min'; 'pc-whoami --crashes'='--export'; 's c'='shutdown cancel'; 'health vitals'='pc-whoami --system'
-    'storage apps'='installed-apps'; 'storage big'='disk-big'; 'team-room'='--all'
-    'git branches'='git-bd-force'; 'git rollback'='grba'; 'git history'='clipboard'
+    'health'='shutdown cancel'; 'pc-whoami --ram'='--min'; 'pc-whoami --crashes'='--export'; 's c'='shutdown cancel'; 'health vitals'='pc system'
+    'storage apps'='storage apps browse'; 'storage big'='storage big'; 'team-room'='--all'
+    'git branches'='branch force-delete'; 'git rollback'='rollback push'; 'git history'='clipboard'
     'github token'='GITHUB_TOKEN'; 'github stale'='--older-than'; 'release setup'='git-rl -h'
-    'projects'='Node.js'; 'create-n'='npm'; 'nav roots'='nav roots reset'; 'nav anchors'='--start-repo'
-    'll'='-lh'; 'd-b'='--path'; 'i-a'='--measure'; 'nav bookmarks'='nav b \.'; 'file-ops listing'='-lh'; 'file-ops move'='mv-c'
-    'file-ops clipboard'='paste-file'; 'shell jobs'='fg'; 'shell environment'='source'
-    'tabs'='close-ct'; 'lesson chmod'='DIRECTORY'; 'lesson files'='5 lesson'
+    'nav roots'='nav roots reset'; 'nav anchors'='nav anchors add'
+    'll'='-lh'; 'd-b'='--path'; 'i-a'='--measure'; 'nav bookmarks'='nav b \.'; 'file-ops listing'='-lh'; 'file-ops move'='f cancel'
+    'file-ops clipboard'='f paste'; 'shell jobs'='fg'; 'shell environment'='source'
+    'tabs'='tab close'; 'lesson chmod'='DIRECTORY'; 'lesson files'='5 lesson'
 }
 foreach ($q in $checks.Keys) {
     $out=(Get-HelpText { pfw help $q }) -replace '\s+',' '
@@ -67,7 +67,7 @@ foreach ($legacyForm in 'git-rl -h','git-release -h','git-rl --show-setup-prompt
 }
 if ((Get-HelpText { pfw help dkr stores }) -match '\bpods\b' -or (Get-HelpText { dkr help }) -match '\bpods\b') { throw 'Docker pods' }
 if ((Get-HelpText { pfw help yubi reset }) -match '(?m)^  yubi (setup|status)\s+\(') { throw 'Reset scope' }
-foreach ($aliasPair in @(@('yubikey reset','yubi reset'),@('l files','lesson files'),@('z roots','nav roots'),@('create-n','projects'))) {
+foreach ($aliasPair in @(@('yubikey reset','yubi reset'),@('l files','lesson files'),@('z roots','nav roots'))) {
     if ((Get-HelpText { pfw help $aliasPair[0] }) -cne (Get-HelpText { pfw help $aliasPair[1] })) { throw "Active alias $aliasPair" }
 }
 if ((Get-HelpText { pfw help files }) -cne (Get-HelpText { pfw help lesson files })) { throw 'Lesson filter drift' }

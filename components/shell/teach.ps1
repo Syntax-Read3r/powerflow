@@ -209,3 +209,10 @@ function perms {
 # ── pwsh-h registration ───────────────────────────────────────────────────────
 Register-PFCommand -Name 'perms'         -Section '🎓 LEARN LINUX' -Synopsis 'file permissions with every column labelled' -Example 'perms ward-a'
 Register-PFCommand -Name 'linux-lessons' -Section '🎓 LEARN LINUX' -Synopsis 'how much teaching to show: full · hint · off' -Example 'linux-lessons off'
+
+function Invoke-PFTeach {
+    if (Test-PFTaskInvocation $MyInvocation.InvocationName) { linux-lessons @args }
+}
+if (Get-Command Register-PFTaskName -ErrorAction SilentlyContinue) {
+    Register-PFTaskName teach Invoke-PFTeach '🎓 LEARN LINUX' 'Set the lesson mode to full, hint or off'
+}

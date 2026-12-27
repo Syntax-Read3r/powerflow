@@ -248,3 +248,23 @@ function Get-PFRoomHelpActions {
     New-PFHelpAction 'team-room stop' 'Disarm a room and stop its watchers' 'team-room stop <name> [--all]'
     New-PFHelpAction 'team-room help' 'Read room management options'
 }
+
+function Invoke-PFRoom {
+    if (!(Test-PFTaskInvocation $MyInvocation.InvocationName)) { return }
+    if (!$args.Count -or ($args.Count -eq 1 -and $args[0] -in 'help','-h','--help')) {
+        Show-PFHelpMenu -Topic room -Focused; return
+    }
+    if ($args.Count -eq 1 -and $args[0] -in 'list','ls') { team-room list; return }
+    if ($args[1] -is [string] -and $args[1].Trim() -and $args[1] -notmatch '^-') {
+        if ($args.Count -eq 2 -and $args[0] -eq 'show') {
+            Invoke-PFTeamRoom -Command '' -Name $args[1]; return
+        }
+        if ($args[0] -in 'start','stop' -and ($args.Count -eq 2 -or ($args.Count -eq 3 -and $args[2] -ceq '--all'))) {
+            team-room @args; return
+        }
+    }
+    Write-PFFailure 'Use room list, show <name>, start <name> or stop <name>.'
+}
+if (Get-Command Register-PFTaskName -ErrorAction SilentlyContinue) {
+    Register-PFTaskName room Invoke-PFRoom '🖥️ MACHINE HEALTH' 'List and manage agent rooms'
+}

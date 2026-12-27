@@ -97,7 +97,12 @@ function powerflow-uninstall {
         Write-Host 'Uninstaller missing. Restore a complete verified installation before removal.' -ForegroundColor Red
         return
     }
-    try { & $entry -FromProfile }
+    try {
+        if ($args.Count -or $MyInvocation.ExpectingInput -or $MyInvocation.PipelineLength -gt 1) {
+            throw 'Run the removal command interactively without arguments.'
+        }
+        Invoke-PFVerifiedRemoval -Root $script:PowerFlowRoot -Platform $script:PowerFlowOS
+    }
     catch { Write-Host "Uninstall stopped. $($_.Exception.Message)" -ForegroundColor Red }
 }
 

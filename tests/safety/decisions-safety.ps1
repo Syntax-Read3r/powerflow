@@ -198,7 +198,9 @@ $assertions += 2
 $recovery = Get-Content -LiteralPath (Join-Path $root 'components/core/recovery.ps1') -Raw
 Assert-True ($recovery -notmatch 'Remove-Item') 'recovery must never delete profile files'
 Assert-True ($recovery -match '& pwsh -NoProfile') 'safe mode starts a clean shell'
-Assert-True ($recovery -match '& \$entry -FromProfile') 'delegate removal to the standalone ownership check'
-$assertions += 3
+$removal = Get-Content -LiteralPath (Join-Path $root 'platform/common/powerflow-update.ps1') -Raw
+Assert-True ($recovery -match 'Invoke-PFVerifiedRemoval -Root' -and $recovery -notmatch '& \$entry') 'delegate only through installation verification'
+Assert-True ($removal -match '(?s)Get-PFInstallationInventory.*& \$entry -FromProfile') 'delegate removal to the standalone ownership check'
+$assertions += 4
 
 Write-Host "  DECISIONS safety fixes: $assertions assertions passed" -ForegroundColor Green

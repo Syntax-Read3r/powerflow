@@ -266,3 +266,22 @@ Register-PFCommand -Name 'pwsh-keys' -Section '⚙️ CONFIGURATION & SETTINGS' 
 
 # Bind at load, after the chord table exists. Additive only.
 Set-PFEditingKeys
+
+function Invoke-PFShell {
+    if (!(Test-PFTaskInvocation $MyInvocation.InvocationName)) { return }
+    if (!$args.Count -or ($args.Count -eq 1 -and $args[0] -in '-h','--help','help')) {
+        Show-PFHelpMenu -Topic shell -Focused; return
+    }
+    if ($args[0] -eq 'keys') { Invoke-PowerFlowCommand @args; return }
+    if ($args.Count -eq 1) {
+        switch ($args[0]) {
+            profile { pwsh-profile; return }
+            prompt  { pwsh-starship; return }
+            bash    { if ($script:PowerFlowOS -eq 'linux' -and !$MyInvocation.ExpectingInput -and $MyInvocation.PipelineLength -eq 1) { Invoke-PowerFlowCommand bash; return } }
+        }
+    }
+    Write-PFFailure 'Use shell help to check available commands.'
+}
+if (Get-Command Register-PFTaskName -ErrorAction SilentlyContinue) {
+    Register-PFTaskName shell Invoke-PFShell '🐚 BASH BUILTINS' 'Manage your shell, keys and prompt'
+}

@@ -114,6 +114,19 @@ function Show-PFUpgradeSummary {
                 $key=$row.syntax -replace '\s+',' '
                 if ($known[$key]) { continue }
                 $known[$key]=$true
+                if ($entry.version -eq '5.10.1') {
+                    $command=$row.example.Split(' ')[0]
+                    if ($command -eq 'pfw' -and $prefix) { $row.example=$row.example -replace '^pfw ', "$prefix " }
+                    elseif ($command -eq 'file' -and $script:PFTaskBindings.Count -and !(Test-PFTaskName file) -and (Test-PFTaskName f)) {
+                        $row.example=$row.example -replace '^file ','f '
+                    }
+                    elseif ($command -in 'tab','pc','file','room','shell','terminal','teach','wslo','pfw','github','here' -and
+                        (Test-Path Function:Set-PFActionNames) -and ($command -eq 'pfw' -or
+                        ($command -in 'github','here' -and !$script:PF_CommandRegistry[$command]) -or
+                        ($command -notin 'github','here' -and !(Test-PFTaskName $command)))) {
+                        $row.example=if ($prefix) { "$prefix help $command" } else { "pwsh-h $command" }
+                    }
+                }
                 if ($feature.id -like 'powerflow*') { $row.example=$row.example -replace '\bpfw\b',$prefix }
                 $row
             })

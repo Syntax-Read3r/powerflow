@@ -46,9 +46,9 @@ if ($bindRm) { Set-Alias rm del -Scope Global -Force }
 if ($bindMv) { Set-Alias mv mvf -Scope Global -Force }
 
 # ── Unix-style helpers Windows does not ship ──────────────────────────────────
-Set-Alias grep Select-String -Scope Global -Force   # search text in files
-Set-Alias less more          -Scope Global -Force   # page through content
-Set-Alias pwd  Get-Location  -Scope Global -Force   # print working directory
+foreach ($entry in @{grep='Select-String';less='more';pwd='Get-Location'}.GetEnumerator()) {
+    if (!(Get-Command $entry.Key -ErrorAction SilentlyContinue)) { Set-Alias $entry.Key $entry.Value }
+}
 
 <#
 .SYNOPSIS
@@ -56,9 +56,11 @@ Set-Alias pwd  Get-Location  -Scope Global -Force   # print working directory
 .EXAMPLE
     which git     # Shows path to git executable
 #>
+if (!(Get-Command which -ErrorAction SilentlyContinue)) {
 function which {
     param($cmd)
     Get-Command $cmd | Select-Object -ExpandProperty Definition
+}
 }
 
 # ── pwsh-h registration ───────────────────────────────────────────────────────
@@ -79,7 +81,7 @@ function Get-PFBindingHelpActions {
     foreach ($label in 'which','pwd','grep','less') {
         $text=@{which='Locate a command';pwd='Print the current directory';grep='Search text with Select-String';less='Page through text with more'}
         $target=@{pwd='Get-Location';grep='Select-String';less='more'}
-        if ($label -eq 'which' -or (Get-Alias $label -ErrorAction SilentlyContinue).Definition -eq $target[$label]) {
+        if (($label -eq 'which' -and (Get-Command which).ScriptBlock.File -eq $PSCommandPath) -or (Get-Alias $label -ErrorAction SilentlyContinue).Definition -eq $target[$label]) {
             New-PFHelpAction $label $text[$label] -Platform Windows -Section '📂 ENHANCED FILE OPERATIONS'
         }
     }

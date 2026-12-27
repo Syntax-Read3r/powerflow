@@ -35,8 +35,21 @@ function Test-ProtectedPath {
     return $false
 }
 
+. (Join-Path $PSScriptRoot '../../common/storage-folders.ps1')
+function Get-StorageBoundary {
+    $mounts=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    # Includes bind mounts, even when the underlying filesystem is identical.
+    foreach ($line in [IO.File]::ReadLines('/proc/self/mountinfo')) {
+        $point=$line.Split(' ')[4]
+        $point=[regex]::Replace($point,'\\([0-7]{3})',{param($m) [char][Convert]::ToInt32($m.Groups[1].Value,8)})
+        [void]$mounts.Add($point)
+    }
+    @{Windows=$false;Mounts=$mounts}
+}
+
 function Measure-FolderSize {
-    param([string]$Path)
+    param([string]$Path,[switch]$Detailed,$Boundary)
+    if ($Detailed) { return Measure-PFStorageTree $Path $Boundary }
 
     if (-not $Path -or -not (Test-Path -LiteralPath $Path)) { return 0 }
     try {
@@ -358,6 +371,7 @@ function Resolve-StorageVolume {
     if (-not $hit.Count) { $hit = @($Volumes | Where-Object { $_.Name -ieq $wanted }) }
     if (-not $hit.Count) { $hit = @($Volumes | Where-Object { $_.Label -and $_.Label -ieq $wanted }) }
     if (-not $hit.Count) { $hit = @($Volumes | Where-Object { (Split-Path $_.Name -Leaf) -ieq $wanted }) }
+    if ($hit.Count -gt 1) { throw 'Ambiguous storage selector. Use the exact volume root.' }
     if ($hit.Count) { return $hit[0] }
     return $null
 }
@@ -456,7 +470,7 @@ function Get-StorageNativeCommand {
     switch ($Operation) {
         'report'  { return 'findmnt -J -l -o TARGET,SOURCE,FSTYPE,SIZE,AVAIL; cat /proc/meminfo /proc/swaps; lsblk' }
         'list'    { return 'findmnt -J -l -o TARGET,SOURCE,FSTYPE,SIZE,AVAIL' }
-        'measure' { return "du -sh '$Root'/* 2>/dev/null | sort -h" }
+        'measure' { return "du -shx -- '$($Root.Replace("'","'\''"))'/* 2>/dev/null | sort -h" }
     }
     return ''
 }

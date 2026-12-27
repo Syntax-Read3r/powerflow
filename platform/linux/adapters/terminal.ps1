@@ -49,7 +49,7 @@ function Assert-TerminalSupport {
 function Send-TerminalKeys {
     param([Parameter(Mandatory)][string]$Keys)
     if (-not (Assert-TerminalSupport)) { return }
-    tmux send-keys $Keys 2>$null
+    tmux send-keys -- $Keys 2>$null
 }
 
 # Open a new tmux window running $Shell, starting in $Path.
@@ -105,6 +105,12 @@ function Close-TerminalTabAt {
 
     if (-not (Assert-TerminalSupport)) { return $false }
 
-    tmux kill-window -t $Index 2>$null
+    # Resolve the exact session window index, then target its immutable ID.
+    $target=tmux display-message -p -t ":$Index" '#{window_index} #{window_id}' 2>$null
+    if ($LASTEXITCODE -ne 0 -or "$target" -notmatch "^$Index (@[0-9]+)$") {
+        Write-Host 'Window unavailable. Check the tmux window number.' -ForegroundColor Yellow
+        return $false
+    }
+    tmux kill-window -t $Matches[1] 2>$null
     return ($LASTEXITCODE -eq 0)
 }

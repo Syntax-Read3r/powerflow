@@ -26,7 +26,7 @@ function Test-ActionList {
         if (!$entry.Id -or $index.ContainsKey($entry.Id)) { return $false }
         $index[$entry.Id]=$entry
     }
-    foreach ($label in $expected) { if ($label -notin $Records.Name) { return $false } }
+    foreach ($label in $expected) { if ($label -notin $Records.Name -and $label -notin $Records.Id) { return $false } }
     foreach ($route in Get-PmxCommandInventory) {
         $match=$index["pmx:$($route.Id)"]
         if (!$match -or ($match.Syntax -join ' ') -cne ($route.Syntax -join ' ')) { return $false }
@@ -66,10 +66,10 @@ foreach ($width in 40,60,80,120) {
     function Get-PFTerminalCapabilities { @{Width=$script:measuredWidth;Color=$false;Unicode=$false;Box=$false} }
     $text=Get-HelpText { pfw help }
     if ($text -notmatch '\bNavigation\b' -or $text -notmatch 'Command manual') { throw "Missing manual headings at $width" }
-    if ($text -match '\x1b' -or $text -notmatch 'pmx console --check' -or $text -notmatch 'pfw edit profile') { throw "Manual $width" }
+    if ($text -match '\x1b' -or $text -notmatch 'pmx console --check' -or $text -notmatch 'shell profile') { throw "Manual $width" }
     foreach ($line in $text.Split("`n")) { if ((Get-PFCells $line) -gt $width) { throw "Overflow $width $line" } }
 }
-$legacy=@{'pwsh-profile'='pfw edit profile';'pwsh-keys'='pfw keys';'set-path'='pfw path add'}
+$legacy=@{'pwsh-profile'='shell profile';'pwsh-keys'='shell keys';'set-path'='pc path add'}
 if ($IsLinux) { $legacy['pwsh-autologin']='pfw autostart on' }
 foreach ($name in $legacy.Keys) {
     if ((Get-HelpText { pfw help $name }) -notmatch $legacy[$name]) { throw "Lookup $name" }

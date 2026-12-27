@@ -6,7 +6,7 @@ function Get-PFShortForms {
     @(
         'update', '-u', '--update', 'new', 'check', 'version', '-v',
         'status', 'help', '-h', 'find', 'reminders', 'recovery'
-        'keys','edit','path','system','font','startup'
+        'keys','edit','path','system','font','startup','git','uninstall'
         if ($script:PowerFlowOS -eq 'linux') { 'autostart','bash' }
     )
 }
@@ -17,7 +17,7 @@ function Show-PFShortHelp {
     $view=Get-PFView
     foreach ($spelling in $script:PFShortNames) {
         $line=''
-        foreach ($form in 'update','-u','--update','-v','-h') {
+        foreach ($form in 'update','-u','--update','-v','-h','git','uninstall') {
             $next="$spelling $form"
             if ($line -and $line.Length+3+$next.Length -gt $view.Width) {
                 Write-PFLine $line Command $view
@@ -37,7 +37,9 @@ function Show-PFShortHelp {
         @('help [topic]','Manual (-h)'),
         @('find','Search commands'),
         @('reminders','Update preferences'),
-        @('recovery','Recovery menu')
+        @('recovery','Recovery menu'),
+        @('git <args…>','Run Git or use git ui for interactive helpers'),
+        @('uninstall','Review removal of this installation')
     )) { Write-PFPair "$name $($pair[0])" $pair[1] ($name.Length+14) $view }
 }
 
@@ -71,6 +73,22 @@ function Show-PFOverview {
 function Invoke-PowerFlowCommand {
     $name=$script:PFShortNames[0]
     $piped=$MyInvocation.ExpectingInput -or $MyInvocation.PipelineLength -gt 1
+    if ($args[0] -is [string] -and $args[0] -eq 'git') {
+        try { $tokens=Get-PFTaskArguments $MyInvocation $args }
+        catch { Write-PFFailure $_.Exception.Message; return }
+        $argv=@()
+        if ($tokens.Count -gt 1) { $argv=$tokens[1..($tokens.Count-1)] }
+        if ($MyInvocation.ExpectingInput) { $input | Invoke-PFGit -Argv $argv -Caller $MyInvocation }
+        else { Invoke-PFGit -Argv $argv -Caller $MyInvocation }
+        return
+    }
+    if ($args[0] -is [string] -and $args[0] -eq 'uninstall') {
+        if ($args.Count -ne 1 -or !(Test-PFUpdateInteractive -Piped:$piped)) {
+            Write-PFFailure "Run $name uninstall by itself in an interactive shell."; return
+        }
+        powerflow-uninstall
+        return
+    }
     foreach ($item in $args) {
         if ($null -eq $item -or $item -is [array]) { Write-PFFailure 'Supply one argument at a time.'; return }
     }
@@ -214,6 +232,11 @@ if ($script:PFShortNames.Count) {
             [System.Management.Automation.CompletionResult]::new($keep,'No further help topics','Text','Use the current help topic')
             return
         }
+        if ($parts[0] -eq 'git') {
+            $before=$script:PFShortNames[0]+' '+($parts -join ' ')
+            Complete-PFHelpTopic $before $wordToComplete -Execution
+            return
+        }
         if ($parts[0] -in 'keys','edit','path','system','font','startup','autostart','bash') {
             $prefix=$script:PFShortNames[0]+' '+($parts -join ' ')+' '
             $options=@(foreach ($row in Get-PFPreferenceActions $script:PFShortNames[0]) {
@@ -311,7 +334,7 @@ function Show-PFPreferenceFocus {
     $intro=switch ($Topic) {
         update { "Start with $Root check. It contacts the release service without installing anything." }
         edit { 'Choose the file to open. Review your changes in the editor before saving.' }
-        startup { "Start with $Root startup apps list. Desktop apps start at desktop sign-in." }
+        startup { "Start with $(if (Test-PFTaskName pc) { 'pc startup list' } else { "$Root startup apps list" }). Desktop apps start at desktop sign-in." }
         system { 'Inspect the current setting before changing it. Some changes require administrator rights.' }
     }
     Write-PFLine $intro Body $View
@@ -321,7 +344,7 @@ function Show-PFPreferenceFocus {
     $group=''
     foreach ($row in $page.Rows) {
         if ($Topic -eq 'startup') {
-            $next=if ($row.Name -like '* startup apps*') { 'Desktop apps' } else { 'Bash login and SSH' }
+            $next=if ($row.Id -like '* startup apps*') { 'Desktop apps' } else { 'Bash login and SSH' }
             if ($next -ne $group) { Write-Host ''; Write-PFLine $next Heading $View; $group=$next }
         }
         Write-Host ''

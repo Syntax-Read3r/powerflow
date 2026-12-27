@@ -191,9 +191,14 @@ function Invoke-StartupAction {
     }
 }
 
-Set-Alias startup start-folder
+$startupOwner=Get-Command startup -ErrorAction SilentlyContinue
+$startupAliases=@()
+if (!$startupOwner -or ($startupOwner.CommandType -eq 'Alias' -and $startupOwner.Definition -eq 'start-folder')) {
+    if (!$startupOwner) { Set-Alias startup start-folder }
+    $startupAliases=@('startup')
+}
 
 # ── registration ──────────────────────────────────────────────────────────────
-Register-PFCommand -Name 'start-folder' -Section '⚙️ CONFIGURATION & SETTINGS' -Aliases @('startup') `
+Register-PFCommand -Name 'start-folder' -Section '⚙️ CONFIGURATION & SETTINGS' -Aliases $startupAliases `
     -Synopsis 'manage what runs at login - Enter toggles, ctrl-d deletes' `
     -Example 'start-folder · start-folder list · start-folder add C:\t.exe'

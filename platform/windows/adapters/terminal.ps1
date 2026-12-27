@@ -124,8 +124,7 @@ function Switch-TerminalTab {
 function Close-TerminalTabAt {
     param([Parameter(Mandatory)][int]$Index)
 
-    Send-TerminalKeys "%$Index"
-    Start-Sleep -Milliseconds 100
-    Send-TerminalKeys "^+w"
-    return $true
+    # A sent Alt+number cannot establish which tab received focus.
+    Write-Host "No tab closed. Windows Terminal cannot verify tab $Index. Select it, check your work and close it manually." -ForegroundColor Yellow
+    return $false
 }

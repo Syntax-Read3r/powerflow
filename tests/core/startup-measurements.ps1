@@ -3,7 +3,7 @@
 param(
     [string]$Baseline,
     [ValidateRange(1,100)][int]$Samples=10,
-    [ValidateSet('baseline','eager','proxmox','lessons','templates','team')][string[]]$Trials=@('baseline','eager','proxmox','lessons','templates','team'),
+    [ValidateSet('baseline','eager','proxmox','lessons','team')][string[]]$Trials=@('baseline','eager','proxmox','lessons','team'),
     [string]$ChildRoot,
     [string]$Deferred
 )
@@ -22,9 +22,10 @@ if ($ChildRoot) {
     $watch.Restart()
     if ($Deferred) { . $Deferred }
     foreach ($pass in 'First','Repeat') {
+        $null=Get-PFHelpBrowserRows
+        $null=Complete-PFHelpTopic 'pmx console' '--'
         $null=Get-PmxCommandInventory
         $null=Get-LessonTopics
-        $null=Get-PFProjectTemplates demo
         $null=Format-TeamRoomAge '2020-01-01'
         if ($pass -eq 'First') { $firstMs=$watch.Elapsed.TotalMilliseconds; $watch.Restart() }
         else { $repeatMs=$watch.Elapsed.TotalMilliseconds }
@@ -50,7 +51,6 @@ try {
         $parts=switch ($trial) {
             proxmox { Get-ChildItem "$root/components/proxmox/*.ps1" | Where-Object BaseName -notin 'command','help','shared','guest-catalog','id-catalog','resource-pool-catalog' }
             lessons { Get-Item "$root/components/shell/lessons.ps1" }
-            templates { Get-Item "$root/components/projects/create-next.ps1" }
             team { Get-Item "$root/components/system/team-room.ps1" }
         }
         foreach ($part in $parts) {
@@ -58,7 +58,7 @@ try {
             $move=@($ast.EndBlock.Statements | Where-Object {
                 if ($trial -eq 'lessons') { $_ -is [Management.Automation.Language.AssignmentStatementAst] -and $_.Left.Extent.Text -eq '$script:PF_Lessons' }
                 elseif ($_ -is [Management.Automation.Language.FunctionDefinitionAst]) {
-                    $trial -eq 'proxmox' -or ($trial -eq 'team' -and $_.Name -ne 'team-room') -or $_.Name -eq 'Get-PFProjectTemplates'
+                    $trial -eq 'proxmox' -or ($trial -eq 'team' -and $_.Name -ne 'team-room')
                 }
             })
             if (!$move.Count) { continue }

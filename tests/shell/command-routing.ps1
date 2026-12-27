@@ -31,7 +31,32 @@ Assert-Route (($calls -join ',') -ceq "new pwsh $((Get-Location).Path),go Next,g
     function Test-InTmuxSession { $false }
     function tmux { throw 'No session' }
     Assert-Route (((open-t 3 6>&1) -join ' ') -match 'Not inside a tmux session') 'tmux guidance'
+    function Test-InTmuxSession { $true }
+    function tmux {
+        $calls.Add($args -join ' ')
+        $global:LASTEXITCODE=0
+        if ($args[0] -eq 'display-message') { return $answer }
+        if ($args[0] -eq 'kill-window') { $global:LASTEXITCODE=$outcome }
+    }
+    foreach ($answer in '2 @22','3 @12 extra','3 @bad','') {
+        $calls.Clear()
+        $ok=Close-TerminalTabAt 3 6>$null
+        Assert-Route (!$ok -and $calls.Count -eq 1) 'no close on missing or mismatched tmux target'
+    }
+    $answer='3 @47'
+    foreach ($outcome in 0,1) {
+        $calls.Clear()
+        $ok=Close-TerminalTabAt 3
+        Assert-Route ($ok -eq ($outcome -eq 0) -and $calls.Count -eq 2 -and $calls[0].Contains('-t :3 ') -and $calls[1] -ceq 'kill-window -t @47') 'close by immutable ID once, including disappeared window'
+    }
 }
+if ($IsWindows) { & {
+    . "$root/platform/windows/adapters/terminal.ps1"
+    function Send-TerminalKeys { throw 'Blind keypress' }
+    function Switch-TerminalTab { throw 'No switch before close' }
+    $message=(close-t 3 6>&1) -join ' '
+    Assert-Route ($message -match 'No tab closed' -and $message -match 'manually') 'Windows close declines with manual recovery'
+} }
 & {
     . "$root/platform/linux/adapters/power.ps1"
     function Get-Command { param($Name,$CommandType,$ErrorAction) if ($CommandType -eq 'Application') { @{Source='Invoke-FakePower'} } }

@@ -42,9 +42,39 @@ function Format-PFGitHubRow {
         $visibility, $context, $Activity).TrimEnd()
 }
 
+function Format-PFGitHubChoice {
+    param($Model,[datetime]$Now,[int]$Width,[switch]$Heading)
+    $pages=if ($Heading) { 'Pages' } elseif ($null -eq $Model.PagesEnabled) { 'Unknown' } elseif ($Model.PagesEnabled) { 'On' } else { 'Off' }
+    $date=if ($Heading) { 'Last push' } elseif ($Model.LastPush) { $Model.LastPush.ToString('yyyy-MM-dd') } else { 'Unknown' }
+    $idle=if ($Heading) { 'Idle' } elseif ($Model.LastPush) { "$([Math]::Max(0,[Math]::Floor(($Now-$Model.LastPush).TotalDays)))d" } else { '?' }
+    $access=if ($Heading) { 'Access' } elseif ($null -eq $Model.Repository.private) { 'Unknown' } elseif ($Model.Repository.private) { 'Private' } else { 'Public' }
+    $suffix=''
+    if ($Width -ge 50) { $suffix+='  '+$date.PadRight(10) }
+    if ($Width -ge 66) { $suffix+='  '+$idle.PadLeft(6) }
+    $suffix+='  '+$pages.PadRight(7)
+    if ($Width -ge 76) { $suffix+='  '+$access.PadRight(7) }
+    $name=if ($Heading) { 'Repository' } else { Format-PFGitHubText $Model.FullName }
+    $available=[Math]::Max(4,$Width-6-(Get-PFCells $suffix))
+    if ((Get-PFCells $name) -gt $available) {
+        $label=''
+        $it=[Globalization.StringInfo]::GetTextElementEnumerator($name)
+        while ($it.MoveNext()) {
+            if ((Get-PFCells ($label+$it.Current)) -ge $available) { break }
+            $label+=$it.Current
+        }
+        $name=$label+'…'
+    }
+    $name+' '*($available-(Get-PFCells $name))+$suffix
+}
+
 function Show-PFGitHubDetails {
     param($Model)
     Write-Host "Repository: $(Format-PFGitHubText $Model.FullName)" -ForegroundColor Cyan
+    $created=if ($Model.Created) { $Model.Created.ToString('yyyy-MM-dd') } else { 'Unknown' }
+    $push=if ($Model.LastPush) { $Model.LastPush.ToString('yyyy-MM-dd') } else { 'Unknown' }
+    $access=if ($null -eq $Model.Repository.private) { 'Unknown' } elseif ($Model.Repository.private) { 'Private' } else { 'Public' }
+    Write-Host "Created $created  ·  Last push $push  ·  $access  $($Model.Context)"
+    if ($Model.Activity) { Write-Host $Model.Activity }
     Write-Host "Pages: $($Model.PagesState)" -ForegroundColor DarkGray
     if ($Model.PagesEnabled -eq $true) {
         Write-PFWarning 'Hosts a site — review before retiring this repository.'
@@ -83,6 +113,9 @@ function Show-PFGitHubRepositoryAction {
     }
     if ($Model.PagesUrl) { Write-Host '  6. Open Pages site' -ForegroundColor DarkGray }
     $action = Read-Host 'Choose action (Enter to finish)'
+    if ($action -and ($action -cnotmatch '\A[1-6]\z' -or ($action -eq '6' -and !$Model.PagesUrl))) {
+        Write-PFFailure 'Choose one of the displayed actions.'; return
+    }
     if ($Org) {
         $action = switch ($action) { '2' { '7' }; '3' { '2' }; '4' { '5' }; '5' { '3' }; default { $action } }
     }
@@ -162,14 +195,21 @@ function Show-PFGitHubBrowser {
         return
     }
     $pagesCount = @($models | Where-Object { $_.PagesEnabled -eq $true }).Count
-    $unknownCount = @($models | Where-Object { $_.PagesState -match 'unknown|unavailable' }).Count
+    $unknownCount = @($models | Where-Object { $null -eq $_.PagesEnabled }).Count
     $order = if ($Oldest) { 'oldest last push first' } else { 'newest last push first' }
-    Write-Host "Showing $($models.Count) of $($listing.Total) fetched repositories · $order · $pagesCount Pages-enabled · $unknownCount Pages unknown/unavailable" -ForegroundColor Cyan
-    Write-Host 'Old does not mean redundant. Last push does not measure site traffic or external usage.' -ForegroundColor DarkGray
+    $offCount=$models.Count-$pagesCount-$unknownCount
+    $view=Get-PFView
+    Write-PFHeading 'PowerFlow / GitHub repositories' $view
+    $qualifier=if (!$listing.Complete) { ' so far · incomplete' } else { '' }
+    Write-PFLine "Showing $($models.Count) of $($listing.Total) fetched$qualifier · $order" Heading $view
+    if ($listing.Matching -lt $listing.Total) { Write-PFLine "$($listing.Matching) matched the filters before the display limit." Secondary $view }
+    Write-PFLine "Pages on $pagesCount  ·  Off $offCount  ·  Unknown $unknownCount" Body $view
+    Write-PFLine 'Last push does not measure site traffic or external usage.' Secondary $view
     $now = [datetime]::UtcNow
     $interactive = Test-PFGitHubInteractive
-    $usePicker = $interactive -and [bool](Get-Command fzf -ErrorAction SilentlyContinue)
+    $usePicker = $listing.Complete -and $interactive -and [bool](Get-Command fzf -ErrorAction SilentlyContinue)
     $choices = @()
+    $displayed=@{}
     foreach ($model in $models) {
         $activity = ''
         if (-not $Review -and $usePicker) {
@@ -179,29 +219,47 @@ function Show-PFGitHubBrowser {
             $weekText = if ($null -eq $weekCount) { '?' } else { $weekCount }
             $activity = "commits 24h:$dayText 1w:$weekText"
         }
-        $row = Format-PFGitHubRow -Model $model -Now $now -Activity $activity
-        $choices += "$($model.Key)`t$row"
-        if (-not $usePicker) {
+        if ($usePicker) {
+            $model.Activity=$activity
+            $row=Format-PFGitHubChoice $model $now $view.Width
+            # Keep the full name searchable beyond the display width on narrow terminals.
+            if (!$row.StartsWith($model.FullName,[StringComparison]::Ordinal)) {
+                $row+='        '+$model.FullName
+            }
+            $choice="$($model.Key)`t$row"
+            $choices+=$choice
+            $displayed[$model.Key]=@{Line=$choice;Model=$model}
+        } else {
+            $row=Format-PFGitHubRow -Model $model -Now $now -Activity $activity
             Write-Host $row
             if ($model.PagesUrl) { Write-Host "  Site: $(Format-PFGitHubText $model.PagesUrl)" -ForegroundColor DarkGray }
             if ($model.PagesError) { Write-Host "  Pages details unavailable: $($model.PagesError)" -ForegroundColor Yellow }
         }
     }
+    if (!$listing.Complete) {
+        Write-PFWarning 'Read-only results. Retry with a complete list before choosing a repository.'
+        return
+    }
     if (-not $usePicker) {
         Write-Host 'Use an interactive terminal with fzf to select a repository and clone/open it.' -ForegroundColor DarkGray
         return
     }
-    $selection = $choices | fzf --reverse --border --no-sort --height=25 --delimiter="`t" --with-nth=2.. `
-        --prompt='GitHub repositories: ' --header='Repository | Last push | Idle | Pages | Created / context · Enter: actions · Esc: cancel'
+    $heading=Format-PFGitHubChoice $null $now $view.Width -Heading
+    $style=if ($view.Color) { @('--color=hl:cyan,hl+:cyan,bg+:#123b40,fg+:white,pointer:green,header:blue') } else { @('--no-color') }
+    try {
+        $selection=$choices | fzf --reverse --border --no-sort --height=25 --delimiter="`t" --with-nth=2 --no-hscroll --no-multi --pointer='>' @style `
+            --prompt='Find  ' --header="$heading`nEnter Actions    Esc Cancel"
+    } catch { Write-PFFailure 'Repository picker failed. Check fzf and try again.'; return }
     $pickerExit = $LASTEXITCODE
     if ($pickerExit -eq 130) { Write-PFCancelled; return }
     if ($pickerExit -eq 1) { Write-PFNothingFound 'No repository matched what you typed.'; return }
     if ($pickerExit -ne 0) { Write-PFFailure "Repository picker failed (exit $pickerExit)."; return }
-    if (-not $selection) { Write-PFFailure 'Repository picker returned no selection.'; return }
-    $key = ([string]$selection -split "`t", 2)[0]
-    $selected = @($models | Where-Object { $_.Key -ceq $key })
-    if ($selected.Count -ne 1) { Write-PFFailure 'Could not uniquely resolve the selected repository.'; return }
-    Show-PFGitHubRepositoryAction -Model $selected[0] -Headers $headers -Review:$Review -OrgModels $models -Org $Org
+    if ($selection -isnot [string] -or $selection -notmatch '\A([1-9][0-9]*)\t[^\t\r\n]+\z') {
+        Write-PFFailure 'No repository selected. Select one complete row and try again.'; return
+    }
+    $selected=$displayed[$Matches[1]]
+    if (!$selected -or $selected.Line -cne $selection) { Write-PFFailure 'Could not verify this repository selection.'; return }
+    Show-PFGitHubRepositoryAction -Model $selected.Model -Headers $headers -Review:$Review -OrgModels $models -Org $Org
 }
 
 function Invoke-PFGitHubOrgBrowser {
@@ -215,20 +273,14 @@ function Invoke-PFGitHubOrgBrowser {
         if (-not (Test-PFGitHubInteractive) -or -not (Get-Command fzf -ErrorAction SilentlyContinue)) {
             Write-PFFailure 'Specify an organization in this terminal.' -Hint 'Try github org my-team.'; return
         }
-        $organizations = @(); $page = 1
-        try {
-            do {
-                $batch = @(Invoke-RestMethod -Uri "https://api.github.com/user/orgs?per_page=100&page=$page" -Headers $headers -ErrorAction Stop)
-                $organizations += @($batch | Where-Object { $null -ne $_ }); $page++
-            } while ($batch.Count -eq 100)
-        } catch { Write-PFFailure 'Could not fetch organizations.' -Hint (Get-PFGitHubError $_); return }
+        try { $organizations=@(Get-PFGitHubOrganizations $headers) } catch { Write-PFFailure 'Could not fetch organizations.' -Hint (Get-PFGitHubError $_); return }
         if (-not $organizations.Count) { Write-PFNothingFound 'No organizations found.'; return }
         $selection = $organizations | ForEach-Object { $_.login } | fzf --reverse --height=20 --prompt='Organization: '
         $pickerExit = $LASTEXITCODE
         if ($pickerExit -eq 130) { Write-PFCancelled; return }
         if ($pickerExit -eq 1) { Write-PFNothingFound 'No organization matched.'; return }
         if ($pickerExit -ne 0) { Write-PFFailure "Organization picker failed (exit $pickerExit)."; return }
-        if ($selection -notin $organizations.login) { Write-PFFailure 'Could not resolve the organization.'; return }
+        if ($selection -isnot [string] -or $selection -cnotin $organizations.login) { Write-PFFailure 'Could not resolve the organization.'; return }
         $Org = $selection
     }
     # Organization names also become clone-all destination directory names.

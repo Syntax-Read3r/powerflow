@@ -45,7 +45,7 @@ The behavior checks below apply to the features affected by the release.
 - [ ] **Architecture gate** — the exact CI regex, locally:
   ```powershell
   $forbidden = 'Set-Clipboard|Get-Clipboard|explorer\.exe|\bscoop\b|Start-Process "wt"|WindowsPrincipal|shutdown\.exe|SetEnvironmentVariable|System\.Windows\.Forms|winget|\bpowercfg\b|Get-CimInstance|Get-WinEvent|\$env:(TEMP|USERPROFILE|LOCALAPPDATA|APPDATA|SystemRoot)'
-  Get-ChildItem components -Recurse -Filter *.ps1 | Where-Object Name -ne 'create-next.ps1' |
+  Get-ChildItem components -Recurse -Filter *.ps1 |
       Select-String -Pattern $forbidden | Where-Object { $_.Line -notmatch '^\s*#' }
   ```
   *Incident: the gate caught bash-compat.ps1 calling `SetEnvironmentVariable` before it shipped.*

@@ -76,6 +76,37 @@ function Get-PFNearestName {
 }
 
 function nav {
+    # Only separate tokens opt in. A quoted phrase or scoped search is a query.
+    if ($args.Count -ge 2 -and $args[0] -eq 'bookmark' -and $args[1] -in 'go','save','add','remove','rename') {
+        $verb=$args[1]
+        $n=$args.Count-2
+        if (($verb -eq 'save' -and $n -gt 1) -or ($verb -eq 'rename' -and $n -ne 2) -or
+            ($verb -notin 'save','rename' -and $n -ne 1)) {
+            Write-PFFailure 'Check the bookmark name and arguments. Use nav list to browse.'; return
+        }
+        foreach ($name in @($args | Select-Object -Skip 2)) {
+            if ($name -isnot [string] -or !$name.Trim() -or $name.Trim() -match '^(\.[\\/]*$|-)' -or $name -match '\p{C}') {
+                Write-PFFailure 'Supply a bookmark name. Use nav list to browse.'; return
+            }
+        }
+        if ($verb -eq 'go') { nav b $args[2]; return }
+        Initialize-DefaultBookmarks
+        switch ($verb) {
+            save   {
+                $name=if ($n) { $args[2] } else { Split-Path -Leaf $PWD.Path }
+                Add-Bookmark $name
+            }
+            add    { Add-Bookmark $args[2] }
+            remove { Remove-Bookmark $args[2] }
+            rename { Rename-Bookmark $args[2] $args[3] }
+        }
+        return
+    }
+    if ($args.Count -ge 2 -and $args[0] -in 'anchor','anchors' -and $args[1] -in 'add','a') {
+        if (!$args[2]) { Write-PFFailure 'Use nav anchors add <path> [name] [aliases…]'; return }
+        Add-PFAnchor -Path $args[2] -Name $args[3] -Aliases @($args | Select-Object -Skip 4)
+        return
+    }
     Initialize-DefaultBookmarks
 
     $verbose    = $false

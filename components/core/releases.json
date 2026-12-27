@@ -3,6 +3,135 @@
   "retired": [],
   "releases": [
     {
+      "version": "5.10.1",
+      "previous": "5.9.91",
+      "title": "Clear command names and reliable repository selection",
+      "features": [
+        {
+          "id": "tasks",
+          "title": "Find commands by task",
+          "platform": "Both",
+          "prerequisite": "Use pfw find to look up previous names. Available shortcuts depend on your shell.",
+          "safety": "Breaking change. create-next and create-n were removed. Update scripts that use them. Existing projects and git-next are unchanged.",
+          "help": "pfw help",
+          "commands": [
+            {
+              "id": "tab.new",
+              "syntax": "tab new",
+              "example": "tab new",
+              "description": "Open PowerShell here, previously open-nt"
+            },
+            {
+              "id": "tab.go",
+              "syntax": "tab go",
+              "example": "tab go 3",
+              "description": "Select a tab or tmux window, previously open-t 3"
+            },
+            {
+              "id": "pc.status",
+              "syntax": "pc status",
+              "example": "pc status",
+              "description": "Inspect this machine, previously pc-whoami"
+            },
+            {
+              "id": "storage",
+              "syntax": "storage <volume> [relative-folder]",
+              "example": "storage d SteamLibrary",
+              "description": "Size just the selected folder and show Next and Up"
+            },
+            {
+              "id": "pfw.git",
+              "syntax": "pfw git",
+              "example": "pfw git status",
+              "description": "Run installed Git. Try pgit st when free"
+            },
+            {
+              "id": "pfw.git.ui.status",
+              "syntax": "pfw git ui status",
+              "example": "pfw git ui status",
+              "description": "Open the interactive manager, previously git-s"
+            },
+            {
+              "id": "github",
+              "syntax": "github",
+              "example": "github",
+              "description": "Review repository choices with verified identities"
+            },
+            {
+              "id": "file.copy",
+              "syntax": "file copy",
+              "example": "file copy \"My report.txt\"",
+              "description": "Copy one file path. Use f cp when available"
+            },
+            {
+              "id": "here.copy",
+              "syntax": "here copy",
+              "example": "here copy",
+              "description": "Copy the current folder path"
+            },
+            {
+              "id": "nav.bookmark.save",
+              "syntax": "nav bookmark save",
+              "example": "nav bookmark save demo",
+              "description": "Save the current folder as a bookmark"
+            },
+            {
+              "id": "room.list",
+              "syntax": "room list",
+              "example": "room list",
+              "description": "See the state of agent rooms"
+            },
+            {
+              "id": "storage.apps.browse",
+              "syntax": "storage apps browse",
+              "example": "storage apps browse",
+              "description": "Browse installed apps by size"
+            },
+            {
+              "id": "shell.keys",
+              "syntax": "shell keys",
+              "example": "shell keys",
+              "description": "Check keyboard shortcuts"
+            },
+            {
+              "id": "terminal.font.status",
+              "syntax": "terminal font status",
+              "example": "terminal font status",
+              "description": "Check the current prompt font"
+            },
+            {
+              "id": "teach",
+              "syntax": "teach",
+              "example": "teach",
+              "description": "Check lesson mode"
+            },
+            {
+              "id": "pfw.uninstall",
+              "syntax": "pfw uninstall",
+              "example": "pfw uninstall",
+              "description": "Review removal of a verified installation"
+            }
+          ]
+        },
+        {
+          "id": "terminal.wsl",
+          "title": "Open a Linux profile",
+          "platform": "Windows",
+          "prerequisite": "Requires Windows Terminal and one matching profile.",
+          "safety": "Scripts should use wslo. The optional typed shortcut is off by default.",
+          "help": "pfw help wsl",
+          "commands": [
+            {
+              "id": "open",
+              "syntax": "wslo",
+              "example": "wslo",
+              "description": "Open the default visible Ubuntu profile"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "5.9.91",
       "previous": "5.9.6",
       "title": "Focused help and clearer command results",

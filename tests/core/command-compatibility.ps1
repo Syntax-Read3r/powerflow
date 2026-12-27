@@ -60,6 +60,12 @@ foreach ($iteration in 1,2) {
     $query='pfw help '
     $completion=(TabExpansion2 $query $query.Length).CompletionMatches.CompletionText
     foreach ($case in $cases) {
+        if ($case.behavior -eq 'generator') {
+            foreach ($retired in $case.names) {
+                if ($retired -in $names -or $retired -in $completion -or (Test-Path "Function:$retired")) { throw "Unexpected generator $retired" }
+            }
+            continue
+        }
         foreach ($route in $case.names) {
             if ($case.platform -notin 'Both',$script:PowerFlowOS) {
                 if ($route -in $names) { throw "Wrong platform for $route" }
@@ -71,14 +77,15 @@ foreach ($iteration in 1,2) {
         }
     }
     if ($overview.Name -contains 'gh-l' -or $overview.Name -contains 'git-bd-force' -or
-        $overview.Name -contains 'la' -or $manual -notmatch 'gh-l-org' -or $manual -notmatch 'll = -lh') { throw 'Manual grouping' }
+        $overview.Name -contains 'la' -or $manual -notmatch 'github org' -or $manual -match 'gh-l-org' -or $manual -notmatch 'll = -lh') { throw 'Manual grouping' }
     if (((pwsh-h git-rl 6>&1) -join ' ') -notmatch 'setup') { throw 'Lost setup warning' }
-    if (((pwsh-h pf 6>&1) -join ' ') -notmatch 'paste-file') { throw 'pf must still paste' }
+    if (((pwsh-h pf 6>&1) -join ' ') -notmatch 'f paste') { throw 'pf must still paste' }
     foreach ($external in $untouched) {
         if ((Get-Command $external.Name).Definition -cne $external.Definition) { throw "Shadowed $($external.Name)" }
     }
     Write-Host "$script:PowerFlowOS load $iteration, $($entries.Count) registrations, $($overview.Count) overview entries"
 }
+. "$PSScriptRoot/command-effects.ps1"
 if ($IsWindows) {
     Set-Alias mv Get-Date -Force
     . "$repo/platform/windows/bindings.ps1"
@@ -125,4 +132,19 @@ if ($IsLinux) {
     . "$repo/platform/linux/adapters/perms.ps1"
     if (!$mask -or $mask -ne (Get-Umask)) { throw 'umask changed or native type lost on reload' }
 }
+. "$PSScriptRoot/../shell/tab-routing.ps1"
 . "$PSScriptRoot/help-actions.ps1"
+
+# The precedence of a PowerShell alias can hide a newly added function or
+# application. Check the invocation itself before PowerFlow dispatches.
+function tab { 'external' }
+$blocked=(tab next 6>&1) -join ' '
+if ($blocked -notmatch 'Another command' -or (tab) -cne 'external' -or 'tab new' -in (Get-PFHelpBrowserRows).Name) { throw 'Late function ownership' }
+$extra=New-Item -ItemType Directory -Path 'extra-bin'
+$app=if ($IsWindows) { 'room.exe' } else { 'room' }
+Copy-Item -LiteralPath (Get-Process -Id $PID).Path -Destination (Join-Path $extra.FullName $app)
+$env:PATH=$extra.FullName+[IO.Path]::PathSeparator+$env:PATH
+Update-PFTaskBindings
+if ((Get-Command room).CommandType -ne 'Application' -or 'room list' -in (Get-PFHelpBrowserRows).Name) { throw 'Late native ownership' }
+Set-Alias pc Get-Date -Force
+if ('pc status' -in (Get-PFHelpBrowserRows).Name -or (Get-Alias pc).Definition -ne 'Get-Date') { throw 'Replaced user alias' }

@@ -1,5 +1,5 @@
 {
-  "baseline": "5.9.6",
+  "baseline": "5.9.91",
   "registered": [
     "..", "~", "alias", "archive",
     "back", "bg", "changegroup", "changemode",
@@ -72,7 +72,9 @@
     "zfs verify"
   ],
   "shortcuts": ["pfw update", "pfw new <version>", "pfw new", "pfw check", "pfw version", "pfw status", "pfw help [topic]", "pfw find", "pfw reminders", "pfw recovery"],
-  "reviewedAdditions": [
+  "priorAliases": ["prev-t"],
+  "reviewedAdditions": ["tab new","tab go","pc status","storage <volume> [relative-folder]","pfw git","pfw git ui status","github","file copy","here copy","nav bookmark save","room list","storage apps browse","shell keys","terminal font status","teach","pfw uninstall","wslo"],
+  "publishedTasks": [
     "pfw help git branches",
     "pfw help github token",
     "pfw help release setup",

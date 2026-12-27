@@ -55,7 +55,7 @@ jobs:
           $docs = Join-Path $env:RUNNER_TEMP 'powerflow-package/docs'
           New-Item -ItemType Directory -Path $docs -Force | Out-Null
           Copy-Item -LiteralPath 'docs/git-rl' -Destination $docs -Recurse
-          foreach ($name in 'feature-idrack','feature-pmx','features','git-rl-project-setup',
+          foreach ($name in 'command-names','feature-idrack','feature-pmx','features','git-rl-project-setup',
               'installation','installation-safety','proxmox','proxmox-guest','proxmox-resource-pools',
               'release-help','terminal-views','troubleshooting','yubikey') {
             Copy-Item -LiteralPath "docs/$name.md" -Destination $docs -ErrorAction Stop
@@ -76,10 +76,11 @@ jobs:
                 if ($names -notcontains "platform/$dir/$family.ps1") { throw "Missing $dir/$family.ps1" }
               }
             }
-            foreach ($file in 'components/shared/terminal.ps1','components/proxmox/resource-readings.ps1','docs/terminal-views.md') {
+            foreach ($file in 'components/shared/terminal.ps1','components/proxmox/resource-readings.ps1','docs/terminal-views.md','docs/command-names.md','components/files/command.ps1',
+                'components/git/command.ps1','components/help/names.ps1','components/system/pc.ps1','platform/common/storage-folders.ps1') {
               if ($names -notcontains $file) { throw "Missing $file" }
             }
-            if ($names -match '^docs/(plan|log|agent-memory)/|\.zip$' -or $names -notcontains 'docs/git-rl/README.md') {
+            if ($names -contains 'components/projects/create-next.ps1' -or $names -match '^docs/(plan|log|agent-memory)/|\.zip$' -or $names -notcontains 'docs/git-rl/README.md') {
               throw 'Unexpected distribution contents.'
             }
           } finally { $archive.Dispose() }

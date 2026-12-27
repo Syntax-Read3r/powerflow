@@ -2,6 +2,22 @@
 
 All notable changes to PowerFlow will be documented in this file.
 
+## [5.10.1] - 2026-12-27
+
+### Clear command names and reliable repository selection
+
+- Use `pfw help tab` to find five tab actions. `tab new` opens PowerShell here, `tab go 3` selects a target and `exit` leaves the current shell. Invalid numbers are refused. Windows Terminal users must close tabs manually because the target cannot be verified.
+- Find tasks under `pc`, `file` or `f`, `here`, `nav bookmark`, `room`, `teach`, `shell` and `terminal`. Existing names remain searchable. New names are available only where free.
+- Run Git through `pfw git` or `pgit`. Use `pgit ui status` for the interactive manager. Installed Git aliases take precedence over shorthand. Use native `git` for binary data and redirection.
+- Fix GitHub repository and organisation pagination, separate Pages hosting from build availability and reject incomplete or ambiguous picker selections before any action.
+- Inspect a folder with `storage d SteamLibrary` or `storage /mnt/data Projects/Builds`. Follow Next and Up without leaving the working directory. Browse installed programs with `storage apps browse`.
+- On Windows use `wslo` to request an Ubuntu tab. Use `wslo --shortcut on` to opt in to the typed `wsl open` shortcut where supported.
+- Review verified removal with `pfw uninstall`. Installation ownership, confirmation and separate dependency choices still apply.
+
+### Breaking change
+
+`create-next` and `create-n` have been removed. Update scripts that invoke them. PowerFlow leaves existing projects, credentials, templates outside the retired component and `git-next` maintenance intact.
+
 ## [5.9.91] - 2026-12-27
 
 ### Focused help and clearer command results

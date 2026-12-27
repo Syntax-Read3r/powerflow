@@ -24,9 +24,9 @@ The initial script is executable code. Use the [official release assets](https:/
 4. An interrupted operation may leave `.powerflow-recovery`. New writes stop until it has been reviewed. Compare each `journal.jsonl` entry with the actual destination and numbered `.old`, `.new` and `.undo` files. Restore a complete matching backup or reconcile entries in reverse order using their recorded hashes. Preserve any concurrent edits under separate names. Move the recovery directory to private storage only after verification. Package-manager changes require separate review.
 5. Preserve edits to shipped files before restoring their matching release copies. Customised settings, untracked files and the original profile backup survive removal. A subsequent fresh install will refuse to overwrite an unowned file. Move it to private storage first, then reapply the preferences you want. Recovery option 4 offers a verified reinstall of the loaded release.
 
-## New projects and earlier credentials
+## Earlier projects and credentials
 
-`create-next` writes a blank `.env.example`, ignored `.env.local` and `.env.docker`, and ignore rules for Git and Docker. Set `DATABASE_URL`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` and `NEXTAUTH_SECRET` privately. Use host `db` for the container connection. The generated Compose scripts pass `--env-file .env.docker`. Configure `CI_DATABASE_URL`, `CI_POSTGRES_DB`, `CI_POSTGRES_USER` and `CI_POSTGRES_PASSWORD` as repository secrets for a disposable CI database.
+PowerFlow v5.10.1 removes `create-next` and `create-n`. Review scripts that call them before upgrading. There is no replacement generator. If a modified or unverified definition survives a reload, save your work and open a clean shell. For recovery use a complete verified prior distribution.
 
 Existing projects stay unchanged. Privately review their generated configuration, tracked files, history and CI output. If real credentials were shared, revoke or rotate them, update the private configuration and follow your repository's incident procedure. Avoid pasting values into issues, logs or commits.
 

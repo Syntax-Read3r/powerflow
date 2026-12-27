@@ -112,11 +112,11 @@ jobs:
             '```',
             "",
             "> Linux keeps the GNU coreutils intact — ``rm``/``mv``/``cp``/``cat`` are untouched.",
-            "> PowerFlow's own versions are ``del`` and ``mvf``.",
+            "> Use ``f delete`` and ``f move`` when available. The earlier ``del`` and ``mvf`` also work.",
             "",
             "**Uninstall (either platform):**",
             '```',
-            "powerflow-uninstall          # from inside PowerFlow",
+            "pfw uninstall                # review removal from inside PowerFlow",
             "bash install.sh --uninstall  # from a Linux terminal",
             '```'
           ) -join "`n"
