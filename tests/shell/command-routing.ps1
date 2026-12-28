@@ -52,6 +52,57 @@ Assert-Route (($calls -join ',') -ceq "new pwsh $((Get-Location).Path),go Next,g
 }
 if ($IsWindows) { & {
     . "$root/platform/windows/adapters/terminal.ps1"
+    function Test-PFTaskInvocation { $true }
+    function Send-TerminalKeys { param($Keys) $calls.Add("keys $Keys") }
+    function Get-Command {
+        param($Name,$CommandType,$ErrorAction)
+        if ($present -and $Name -eq 'wt.exe' -and $CommandType -eq 'Application') {
+            [pscustomobject]@{ Source='Invoke-TestWindowsTerminal' }
+        }
+    }
+    function Invoke-TestWindowsTerminal {
+        $calls.Add("wt $args")
+        if ($failLaunch) { throw 'Launch failed' }
+        $global:LASTEXITCODE=$code
+        'native output'
+    }
+    $savedSession=$env:WT_SESSION
+    $savedExit=$global:LASTEXITCODE
+    try {
+        $env:WT_SESSION='test-session'
+        $present=$true
+        $failLaunch=$false
+        $code=0
+        $calls.Clear()
+        $reply=(Invoke-PFTab go 2 6>&1) -join ' '
+        Assert-Route ($reply -match 'Requested switch to tab 2' -and $calls.Count -eq 1 -and $calls[0] -ceq 'wt -w 0 focus-tab -t 1') 'Windows tab go 2 targets the second tab without keystrokes'
+        $calls.Clear()
+        Invoke-PFTab go 1 6>$null
+        open-t 9 6>$null
+        Invoke-PFTab next 6>$null
+        Invoke-PFTab prev 6>$null
+        Assert-Route (($calls -join '|') -ceq 'wt -w 0 focus-tab -t 0|wt -w 0 focus-tab -t 8|keys ^{TAB}|keys ^+{TAB}') 'one-based boundaries, legacy route and adjacent navigation'
+        foreach ($failLaunch in $false,$true) {
+            $calls.Clear()
+            $code=1
+            $reply=(Invoke-PFTab go 2 6>&1) -join ' '
+            Assert-Route ($reply -notmatch 'Requested switch' -and $reply -match 'Windows Terminal' -and $calls.Count -eq 1) 'failed launch or nonzero result never reports a switch request'
+        }
+        $calls.Clear()
+        $present=$false
+        $reply=(open-t 2 6>&1) -join ' '
+        Assert-Route ($reply -match 'wt.exe' -and $reply -notmatch 'Requested switch') 'missing launcher guidance'
+        $present=$true
+        $env:WT_SESSION=$null
+        $reply=(Invoke-PFTab go 2 6>&1) -join ' '
+        Assert-Route ($reply -match 'Windows Terminal' -and $reply -notmatch 'Requested switch' -and !$calls.Count) 'outside Windows Terminal never opens another window'
+    } finally {
+        $env:WT_SESSION=$savedSession
+        $global:LASTEXITCODE=$savedExit
+    }
+} }
+if ($IsWindows) { & {
+    . "$root/platform/windows/adapters/terminal.ps1"
     function Send-TerminalKeys { throw 'Blind keypress' }
     function Switch-TerminalTab { throw 'No switch before close' }
     $message=(close-t 3 6>&1) -join ' '

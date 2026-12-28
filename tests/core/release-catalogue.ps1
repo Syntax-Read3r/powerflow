@@ -17,17 +17,12 @@ $parsed=@(Get-PFReleaseCatalogue)
 Assert-Core ($parsed.Count -eq $data.releases.Count -and $parsed.Count -gt 0) 'all entries valid, unique and renderable'
 $latest=$parsed | Sort-Object { [version]$_.version } -Descending | Select-Object -First 1
 $required=if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME -replace '^v','' } else { Get-PFSettingsVersion $repo }
-# During development only, verify the pending catalogue against the exact
-# previous settings and the explicit unreleased entry. Tag checks stay exact.
-if ($env:GITHUB_REF_TYPE -ne 'tag' -and $required -ceq '5.9.91' -and $latest.version -ceq '5.10.1' -and
-    $latest.previous -ceq $required -and (Get-Content "$repo/CHANGELOG.md" -Raw) -match '(?m)^## \[5\.10\.1\] - Unreleased') {
-    Assert-Core ($required -in $parsed.version) 'installed version still covered'
-} else { Assert-Core ($latest.version -ceq $required) "catalogue covers v$required" }
+Assert-Core ($latest.version -ceq $required) "catalogue covers v$required"
 $bindings=@('tab','pc','terminal','term','shell','room','teach','wslo','file','f','pgit')
 $top+=$bindings
-Assert-Core ('create-next' -in $fixture.registered -and 'create-next' -notin $top) 'only approved project generator is retired'
+Assert-Core ('create-next' -notin $fixture.registered -and 'create-next' -notin $top) 'only approved project generator is retired'
 foreach ($prior in $fixture.registered) {
-    if ($prior -ne 'create-next') { Assert-Core ($prior -in $top) "retained public command $prior" }
+    Assert-Core ($prior -in $top) "retained public command $prior"
 }
 Assert-Core ($fixture.baseline -ceq $latest.previous) 'roll the fixture forward to the previous release'
 Assert-Core ($top -contains 'pfw' -and $top -contains 'pmx') 'both command families registered'
@@ -67,7 +62,7 @@ foreach ($release in $parsed) {
             $family=($route -split ' ')[0]
             Assert-Core ($family -in $top -and ($example -split ' ')[0] -eq $family) "implemented family $route"
             if ($release.version -eq '5.10.1') {
-                Assert-Core ($route -cin $fixture.reviewedAdditions -and $example.StartsWith(($route -split ' <')[0])) "reviewed task $route"
+                Assert-Core ($route -cin $fixture.publishedTaskForms -and $example.StartsWith(($route -split ' <')[0])) "reviewed task $route"
             } elseif ($release.version -eq '5.9.6' -and $family -eq 'pfw') {
                 $entry=$allPreferences | Where-Object { $_.Syntax -ceq $route -or $_.Name -ceq $route } | Select-Object -First 1
                 Assert-Core ($entry -and ($example -ceq $entry.Name -or $example.StartsWith($entry.Name+' '))) "implemented preference $route"

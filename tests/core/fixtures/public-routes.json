@@ -1,10 +1,10 @@
 {
-  "baseline": "5.9.91",
+  "baseline": "5.10.1",
   "registered": [
     "..", "~", "alias", "archive",
     "back", "bg", "changegroup", "changemode",
     "changeowner", "close-ct", "close-t", "clr",
-    "copy-file", "copy-pwd", "create-next", "defaultmode",
+    "copy-file", "copy-pwd", "defaultmode",
     "del", "dirsize", "disk-big", "diskfree",
     "dkr", "dkr down", "dkr logs", "dkr restart",
     "dkr shell", "dkr start", "dkr stop", "dkr stores",
@@ -27,7 +27,7 @@
     "pc-cap", "pc-name", "pc-whoami", "pc-whoami --system",
     "perms", "pman", "pman down", "pman logs",
     "pman restart", "pman shell", "pman start", "pman stop",
-    "pfw", "pman stores", "pman up", "pmx", "powerflow-uninstall",
+    "pfw", "pman stores", "pman up", "pmx", "powerflow-uninstall", "prev-t",
     "powerflow-update", "powerflow-version", "pwsh-autologin", "pwsh-config",
     "pwsh-exit", "pwsh-font", "pwsh-h", "pwsh-keys",
     "pwsh-profile", "pwsh-recovery", "pwsh-reminders", "pwsh-settings",
@@ -71,9 +71,10 @@
     "zfs apply", "zfs candidates", "zfs plan", "zfs status",
     "zfs verify"
   ],
-  "shortcuts": ["pfw update", "pfw new <version>", "pfw new", "pfw check", "pfw version", "pfw status", "pfw help [topic]", "pfw find", "pfw reminders", "pfw recovery"],
-  "priorAliases": ["prev-t"],
-  "reviewedAdditions": ["tab new","tab go","pc status","storage <volume> [relative-folder]","pfw git","pfw git ui status","github","file copy","here copy","nav bookmark save","room list","storage apps browse","shell keys","terminal font status","teach","pfw uninstall","wslo"],
+  "shortcuts": ["pfw update", "pfw new <version>", "pfw new", "pfw check", "pfw version", "pfw status", "pfw help [topic]", "pfw find", "pfw reminders", "pfw recovery", "pfw git", "pfw uninstall"],
+  "priorAliases": [],
+  "reviewedAdditions": [],
+  "publishedTaskForms": ["tab new","tab go","pc status","storage <volume> [relative-folder]","pfw git","pfw git ui status","github","file copy","here copy","nav bookmark save","room list","storage apps browse","shell keys","terminal font status","teach","pfw uninstall","wslo"],
   "publishedTasks": [
     "pfw help git branches",
     "pfw help github token",

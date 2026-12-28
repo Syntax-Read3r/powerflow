@@ -116,15 +116,36 @@ function Switch-TerminalTab {
     if ($Direction -eq 'Next') { Send-TerminalKeys "^{TAB}";  return $true }
     if ($Direction -eq 'Prev') { Send-TerminalKeys "^+{TAB}"; return $true }
 
-    Send-TerminalKeys "%$Index"   # Alt+N
-    return $true
+    # PowerFlow numbers tabs from 1. Windows Terminal's focus-tab uses
+    # zero-based positions in the most recently active window (-w 0).
+    if ($Index -lt 1 -or $Index -gt 9) {
+        Write-Host 'Choose a tab number from 1 to 9.' -ForegroundColor Yellow
+        return $false
+    }
+    if (!$env:WT_SESSION) {
+        Write-Host 'Run this command inside Windows Terminal in the window you want to switch.' -ForegroundColor Yellow
+        return $false
+    }
+    $wt = Get-Command wt.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (!$wt) {
+        Write-Host 'Enable the wt.exe app execution alias for Windows Terminal, then try again.' -ForegroundColor Yellow
+        return $false
+    }
+    try {
+        $ErrorActionPreference = 'Stop'
+        & $wt.Source -w 0 focus-tab -t ($Index - 1) | Out-Null
+        if ($LASTEXITCODE -eq 0) { return $true }
+    } catch {
+        # Launch errors and rejected requests have the same recovery path.
+    }
+    Write-Host "Windows Terminal could not process the switch to tab $Index. Select it manually and check that Windows Terminal is up to date." -ForegroundColor Yellow
+    return $false
 }
 
-# Switch to tab $Index, then close it.
 function Close-TerminalTabAt {
     param([Parameter(Mandatory)][int]$Index)
 
-    # A sent Alt+number cannot establish which tab received focus.
+    # A successful focus request does not establish which tab received focus.
     Write-Host "No tab closed. Windows Terminal cannot verify tab $Index. Select it, check your work and close it manually." -ForegroundColor Yellow
     return $false
 }

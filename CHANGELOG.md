@@ -2,6 +2,14 @@
 
 All notable changes to PowerFlow will be documented in this file.
 
+## [5.10.2] - 2026-12-28
+
+### Fix numbered tab switching in Windows Terminal
+
+- `tab go 2` and `open-t 2` now request the second tab directly from Windows Terminal. Numbered navigation no longer depends on an Alt+number shortcut.
+- Use numbers 1 through 9 in the most recently active Terminal window. If the launcher is missing or rejects a request, PowerFlow explains what to check. An accepted request cannot confirm that the tab exists or received focus.
+- `tab new`, `tab next`, `tab prev` and Linux tmux navigation keep their existing behaviour. On Windows, select the intended tab and close it manually.
+
 ## [5.10.1] - 2026-12-27
 
 ### Clear command names and reliable repository selection

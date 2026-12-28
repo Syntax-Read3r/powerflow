@@ -904,7 +904,7 @@ Run `tmux` first if the command reports that there are no windows to manage.
 | --- | --- |
 | `tab new` / `tab new bash` | Request a new shell in this folder |
 | `tab next` / `tab prev` | Request the adjacent tab |
-| `tab go 3` | Select index 3. A Windows switch request cannot verify focus |
+| `tab go 3` | Select the third tab in the last active Windows Terminal window, or tmux window index 3 |
 | `tab close 3` | Close a verified tmux window. On Windows, select it, save work and close manually |
 | `exit` | Leave this shell. This may disconnect SSH |
 | `terminal send <keys>` | Send keys to the focused terminal. Check focus and never send secrets |

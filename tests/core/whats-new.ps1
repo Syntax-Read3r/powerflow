@@ -36,6 +36,7 @@ Assert-Core ($focused -match 'pfw help git branches' -and $focused -match 'pfw h
 $summary=Get-CoreOutput { Show-PFUpgradeSummary -From 5.9.6 -To 5.9.91 -Automatic }
 Assert-Core ($summary -match '25 more examples .*all 31' -and $summary -notmatch 'pfw help lesson files') 'focused guides respect the startup limit'
 $data=Get-Content -Raw -LiteralPath (Join-Path $repo 'components/core/releases.json') | ConvertFrom-Json
+Assert-Core ((Get-CoreOutput { pfw new 5.10.2 }) -match 'Fixes and improvements') 'tab navigation patch is available offline'
 Assert-Core ((Get-CoreOutput { pfw new 5.9.5 }) -match 'Fixes and improvements') 'current patch is available offline'
 $feature=($data.releases | Where-Object version -eq '5.9.2').features[0]
 Assert-Core ((Get-CoreOutput { pfw new 5.9.3 }) -match 'Fixes and improvements') 'maintenance release remains available offline'
@@ -43,7 +44,7 @@ $feature.commands[0].description="`e[31mred`e[0m`n`u{202e}text"
 $feature.commands[0].example='$(pmx console) ; pmx'
 $feature.commands[1].syntax='pfw    update'
 $data.retired=@('powerflow.recovery')
-$data.releases+=@{version='5.11.80';previous='5.10.1';title='Maintenance';fixesOnly=$true;features=@()}
+$data.releases+=@{version='5.11.80';previous='5.10.2';title='Maintenance';fixesOnly=$true;features=@()}
 $source=@{json=($data | ConvertTo-Json -Depth 10)}
 function Get-Content { $source.json }
 $unsafe=Get-CoreOutput { pfw new 5.9.2 }

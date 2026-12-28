@@ -19,7 +19,7 @@ PowerFlow offers new names only where free. Use `powerflow` if `pfw` belongs to 
 | Clear the display | `clear` | `clr` |
 | Send keys to the focused terminal | `terminal send <keys>`, `term send <keys>` | `send-keys` |
 
-Indices must be single whole numbers from 1 to 9. On Linux use an active tmux session and its actual window indices. On Windows, switching is a request. Windows Terminal cannot prove which tab has focus. Select the intended tab, check your work, save it and close it manually. Both numbered close commands decline there. Leaving a remote shell can disconnect SSH. Check focus before sending keys and never send secrets.
+Indices must be single whole numbers from 1 to 9. On Linux use an active tmux session and its actual window indices. On Windows, run `tab go 2` inside Windows Terminal to request the second tab in its most recently active window. Numbered switches use `wt.exe` and count from 1. Windows Terminal cannot prove which tab has focus. Select the intended tab, check your work, save it and close it manually. Both numbered close commands decline there. Leaving a remote shell can disconnect SSH. Check focus before sending keys and never send secrets.
 
 On Windows, `wslo` requests the unique visible Ubuntu profile. Use `wslo "Demo Linux"` for an exact profile name. Run the displayed directory command in the new tab if needed. `open-ubuntu` and `open-wsl-simple` remain available.
 
