@@ -259,7 +259,7 @@ function Show-PFMachineHealth {
     # interface (NVMe/SATA/USB) and, for a spinning disk, its RPM are what actually separate
     # a modern M.2 from an old 2.5" SATA; Windows leaves the form-factor field blank, so an
     # inferred size is shown only where the bus makes it certain.
-    foreach ($d in @($m.Disks)) {
+    foreach ($d in $m.Disks) {
         # Form factor first, so it reads as hardware: "M.2 NVMe SSD", "SATA HDD 7200rpm".
         $spec = @()
         if ($d.FormFactor)            { $spec += $d.FormFactor }
@@ -293,10 +293,10 @@ function Show-PFMachineHealth {
     # declared connectors are what physically exist, not what is currently enabled.
     $sl = $m.Slots
     if ($sl -and $sl.Supported) {
-        $storage = @()
-        if ($sl.M2Total)   { $storage += "M.2 $($sl.M2Total - $sl.M2Used) of $($sl.M2Total) free" }
-        if ($sl.SataTotal) { $storage += "SATA $($sl.SataTotal - $sl.SataUsed) of $($sl.SataTotal) free" }
-        if ($storage) { Write-HealthRow 'Ports' ($storage -join ' · ') }
+        $ports = @()
+        if ($sl.M2Total)   { $ports += "M.2 $($sl.M2Total - $sl.M2Used) of $($sl.M2Total) free" }
+        if ($sl.SataTotal) { $ports += "SATA $($sl.SataTotal - $sl.SataUsed) of $($sl.SataTotal) free" }
+        if ($ports) { Write-HealthRow 'Ports' ($ports -join ' · ') }
 
         $exp = @()
         if ($sl.PcieTotal) { $exp += "PCIe $($sl.PcieFree) of $($sl.PcieTotal) free" }

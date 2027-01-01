@@ -2,6 +2,13 @@
 
 All notable changes to PowerFlow will be documented in this file.
 
+## [5.10.3] - Unreleased
+
+### Restore the full machine health report
+
+- `pc status` and `pc-whoami` now finish the report on machines that expose motherboard slot information. You can see the firmware, uptime, power and stability sections after the drive list.
+- On Linux, ZFS virtual volumes (`zd` followed by digits) no longer appear as physical SSDs. Separate drives with the same model still get their own rows.
+
 ## [5.10.2] - 2026-12-28
 
 ### Fix numbered tab switching in Windows Terminal

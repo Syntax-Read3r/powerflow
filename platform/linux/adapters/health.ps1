@@ -235,9 +235,8 @@ function Get-MemoryInfo {
 
 # Physical drives via lsblk — no root needed, unlike the SMBIOS-based memory detail.
 #
-#   ROTA (rotational)  1 = spinning platter (HDD), 0 = solid state. This is the kernel's own
-#                      answer, straight from /sys/block/*/queue/rotational — the exact
-#                      equivalent of Windows' MediaType, and just as authoritative.
+#   ROTA (rotational)  1 = spinning, 0 = nonrotational. Exclude known virtual devices
+#                      before using this hint to classify physical media.
 #   TRAN (transport)   nvme / sata / usb — the interface, which with ROTA is what really
 #                      separates a modern M.2 from an old 2.5" SATA drive.
 #   -b -P              bytes, and KEY="value" output that parses without column guessing.
@@ -273,7 +272,9 @@ function Get-DiskInfo {
     $out = foreach ($d in $disks) {
         # Skip things that are not real drives: loopbacks, ram disks, optical, device-mapper.
         if ($d.NAME -match '^(loop|ram|sr|dm-|zram)') { continue }
-        # …and skip zero-size block devices. Hypervisors and card readers expose empty
+        # lsblk also reports ZFS volumes as disks, regardless of their backing media.
+        if ($d.NAME -match '^zd\d+$') { continue }
+        # Skip zero-size block devices. Hypervisors and card readers expose empty
         # placeholder devices (a container showed "Virtual Disk · 0 GB"); a drive that holds
         # nothing is not a drive worth a row.
         if (-not ("$($d.SIZE)" -match '^\d+$') -or [int64]$d.SIZE -le 0) { continue }

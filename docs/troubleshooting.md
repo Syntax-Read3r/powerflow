@@ -33,6 +33,14 @@ $DebugPreference = "Continue"
 
 ---
 
+## 🖥️ Machine Health
+
+### `pc status` stops after the disk list
+
+If the error mentions `System.Object[]` and `SwitchParameter`, PowerFlow may be trying to store motherboard port details in the `--storage` switch. The error can point to `flags.ps1` because it calls the dashboard. The error alone does not indicate a disk fault.
+
+With the fix installed, reopen PowerShell and run `pc status`. Check that the report reaches **POWER** and **STABILITY**. On Linux, the physical disk rows omit ZFS virtual volumes such as `zd7`. Drives of the same model can still appear more than once. Use `storage report` to inspect the storage layout separately.
+
 ## 🚫 Installation Issues
 
 ### ❌ "Execution Policy" Error

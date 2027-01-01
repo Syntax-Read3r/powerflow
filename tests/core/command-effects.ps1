@@ -58,6 +58,50 @@
         if (@($r.Hints | Group-Object | Where-Object Count -gt 1).Count) { throw "Duplicate hint $($r.Id)" }
     }
 }
+# Exercise the dashboard before the routing-only recorder replaces pc-whoami.
+& {
+    function Get-PFTerminalCapabilities { @{ Width=100; Color=$false; Unicode=$false } }
+    function Get-PowerSnapshot { @{ Supported=$false; Note='no power data' } }
+    function Get-FirmwareInfo { @{ Supported=$true; BiosVersion='TestFirmware' } }
+    function Get-StabilityEvents { param($Days) @{ Supported=$false; Days=$Days; Notes=@('no event data') } }
+    function Get-CpuCapRecord {}
+    function Show-StorageReport { 'storage delegate' }
+    $machine=@{
+        CpuName='Test CPU'; Cores=2; Threads=4; RamGB=4; Gpus=@(); Uptime=[timespan]::FromHours(26)
+        Slots=@{ Supported=$true; M2Total=2; M2Used=1; SataTotal=4; SataUsed=2; MemTotal=4; MemUsed=2 }
+        Disks=@(@{ Name='Test drive'; SizeBytes=16GB; Media='SSD'; Healthy=$true })
+    }
+    function Get-MachineInfo { $machine }
+    if ($IsLinux) {
+        function lsblk {
+            'NAME="zd7" TYPE="disk" SIZE="1073741824" ROTA="0" MODEL=""'
+            'NAME="zd123" TYPE="disk" SIZE="4294967296" ROTA="1" MODEL="Volume"'
+            'NAME="sda" TYPE="disk" SIZE="21474836480" ROTA="1" MODEL="Twin" TRAN="sata"'
+            'NAME="sdb" TYPE="disk" SIZE="21474836480" ROTA="1" MODEL="Twin" TRAN="sata"'
+            'NAME="vda" TYPE="disk" SIZE="1073741824" ROTA="0" MODEL=""'
+        }
+        $machine.Disks=@(Get-DiskInfo)
+        if (($machine.Disks.Id -join ',') -ne 'sda,sdb,vda' -or $machine.Disks[2].Media -ne 'SSD') {
+            throw 'Keep identical physical drives and guest disks, exclude ZFS volumes'
+        }
+    }
+
+    foreach ($call in @({ pc status }, { pc-whoami }, { pc status --educate })) {
+        $text=(& $call 6>&1) -join ' '
+        if ($text -notmatch 'Disk.*Ports.*M\.2 1 of 2 free.*SATA 2 of 4 free.*Slots.*RAM 2 of 4 slots free.*TestFirmware.*1d 2h.*POWER.*STABILITY.*no event data') {
+            throw "Incomplete dashboard for $call"
+        }
+    }
+    $machine.Disks=$null
+    foreach ($supported in $true,$false) {
+        $machine.Slots=@{ Supported=$supported; PcieTotal=3; PcieFree=1 }
+        $text=(pc status 6>&1) -join ' '
+        if ($text -match 'Disk|drive reports|Ports' -or ($text -match 'PCIe 1 of 3 free') -ne $supported -or $text -notmatch 'STABILITY') {
+            throw "Empty drive inventory or optional slots failed for Supported=$supported"
+        }
+    }
+    if (((pc-whoami --storage 6>&1) -join ' ') -ne 'storage delegate') { throw 'Lost storage report delegation' }
+}
 & {
     $events=[Collections.Generic.List[string]]::new()
     function pc-whoami { $events.Add("health $args") }
