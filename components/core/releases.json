@@ -3,6 +3,13 @@
   "retired": [],
   "releases": [
     {
+      "version": "5.10.3",
+      "previous": "5.10.2",
+      "title": "Restore the full machine health report",
+      "fixesOnly": true,
+      "features": []
+    },
+    {
       "version": "5.10.2",
       "previous": "5.10.1",
       "title": "Numbered tab switching in Windows Terminal",

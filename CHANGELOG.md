@@ -2,7 +2,7 @@
 
 All notable changes to PowerFlow will be documented in this file.
 
-## [5.10.3] - Unreleased
+## [5.10.3] - 2027-01-01
 
 ### Restore the full machine health report
 

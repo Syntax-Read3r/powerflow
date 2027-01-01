@@ -1,5 +1,5 @@
 {
-  "baseline": "5.10.1",
+  "baseline": "5.10.2",
   "registered": [
     "..", "~", "alias", "archive",
     "back", "bg", "changegroup", "changemode",
